@@ -11,11 +11,15 @@ flowchart LR
   Init --> State["TargetConfig State"]
   Form["TargetForm +\nCustomLoadDialog +\nBackupDialog"] --> State
   State --> Solver["solveBallistics()\nsrc/lib/ballistics.ts"]
+  State --> Templates["targetTemplates.ts\n(template rules + click grid)"]
   State --> Layout["computeTargetLayout()\nsrc/lib/targetLayout.ts"]
+  Templates --> Layout
   Solver --> Layout
-  Layout --> Preview["TargetPreview.tsx\n(Live 1:1 SVG)"]
-  Layout --> PDF["generateTargetPdf()\nsrc/lib/pdfGenerator.ts\n(Lazy-loaded pdf-lib)"]
+  Layout --> DrawOps["drawOps.ts\n(shared draw-op stream)"]
+  DrawOps --> Preview["TargetPreview.tsx\n(Live 1:1 SVG)"]
+  DrawOps --> PDF["generateTargetPdf()\nsrc/lib/pdfGenerator.ts\n(Lazy-loaded pdf-lib)"]
   Solver --> Chart["TrajectoryChart.tsx"]
+  Templates --> Chart
   Solver --> Table["HoldoverTable.tsx"]
   State --> LS
 ```
@@ -94,7 +98,8 @@ When a user creates a custom load without specifying muzzle velocity or G1 BC:
   - `a4`: `210 × 297 mm` (`8.268 × 11.693 in`, `595.28 × 841.89 pt`)
   - `ledger`: `11.0 × 17.0 in` (`792 × 1224 pt`)
 - **Margins & vertical bands**: `0.40"` safe printer margin on all edges; fixed-height Header (`0.82"`), Instruction Banner (`0.44"`), optional Footer Holdover Table (`0.96"`–`1.18"`), and bottom Notes line (`0.26"`). The remaining vertical area is allocated to `Single` (`1×1`), `2-Up` (`1×2`), or `4-Up` (`2×2`) target cells.
-- **Cell snapping**: Each cell width/height snaps to exact `0.5 × gridStepIn` increments (`halfCols = floor(availW / gridStepIn) / 2`) so the center axes lie on exact grid intersections while maximizing usable space on `2-Up` and `4-Up` sheets. Axis labels render on interior grid lines only to prevent border/corner collisions.
+- **Cell snapping**: Each cell width/height snaps to exact `0.5 × gridStepIn` increments (`halfCols = floor(availW / gridStepIn) / 2`, clamped to `>= 1` half-square on Classic Diamond and `>= 0.5` when Click-Calibrated Grid is active) so the center axes lie on exact grid intersections while maximizing usable space on `2-Up` and `4-Up` sheets. Axis labels render strictly inside cell bounds to prevent border/corner collisions.
+- **Target Template Registry (`src/lib/targetTemplates.ts`)**: `TargetConfig.templateId` selects `'classic-diamond'` (default, `1.00"` / `25 mm` grid) or `'click-calibrated'`. For `'click-calibrated'`, `computeClickGridSpec()` computes `singleClickIn = shootingDistYds * 36 * tan(clickAngleRad)` at the active shooting distance (`targetDistanceYds` in Offset mode, `zeroDistanceYds` in Direct mode), selects the smallest click multiple in `[1, 2, 5, 10, 20, 25, 50]` reaching `>= 0.25"`, draws bold major lines every `5` or `10` squares (minimum `>= 0.50"` separation), and labels axes in clicks (`+5c`, `-5c`). In Offset mode, horizontal click gridlines and the bold `0c` axis anchor directly to `cell.poiY` so vertical click labels measure dialing offsets straight from POI, with white `RectOp` masks emitted in a second pass after grid lines (and behind `POI (...)`) to prevent line strikethrough. `resolveEffectiveTemplateId()` falls back deterministically to `'classic-diamond'` if Click-Calibrated Grid is paired with `'none'` (Iron Sights) or an unrecognized `clickValueId`, while `resolveTemplateUiTransition()` manages interactive bidirectional Iron Sights transitions in `TargetForm.tsx`.
 - **Offset centering**: In offset mode, `poaY = gridCenterY + effectiveOffset / 2` and `poiY = gridCenterY - effectiveOffset / 2`, keeping both symbols balanced around cell center. When `|poiY - poaY| < 0.65"`, symbol radii scale down slightly (`0.78×`) to preserve clear separation.
 
 ### 4.2 Dual Renderers
@@ -140,6 +145,7 @@ On app startup (`loadInitialState` in `App.tsx`), resolution precedence is:
 | `ps` | `paperSize` | `letter`, `a4`, `ledger` |
 | `lm` | `layoutMode` | `single`, `two-up`, `four-up` |
 | `cm` | `colorMode` | `bw`, `color` |
+| `tpl` | `templateId` | `click-calibrated` (omitted for default `classic-diamond`) |
 | `ht` | `includeHoldoverTable` | `1` or `0` |
 | `hd` | `holdoverDistancesYds` | Comma-separated yards (`3,5,7,10,15,25,50`) |
 
