@@ -1,0 +1,160 @@
+import { CLICK_VALUE_OPTIONS, findClickOption } from '../data/presets';
+import type {
+  ClickGridSpec,
+  ClickValueOption,
+  TargetConfig,
+  TargetTemplateId,
+  UnitSystem,
+} from '../types/target';
+
+export interface TargetTemplateMeta {
+  id: TargetTemplateId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  requiresOpticClicks: boolean;
+}
+
+export const DEFAULT_TEMPLATE_ID: TargetTemplateId = 'classic-diamond';
+
+export const CLICK_GRID_LADDER = [1, 2, 5, 10, 20, 25, 50] as const;
+
+export const TARGET_TEMPLATES: readonly TargetTemplateMeta[] = [
+  {
+    id: 'classic-diamond',
+    label: 'Classic Diamond Grid',
+    shortLabel: 'Classic Diamond',
+    description: '1.00" / 25 mm reference grid with hollow diamond aiming point',
+    requiresOpticClicks: false,
+  },
+  {
+    id: 'click-calibrated',
+    label: 'Click-Calibrated Grid',
+    shortLabel: 'Click Grid',
+    description: 'Squares sized directly to your optic clicks at shooting distance',
+    requiresOpticClicks: true,
+  },
+];
+
+export function isTargetTemplateId(value: unknown): value is TargetTemplateId {
+  return value === 'classic-diamond' || value === 'click-calibrated';
+}
+
+export function getTargetTemplate(id: TargetTemplateId): TargetTemplateMeta {
+  return TARGET_TEMPLATES.find((t) => t.id === id) ?? TARGET_TEMPLATES[0];
+}
+
+export function hasCalibratedClicks(clickValueId: string): boolean {
+  const opt = findClickOption(clickValueId);
+  return Boolean(opt && opt.valuePerClick > 0);
+}
+
+export function isValidClickValueId(clickValueId: unknown): clickValueId is string {
+  return typeof clickValueId === 'string' && CLICK_VALUE_OPTIONS.some((c) => c.id === clickValueId);
+}
+
+export function defaultCalibratedClickId(units: UnitSystem): string {
+  return units === 'metric' ? '0.1-mrad' : '1-moa';
+}
+
+export function resolveEffectiveTemplateId(
+  config: Pick<TargetConfig, 'templateId' | 'clickValueId'>,
+): TargetTemplateId {
+  if (!isTargetTemplateId(config.templateId)) {
+    return DEFAULT_TEMPLATE_ID;
+  }
+  const meta = getTargetTemplate(config.templateId);
+  if (meta.requiresOpticClicks && !hasCalibratedClicks(config.clickValueId)) {
+    return DEFAULT_TEMPLATE_ID;
+  }
+  return config.templateId;
+}
+
+function clickAngleRad(option: ClickValueOption): number {
+  return option.unit === 'moa'
+    ? (option.valuePerClick * Math.PI) / (180 * 60)
+    : option.valuePerClick / 1000;
+}
+
+/**
+ * Computes exact physical grid square sizing and major/label cadence for
+ * Click-Calibrated Grid from the active shooting distance (yards) and optic click option.
+ */
+export function computeClickGridSpec(opts: {
+  shootingDistYds: number;
+  clickValueId: string;
+}): ClickGridSpec | null {
+  const { shootingDistYds, clickValueId } = opts;
+  const clickOption = findClickOption(clickValueId);
+  if (!clickOption || clickOption.valuePerClick <= 0 || shootingDistYds <= 0) {
+    return null;
+  }
+
+  // Exact trigonometric inverse of ballistics.ts Math.atan2(yIn / 12, distYds * 3)
+  const singleClickIn = shootingDistYds * 36 * Math.tan(clickAngleRad(clickOption));
+  const clicksPerSquare =
+    CLICK_GRID_LADDER.find((m) => m * singleClickIn >= 0.25) ??
+    CLICK_GRID_LADDER[CLICK_GRID_LADDER.length - 1];
+  const gridStepIn = clicksPerSquare * singleClickIn;
+
+  let majorStepSquares: number;
+  if (clicksPerSquare <= 2) {
+    majorStepSquares = 5;
+  } else {
+    majorStepSquares = [2, 5, 10].find((m) => m * gridStepIn >= 0.5) ?? 10;
+  }
+
+  const labelStepSquares =
+    clicksPerSquare <= 2
+      ? majorStepSquares
+      : gridStepIn >= 0.48
+        ? 1
+        : majorStepSquares;
+
+  return {
+    singleClickIn,
+    clicksPerSquare,
+    gridStepIn,
+    majorStepSquares,
+    labelStepSquares,
+    clickUnitLabel: clickOption.label.split(' (')[0],
+  };
+}
+
+export interface TemplateTransitionResult {
+  nextConfig: TargetConfig;
+  notice: string | null;
+}
+
+/**
+ * Applies interactive config updates while enforcing the bidirectional Iron Sights guard
+ * for templates that require calibrated optic clicks.
+ */
+export function resolveTemplateUiTransition(
+  prev: TargetConfig,
+  patch: Partial<TargetConfig>,
+): TemplateTransitionResult {
+  const candidate: TargetConfig = { ...prev, ...patch };
+  let notice: string | null = null;
+
+  const switchingToClickTemplate =
+    patch.templateId === 'click-calibrated' && prev.templateId !== 'click-calibrated';
+
+  if (switchingToClickTemplate && !hasCalibratedClicks(candidate.clickValueId)) {
+    const nextClickId = defaultCalibratedClickId(candidate.units);
+    const nextClickLabel = findClickOption(nextClickId)?.label.split(' (')[0] ?? nextClickId;
+    candidate.clickValueId = nextClickId;
+    if (candidate.sightPresetId === 'iron-sights') {
+      candidate.sightPresetId = 'custom';
+    }
+    notice = `Click-Calibrated Grid requires optic clicks — switched from Iron Sights to ${nextClickLabel} (height-over-bore kept).`;
+  } else if (
+    candidate.templateId === 'click-calibrated' &&
+    !hasCalibratedClicks(candidate.clickValueId)
+  ) {
+    candidate.templateId = 'classic-diamond';
+    notice = 'Switched back to Classic Diamond Grid because Iron Sights has no click calibration.';
+  }
+
+  return { nextConfig: candidate, notice };
+}

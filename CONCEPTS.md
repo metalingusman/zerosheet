@@ -26,3 +26,11 @@ A golden output, once captured, that must never be regenerated afterwards — th
 
 ### Raster baseline
 A committed PNG image of a fixture PDF rasterized inside the pinned `linux/arm64` container, compared at zero pixel tolerance to catch rendered visual regressions. Sits beside the **Frozen reference** text snapshots in the **Golden matrix**; unlike frozen structural references, raster baselines use a dedicated update-only refresh workflow for intentional visual changes.
+
+## Target templates
+
+### Target template
+A curated, named zeroing-sheet definition registered in ZeroSheet that owns its exact physical geometry, grid and aiming conventions, and valid sheet constraints (such as supported layouts and optic-click requirements), emitting through the **Draw-op stream** so screen preview and PDF stay identical.
+
+### Click-calibrated grid
+A **Target template** whose physical square size is computed directly from the active shooting distance and optic click value using a clean printable multiple (1, 2, 5, or 10 clicks per square), labeling axes in clicks so shooters count squares and dial without mental conversion.

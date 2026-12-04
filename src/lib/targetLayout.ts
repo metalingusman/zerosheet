@@ -1,5 +1,11 @@
 import { findClickOption, PAPER_SIZES } from '../data/presets';
-import type { BallisticSolution, TargetConfig } from '../types/target';
+import type {
+  BallisticSolution,
+  ClickGridSpec,
+  TargetConfig,
+  TargetTemplateId,
+} from '../types/target';
+import { computeClickGridSpec, resolveEffectiveTemplateId } from './targetTemplates';
 import {
   formatAbsOffset,
   formatDistance,
@@ -88,6 +94,8 @@ export interface TargetSheetLayout {
   isOffsetZero: boolean;
   offsetExceedsGrid: boolean;
   layoutWarning: string | null;
+  templateId: TargetTemplateId;
+  clickGrid: ClickGridSpec | null;
 }
 
 export function computeTargetLayout(
@@ -107,6 +115,12 @@ export function computeTargetLayout(
 
   const shootingDistYds =
     config.zeroMode === 'offset' ? config.targetDistanceYds : config.zeroDistanceYds;
+
+  const templateId = resolveEffectiveTemplateId(config);
+  const clickGrid =
+    templateId === 'click-calibrated'
+      ? computeClickGridSpec({ shootingDistYds, clickValueId: config.clickValueId })
+      : null;
 
   // Header geometry
   const headerY = marginIn;
@@ -144,10 +158,23 @@ export function computeTargetLayout(
   }
 
   const gridLabel = config.units === 'metric' ? '25 mm' : '1.00"';
-  const secondaryText =
-    solution.clicksPerGridSquare !== null
-      ? `Grid = ${gridLabel} squares  •  1 grid square = ${solution.clicksPerGridSquare.toFixed(1)} clicks @ ${formatDistance(shootingDistYds, config.units)}  •  Hitting LOW? Dial UP  •  Hitting LEFT? Dial RIGHT`
-      : `Grid = ${gridLabel} squares  •  Measure group center from target center to verify zero at ${formatDistance(shootingDistYds, config.units)}`;
+  let secondaryText: string;
+  if (templateId === 'click-calibrated' && clickGrid) {
+    const stepSizeLabel =
+      config.units === 'metric'
+        ? `${(clickGrid.gridStepIn * 25.4).toFixed(1)} mm`
+        : `${clickGrid.gridStepIn.toFixed(2)}"`;
+    const clickNoun = clickGrid.clicksPerSquare === 1 ? 'click' : 'clicks';
+    const detail = isOffsetZero
+      ? '0c on POI'
+      : `Bold every ${clickGrid.clicksPerSquare * clickGrid.majorStepSquares}c`;
+    secondaryText = `Click grid: 1 sq = ${clickGrid.clicksPerSquare} ${clickNoun} (${stepSizeLabel}) @ ${formatDistance(shootingDistYds, config.units)}  •  ${detail}  •  Hitting LOW? Dial UP`;
+  } else {
+    secondaryText =
+      solution.clicksPerGridSquare !== null
+        ? `Grid = ${gridLabel} squares  •  1 grid square = ${solution.clicksPerGridSquare.toFixed(1)} clicks @ ${formatDistance(shootingDistYds, config.units)}  •  Hitting LOW? Dial UP  •  Hitting LEFT? Dial RIGHT`
+        : `Grid = ${gridLabel} squares  •  Measure group center from target center to verify zero at ${formatDistance(shootingDistYds, config.units)}`;
+  }
 
   // Footer region (notes line + optional holdover table)
   const notesH = 0.26;
@@ -180,12 +207,13 @@ export function computeTargetLayout(
   const availCellW = (contentWidth - cellGapX * (cellCols - 1)) / cellCols;
   const availCellH = (targetAreaH - cellGapY * (cellRows - 1)) / cellRows;
 
-  const gridStepIn = solution.gridSquareSizeIn;
+  const gridStepIn = clickGrid ? clickGrid.gridStepIn : solution.gridSquareSizeIn;
 
   // Snap each cell's dimensions to clean 0.5-grid-square increments so center stays on exact grid lines
   // while maximizing usable grid area on 2-up and 4-up sheets
-  const halfCols = Math.max(1, Math.floor((availCellW / gridStepIn)) / 2);
-  const halfRows = Math.max(1, Math.floor((availCellH / gridStepIn)) / 2);
+  const minHalfSquares = clickGrid ? 0.5 : 1;
+  const halfCols = Math.max(minHalfSquares, Math.floor(availCellW / gridStepIn) / 2);
+  const halfRows = Math.max(minHalfSquares, Math.floor(availCellH / gridStepIn) / 2);
   const snappedW = halfCols * 2 * gridStepIn;
   const snappedH = halfRows * 2 * gridStepIn;
 
@@ -318,5 +346,7 @@ export function computeTargetLayout(
     isOffsetZero,
     offsetExceedsGrid,
     layoutWarning,
+    templateId,
+    clickGrid,
   };
 }

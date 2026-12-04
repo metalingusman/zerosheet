@@ -19,7 +19,9 @@ import { renderDrawOp } from '../components/TargetPreview';
 import { serializePreview } from './goldens/previewSerializer';
 import { snapshotPdf } from './goldens/pdfStream';
 import { GOLDEN_FIXTURES, solutionFor } from './goldens/matrix';
-import { BADGE_WIDTH_COEFFICIENTS } from './divergenceRegistry';
+import { DEFAULT_CONFIG } from '../data/presets';
+import { solveBallistics } from './ballistics';
+import { BADGE_WIDTH_COEFFICIENTS, DIVERGENCES } from './divergenceRegistry';
 import { computeTargetLayout } from './targetLayout';
 
 /**
@@ -467,5 +469,37 @@ describe('draw-op vocabulary: emitted sections', () => {
         fixture.id,
       ).toEqual(cellKindSet);
     }
+  });
+
+  it('emits shared-vocabulary ops for Click-Calibrated Grid without adding divergence entries', async () => {
+    const allowedKinds = new Set(['line', 'rect', 'circle', 'path', 'text', 'badge']);
+    const clickConfigs = [
+      { ...DEFAULT_CONFIG, templateId: 'click-calibrated' as const, zeroDistanceYds: 25 },
+      {
+        ...DEFAULT_CONFIG,
+        templateId: 'click-calibrated' as const,
+        zeroMode: 'offset' as const,
+        zeroDistanceYds: 25,
+        targetDistanceYds: 10,
+      },
+    ];
+
+    for (const cfg of clickConfigs) {
+      const solution = solveBallistics(cfg);
+      const layout = computeTargetLayout(cfg, solution);
+      const ops = emitTargetOps({ config: cfg, solution, layout });
+      expect(ops.length).toBeGreaterThan(20);
+      for (const op of ops) {
+        expect(allowedKinds.has(op.kind)).toBe(true);
+      }
+      // Both preview and PDF interpreters execute the stream cleanly
+      const svg = renderPreview(ops);
+      expect(svg).toContain('0c');
+      const { instructionLines } = await renderPdf(ops);
+      expect(instructionLines.length).toBeGreaterThan(20);
+    }
+
+    // Frozen divergence registry keys stay strictly pre-registry
+    expect(Object.keys(DIVERGENCES).some((k) => k.toLowerCase().includes('click'))).toBe(false);
   });
 });

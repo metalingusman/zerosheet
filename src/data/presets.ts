@@ -288,6 +288,7 @@ export const DEFAULT_CONFIG: TargetConfig = {
   sightPresetId: 'optic-plate',
   sightHeightIn: 0.95,
   clickValueId: '1-moa',
+  templateId: 'classic-diamond',
   paperSize: 'letter',
   layoutMode: 'single',
   colorMode: 'bw',

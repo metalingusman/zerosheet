@@ -25,7 +25,7 @@
  * measurement (KTD4/R14), which receives its coefficients on the op.
  */
 
-import type { BallisticSolution, ColorMode, TargetConfig } from '../types/target';
+import type { BallisticSolution, ClickGridSpec, ColorMode, TargetConfig } from '../types/target';
 import { BADGE_WIDTH_COEFFICIENTS, DIVERGENCES } from './divergenceRegistry';
 import type { DivergenceContext, DivergenceValue } from './divergenceRegistry';
 import type { TargetCell, TargetSheetLayout } from './targetLayout';
@@ -515,6 +515,138 @@ function diamondPts(r: number): Array<[number, number]> {
   ];
 }
 
+function emitClickCalibratedGridOps(opts: {
+  ops: DrawOp[];
+  cell: TargetCell;
+  isOffsetZero: boolean;
+  clickGrid: ClickGridSpec;
+  colors: SheetPalette;
+}): void {
+  const { ops, cell, isOffsetZero, clickGrid, colors } = opts;
+  const top = cell.y;
+  const bottom = cell.y + cell.height;
+  const left = cell.x;
+  const right = cell.x + cell.width;
+  const step = clickGrid.gridStepIn;
+  const borderEps = 0.02;
+  const labelSize = 0.075;
+  const minorWidth = 0.006;
+  const majorWidth = 0.012;
+
+  const formatClickLabel = (clicks: number) =>
+    clicks === 0 ? '0c' : `${clicks > 0 ? '+' : ''}${clicks}c`;
+
+  // Vertical grid lines radiating from gridCenterX
+  const iMin = -Math.floor((cell.gridCenterX - left - borderEps) / step);
+  const iMax = Math.floor((right - cell.gridCenterX - borderEps) / step);
+  const hasVerticalStrideMatch = (() => {
+    for (let i = iMin; i <= iMax; i += 1) {
+      if (i === 0 || i % clickGrid.labelStepSquares !== 0) continue;
+      const gx = cell.gridCenterX + i * step;
+      if (gx >= left + 0.22 && gx <= right - 0.22) return true;
+    }
+    return false;
+  })();
+  const vLabelStride = hasVerticalStrideMatch ? clickGrid.labelStepSquares : 1;
+
+  for (let i = iMin; i <= iMax; i += 1) {
+    const gx = cell.gridCenterX + i * step;
+    const isZero = i === 0;
+    const isMajor = isZero || i % clickGrid.majorStepSquares === 0;
+    ops.push({
+      kind: 'line',
+      x1: gx,
+      y1: top,
+      x2: gx,
+      y2: bottom,
+      stroke: isMajor ? colors.gridAxis : colors.gridLine,
+      width: isMajor ? majorWidth : minorWidth,
+    });
+    if (i !== 0 && i % vLabelStride === 0 && gx >= left + 0.22 && gx <= right - 0.22) {
+      const label = formatClickLabel(i * clickGrid.clicksPerSquare);
+      const maskW = label.length * 0.046 + 0.04;
+      ops.push(
+        {
+          kind: 'rect',
+          x: gx - maskW / 2,
+          y: bottom - 0.115,
+          width: maskW,
+          height: 0.085,
+          fill: colors.white,
+        },
+        {
+          kind: 'text',
+          text: label,
+          x: gx,
+          baselineY: bottom - 0.05,
+          anchor: 'middle',
+          size: labelSize,
+          font: 'mono',
+          fill: colors.muted,
+        },
+      );
+    }
+  }
+
+  // Horizontal grid lines radiating from POI (in Offset mode) or cell center (in Direct mode)
+  const originY = isOffsetZero ? cell.poiY : cell.gridCenterY;
+  const jMin = -Math.floor((bottom - originY - borderEps) / step);
+  const jMax = Math.floor((originY - top - borderEps) / step);
+  const hasHorizontalStrideMatch = (() => {
+    for (let j = jMin; j <= jMax; j += 1) {
+      if (j === 0 || j % clickGrid.labelStepSquares !== 0) continue;
+      const gy = originY - j * step;
+      if (gy >= top + 0.14 && gy <= bottom - 0.16) return true;
+    }
+    return false;
+  })();
+  const hLabelStride = hasHorizontalStrideMatch ? clickGrid.labelStepSquares : 1;
+
+  for (let j = jMin; j <= jMax; j += 1) {
+    const gy = originY - j * step;
+    const isZero = j === 0;
+    const isMajor = isZero || j % clickGrid.majorStepSquares === 0;
+    ops.push({
+      kind: 'line',
+      x1: left,
+      y1: gy,
+      x2: right,
+      y2: gy,
+      stroke: isMajor ? colors.gridAxis : colors.gridLine,
+      width: isMajor ? majorWidth : minorWidth,
+    });
+    const shouldLabel =
+      ((isOffsetZero && isZero) || (j !== 0 && j % hLabelStride === 0)) &&
+      gy >= top + 0.14 &&
+      gy <= bottom - 0.16;
+    if (shouldLabel) {
+      const label = formatClickLabel(j * clickGrid.clicksPerSquare);
+      const labelX = left + 0.05;
+      const maskW = label.length * 0.046 + 0.04;
+      ops.push(
+        {
+          kind: 'rect',
+          x: labelX - 0.015,
+          y: gy - 0.04,
+          width: maskW,
+          height: 0.085,
+          fill: colors.white,
+        },
+        {
+          kind: 'text',
+          text: label,
+          x: labelX,
+          baselineY: gy + 0.025,
+          anchor: 'start',
+          size: labelSize,
+          font: isZero ? 'monoBold' : 'mono',
+          fill: isZero ? colors.poiStroke : colors.muted,
+        },
+      );
+    }
+  }
+}
+
 /**
  * Ops for one target cell in the PDF's grouped emission order (KTD3):
  * cell label, vertical grid lines with their labels, horizontal grid lines
@@ -551,123 +683,135 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     });
   }
 
-  const gridLabel = (k: number) =>
-    config.units === 'metric'
-      ? `${k > 0 ? '+' : ''}${(k * 2.5).toFixed(1)}`
-      : `${k > 0 ? '+' : ''}${k}"`;
+  const isClickTemplate = layout.templateId === 'click-calibrated' && layout.clickGrid !== null;
 
-  // Vertical grid lines and their bottom labels
-  const maxColInt = Math.floor(cell.halfCols);
-  for (let i = -maxColInt; i <= maxColInt; i += 1) {
-    const gx = cell.gridCenterX + i * cell.gridStepIn;
-    const isAxis = i === 0;
-    const isOnBorder =
-      Math.abs(i - cell.halfCols) < 0.01 || Math.abs(i + cell.halfCols) < 0.01;
-    if (!isOnBorder) {
-      ops.push({
-        kind: 'line',
-        x1: gx,
-        y1: { preview: top, pdf: bottom },
-        x2: gx,
-        y2: { preview: bottom, pdf: top },
-        stroke: isAxis ? colors.gridAxis : colors.gridLine,
-        width: {
-          preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
-          pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
-        },
-      });
-      if (i !== 0) {
+  if (isClickTemplate && layout.clickGrid) {
+    emitClickCalibratedGridOps({
+      ops,
+      cell,
+      isOffsetZero: layout.isOffsetZero,
+      clickGrid: layout.clickGrid,
+      colors,
+    });
+  } else {
+    const gridLabel = (k: number) =>
+      config.units === 'metric'
+        ? `${k > 0 ? '+' : ''}${(k * 2.5).toFixed(1)}`
+        : `${k > 0 ? '+' : ''}${k}"`;
+
+    // Vertical grid lines and their bottom labels
+    const maxColInt = Math.floor(cell.halfCols);
+    for (let i = -maxColInt; i <= maxColInt; i += 1) {
+      const gx = cell.gridCenterX + i * cell.gridStepIn;
+      const isAxis = i === 0;
+      const isOnBorder =
+        Math.abs(i - cell.halfCols) < 0.01 || Math.abs(i + cell.halfCols) < 0.01;
+      if (!isOnBorder) {
         ops.push({
-          kind: 'text',
-          text: gridLabel(i),
-          x: gx,
-          baselineY: {
-            preview: bottom + num(D.gridVLabelOffset.preview),
-            pdf: bottom + num(D.gridVLabelOffset.pdf),
+          kind: 'line',
+          x1: gx,
+          y1: { preview: top, pdf: bottom },
+          x2: gx,
+          y2: { preview: bottom, pdf: top },
+          stroke: isAxis ? colors.gridAxis : colors.gridLine,
+          width: {
+            preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
+            pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
           },
-          anchor: 'middle',
-          size: numPair(D.gridLabelSize),
-          font: 'mono',
-          fill: colors.muted,
+        });
+        if (i !== 0) {
+          ops.push({
+            kind: 'text',
+            text: gridLabel(i),
+            x: gx,
+            baselineY: {
+              preview: bottom + num(D.gridVLabelOffset.preview),
+              pdf: bottom + num(D.gridVLabelOffset.pdf),
+            },
+            anchor: 'middle',
+            size: numPair(D.gridLabelSize),
+            font: 'mono',
+            fill: colors.muted,
+          });
+        }
+      }
+    }
+
+    // Horizontal grid lines and their left labels
+    const maxRowInt = Math.floor(cell.halfRows);
+    for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
+      const gy = cell.gridCenterY - j * cell.gridStepIn;
+      const isAxis = j === 0;
+      const isOnBorder =
+        Math.abs(j - cell.halfRows) < 0.01 || Math.abs(j + cell.halfRows) < 0.01;
+      if (!isOnBorder) {
+        ops.push({
+          kind: 'line',
+          x1: left,
+          y1: gy,
+          x2: right,
+          y2: gy,
+          stroke: isAxis ? colors.gridAxis : colors.gridLine,
+          width: {
+            preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
+            pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
+          },
+        });
+        if (j !== 0) {
+          ops.push({
+            kind: 'text',
+            text: gridLabel(j),
+            x: { preview: left + num(D.gridHLabelInset.preview), pdf: left + num(D.gridHLabelInset.pdf) },
+            baselineY: {
+              preview: gy + num(D.gridHLabelBaseline.preview),
+              pdf: gy + num(D.gridHLabelBaseline.pdf),
+            },
+            anchor: 'start',
+            size: numPair(D.gridLabelSize),
+            font: 'mono',
+            fill: colors.muted,
+          });
+        }
+      }
+    }
+
+    // Half-grid ticks along the center vertical axis (horizontal marks)
+    const tickHalf = numPair(D.halfTickLength);
+    for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
+      const midY = cell.gridCenterY - (j + 0.5) * cell.gridStepIn;
+      if (midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05) {
+        ops.push({
+          kind: 'line',
+          x1: { preview: cell.gridCenterX - tickHalf.preview, pdf: cell.gridCenterX - tickHalf.pdf },
+          y1: midY,
+          x2: { preview: cell.gridCenterX + tickHalf.preview, pdf: cell.gridCenterX + tickHalf.pdf },
+          y2: midY,
+          stroke: colors.gridAxis,
+          width: numPair(D.halfTickWidth),
         });
       }
     }
-  }
 
-  // Horizontal grid lines and their left labels
-  const maxRowInt = Math.floor(cell.halfRows);
-  for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
-    const gy = cell.gridCenterY - j * cell.gridStepIn;
-    const isAxis = j === 0;
-    const isOnBorder =
-      Math.abs(j - cell.halfRows) < 0.01 || Math.abs(j + cell.halfRows) < 0.01;
-    if (!isOnBorder) {
-      ops.push({
-        kind: 'line',
-        x1: left,
-        y1: gy,
-        x2: right,
-        y2: gy,
-        stroke: isAxis ? colors.gridAxis : colors.gridLine,
-        width: {
-          preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
-          pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
-        },
-      });
-      if (j !== 0) {
+    // Half-grid ticks along the center horizontal axis (vertical marks)
+    for (let i = -maxColInt; i <= maxColInt; i += 1) {
+      const midX = cell.gridCenterX + (i + 0.5) * cell.gridStepIn;
+      if (midX > cell.x + 0.05 && midX < cell.x + cell.width - 0.05) {
         ops.push({
-          kind: 'text',
-          text: gridLabel(j),
-          x: { preview: left + num(D.gridHLabelInset.preview), pdf: left + num(D.gridHLabelInset.pdf) },
-          baselineY: {
-            preview: gy + num(D.gridHLabelBaseline.preview),
-            pdf: gy + num(D.gridHLabelBaseline.pdf),
+          kind: 'line',
+          x1: midX,
+          y1: {
+            preview: cell.gridCenterY - tickHalf.preview,
+            pdf: cell.gridCenterY + tickHalf.pdf,
           },
-          anchor: 'start',
-          size: numPair(D.gridLabelSize),
-          font: 'mono',
-          fill: colors.muted,
+          x2: midX,
+          y2: {
+            preview: cell.gridCenterY + tickHalf.preview,
+            pdf: cell.gridCenterY - tickHalf.pdf,
+          },
+          stroke: colors.gridAxis,
+          width: numPair(D.halfTickWidth),
         });
       }
-    }
-  }
-
-  // Half-grid ticks along the center vertical axis (horizontal marks)
-  const tickHalf = numPair(D.halfTickLength);
-  for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
-    const midY = cell.gridCenterY - (j + 0.5) * cell.gridStepIn;
-    if (midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05) {
-      ops.push({
-        kind: 'line',
-        x1: { preview: cell.gridCenterX - tickHalf.preview, pdf: cell.gridCenterX - tickHalf.pdf },
-        y1: midY,
-        x2: { preview: cell.gridCenterX + tickHalf.preview, pdf: cell.gridCenterX + tickHalf.pdf },
-        y2: midY,
-        stroke: colors.gridAxis,
-        width: numPair(D.halfTickWidth),
-      });
-    }
-  }
-
-  // Half-grid ticks along the center horizontal axis (vertical marks)
-  for (let i = -maxColInt; i <= maxColInt; i += 1) {
-    const midX = cell.gridCenterX + (i + 0.5) * cell.gridStepIn;
-    if (midX > cell.x + 0.05 && midX < cell.x + cell.width - 0.05) {
-      ops.push({
-        kind: 'line',
-        x1: midX,
-        y1: {
-          preview: cell.gridCenterY - tickHalf.preview,
-          pdf: cell.gridCenterY + tickHalf.pdf,
-        },
-        x2: midX,
-        y2: {
-          preview: cell.gridCenterY + tickHalf.preview,
-          pdf: cell.gridCenterY - tickHalf.pdf,
-        },
-        stroke: colors.gridAxis,
-        width: numPair(D.halfTickWidth),
-      });
     }
   }
 
@@ -877,6 +1021,20 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     const tagSizeFactor = Math.max(0.85, s);
     const tagX = cell.poaX + 0.75 * s;
     const poiLeaderEnd = fnPair(D.poiLeaderEnd, ctx);
+    const poiLabelText = `POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${
+      solution.targetOffsetIn < 0 ? 'LOW' : 'HIGH'
+    })`;
+    const poiLabelSize = num(D.tagSizeCoef.preview) * tagSizeFactor;
+    if (isClickTemplate) {
+      ops.push({
+        kind: 'rect',
+        x: tagX - 0.03,
+        y: cell.poiY - 0.06 * tagSizeFactor,
+        width: poiLabelText.length * poiLabelSize * 0.62 + 0.06,
+        height: 0.12 * tagSizeFactor,
+        fill: colors.white,
+      });
+    }
     ops.push(
       {
         kind: 'text',
@@ -896,9 +1054,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       },
       {
         kind: 'text',
-        text: `POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${
-          solution.targetOffsetIn < 0 ? 'LOW' : 'HIGH'
-        })`,
+        text: poiLabelText,
         x: tagX,
         baselineY: {
           preview: cell.poiY + num(D.tagBaseline.preview),
