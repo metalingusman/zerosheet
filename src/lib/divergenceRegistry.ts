@@ -20,9 +20,8 @@
 export type DivergenceValue = number | string | ((ctx: DivergenceContext) => number);
 
 export interface DivergenceEntry {
-  /** Stable kebab-case identifier used to reference the rule in ops */
+  /** Stable kebab-case identifier for this rule */
   id: string;
-  /** Human-readable description of the divergence */
   description: string;
   /** Value/formula the live preview uses today */
   preview: DivergenceValue;
@@ -48,12 +47,6 @@ export interface DivergenceContext {
   offsetScale: number;
   /** Offset-ring outer radius in inches (0.26 * offsetScale) */
   poiRadius: number;
-  /** Badge text length (badge-width rule input, preview side) */
-  badgeLength?: number;
-  /** Maximum allowed badge width in inches (preview clamp) */
-  badgeMaxWidth?: number;
-  /** Measured text width in points via the embedded font (badge-width rule input, PDF side) */
-  measuredTextWidthPt?: number;
 }
 
 /** Point-to-inch conversion for rules whose PDF side is authored in points */
@@ -62,7 +55,7 @@ export const PT_TO_IN = 1 / 72;
 /**
  * Numeric coefficients behind the mode-badge width rule (R14). The emit
  * layer copies these onto the badge op's `previewWidthRule` /
- * `pdfWidthRule`; the closures below reuse them so the rule has one home.
+ * `pdfWidthRule`, which is the rule's one home.
  */
 export const BADGE_WIDTH_COEFFICIENTS = {
   /** Preview: estimated advance per character, inches */
@@ -90,24 +83,6 @@ export const DIVERGENCES = {
     preview: 0.22,
     pdf: 0.24,
     source: 'src/components/TargetPreview.tsx:94 vs src/lib/pdfGenerator.ts:155',
-  },
-  badgeWidth: {
-    id: 'badge-width',
-    description:
-      'Mode badge width rule: preview character-count estimate (length * 0.082 + 0.22 in, clamped to [1.8, headerWidth - 2.1]) vs PDF exact font metrics (widthOfTextAtSize(text, 9.5) + 14 pt)',
-    preview: (ctx: DivergenceContext) =>
-      Math.min(
-        ctx.badgeMaxWidth ?? Infinity,
-        Math.max(
-          BADGE_WIDTH_COEFFICIENTS.previewMinWidth,
-          (ctx.badgeLength ?? 0) * BADGE_WIDTH_COEFFICIENTS.previewCharWidth +
-            BADGE_WIDTH_COEFFICIENTS.previewPad,
-        ),
-      ),
-    pdf: (ctx: DivergenceContext) =>
-      (ctx.measuredTextWidthPt ?? 0) * PT_TO_IN +
-      BADGE_WIDTH_COEFFICIENTS.pdfPadPt * PT_TO_IN,
-    source: 'src/components/TargetPreview.tsx:108 vs src/lib/pdfGenerator.ts:164',
   },
   badgeFontSize: {
     id: 'badge-font-size',
@@ -598,7 +573,7 @@ export const DIVERGENCES = {
   footerDataRowSlack: {
     id: 'footer-data-row-slack',
     description:
-      'Footer data-row height divisor slack (table height minus header minus this): preview 0.16 in vs PDF 16+12 = 28 pt',
+      'Footer data-row height divisor slack: preview 0.16 in (added on top of the preview header height at the read site) vs PDF 28 pt, which already folds in the legacy PDF header row (16 pt) + 12 pt trailing slack — the PDF read site must not subtract the header again',
     preview: 0.16,
     pdf: 28 * PT_TO_IN,
     source: 'src/components/TargetPreview.tsx:257 vs src/lib/pdfGenerator.ts:174',
@@ -626,24 +601,3 @@ export const DIVERGENCES = {
   },
 } as const satisfies Record<string, DivergenceEntry>;
 
-export type DivergenceKey = keyof typeof DIVERGENCES;
-
-/**
- * Draw-order audit record. The two renderers' element emission order differs
- * in the places listed below; the single emitted stream adopts the PDF's
- * grouped order, and each listed section gets a preview reorder (signoff
- * re-record against unmigrated code) before its migration.
- *
- * - cell: preview interleaves each vertical grid line with its half-grid tick
- *   and label per iteration, then does the same for horizontal lines; the PDF
- *   draws all vertical lines, then all horizontal lines, then both tick
- *   groups as trailing passes. Also the direct-zero alignment ticks emit
- *   [left, right, top, bottom] in the preview vs [left, right, bottom, top]
- *   in the PDF, and the offset block emits tag leaders before tag text in the
- *   preview vs tag text before leaders in the PDF.
- * - header: within the scale-verification group, preview emits the label text
- *   before the box rect; the PDF emits rect, ticks, then label.
- * - footer: emission order already matches (title text, then per-row label
- *   cell + text, then per-column cells). No reorder needed.
- */
-export const DRAW_ORDER_DIVERGENCE_SECTIONS = ['header', 'cell'] as const;

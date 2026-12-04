@@ -12,6 +12,7 @@ import {
   tripletToPreviewHex,
   type DrawOp,
   type FontRole,
+  type Sided,
 } from '../lib/drawOps';
 
 const SANS_FAMILY = 'system-ui, -apple-system, Helvetica, Arial, sans-serif';
@@ -31,6 +32,14 @@ const SVG_FONT_ROLE: Record<FontRole, { family: string; weight: number }> = {
  * through unchanged and only maps vocabulary fields to SVG attributes. It
  * owns no drawing values; the emit layer placed them on the ops.
  */
+function dashAttr(dash: Sided<readonly number[]> | undefined): string | undefined {
+  return dash ? pickSided(dash, 'preview').join(' ') : undefined;
+}
+
+function strokeWidthPreview(width: Sided<number> | undefined): number | undefined {
+  return width === undefined ? undefined : pickSided(width, 'preview');
+}
+
 export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
   switch (op.kind) {
     case 'line':
@@ -43,7 +52,7 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
           y2={pickSided(op.y2, 'preview')}
           stroke={tripletToPreviewHex(op.stroke)}
           strokeWidth={pickSided(op.width, 'preview')}
-          strokeDasharray={op.dash ? pickSided(op.dash, 'preview').join(' ') : undefined}
+          strokeDasharray={dashAttr(op.dash)}
           opacity={op.opacity}
         />
       );
@@ -57,10 +66,8 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
           height={pickSided(op.height, 'preview')}
           fill={op.fill ? tripletToPreviewHex(op.fill) : 'none'}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
-          strokeWidth={
-            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'preview')
-          }
-          strokeDasharray={op.dash ? pickSided(op.dash, 'preview').join(' ') : undefined}
+          strokeWidth={strokeWidthPreview(op.strokeWidth)}
+          strokeDasharray={dashAttr(op.dash)}
           opacity={op.opacity}
         />
       );
@@ -73,10 +80,8 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
           r={pickSided(op.r, 'preview')}
           fill={op.fill ? tripletToPreviewHex(op.fill) : 'none'}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
-          strokeWidth={
-            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'preview')
-          }
-          strokeDasharray={op.dash ? pickSided(op.dash, 'preview').join(' ') : undefined}
+          strokeWidth={strokeWidthPreview(op.strokeWidth)}
+          strokeDasharray={dashAttr(op.dash)}
           opacity={op.opacity}
         />
       );
@@ -93,9 +98,7 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
           points={points}
           fill={op.fill ? tripletToPreviewHex(op.fill) : 'none'}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
-          strokeWidth={
-            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'preview')
-          }
+          strokeWidth={strokeWidthPreview(op.strokeWidth)}
           opacity={op.opacity}
         />
       );
@@ -165,8 +168,17 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
   const layout = useMemo(() => computeTargetLayout(config, solution), [config, solution]);
 
   const { header: hdr } = layout;
-  const headerOps = emitHeaderOps({ config, solution, layout });
-  const notesOps = emitNotesOps({ config, solution, layout });
+  // The op streams derive purely from the (already memoized) layout, so they
+  // are memoized on it too: an unrelated parent re-render costs reconciliation
+  // only, not a re-emit of the whole sheet.
+  const headerOps = useMemo(() => emitHeaderOps({ config, solution, layout }), [config, solution, layout]);
+  const bannerOps = useMemo(() => emitBannerOps({ config, solution, layout }), [config, solution, layout]);
+  const cellOps = useMemo(
+    () => layout.cells.map((cell) => emitCellOps({ config, solution, layout }, cell)),
+    [config, solution, layout],
+  );
+  const footerOps = useMemo(() => emitFooterOps({ config, solution, layout }), [config, solution, layout]);
+  const notesOps = useMemo(() => emitNotesOps({ config, solution, layout }), [config, solution, layout]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -193,27 +205,16 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
           >
             <rect x={0} y={0} width={layout.pageWidthIn} height={layout.pageHeightIn} fill="#ffffff" />
 
-            {/* HEADER — one shared draw-op stream, preview-interpreted */}
             {headerOps.map((op, i) => renderDrawOp(op, i))}
 
-            {/* INSTRUCTION BANNER — shared draw-op stream */}
-            {emitBannerOps({ config, solution, layout }).map((op, i) =>
-              renderDrawOp(op, `ban-${i}`),
+            {bannerOps.map((op, i) => renderDrawOp(op, `ban-${i}`))}
+
+            {cellOps.flatMap((ops, cellIdx) =>
+              ops.map((op, i) => renderDrawOp(op, `${layout.cells[cellIdx].id}-${i}`)),
             )}
 
-            {/* TARGET CELLS — shared draw-op stream */}
-            {layout.cells.flatMap((cell) =>
-              emitCellOps({ config, solution, layout }, cell).map((op, i) =>
-                renderDrawOp(op, `${cell.id}-${i}`),
-              ),
-            )}
+            {footerOps.map((op, i) => renderDrawOp(op, `ft-${i}`))}
 
-            {/* FOOTER HOLDOVER TABLE — shared draw-op stream */}
-            {emitFooterOps({ config, solution, layout }).map((op, i) =>
-              renderDrawOp(op, `ft-${i}`),
-            )}
-
-            {/* BOTTOM NOTES LINE — shared draw-op stream */}
             {notesOps.map((op, i) => renderDrawOp(op, i))}
           </svg>
         </div>

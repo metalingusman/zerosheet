@@ -69,7 +69,7 @@ function inflateIfNeeded(raw: PDFRawStream): Uint8Array {
  * comparison can distinguish color operands (exact) from coordinates
  * (1-ULP-tolerant) and dash arrays (exact inside [ ]).
  */
-export function tokenizeContentStream(streamText: string): string[] {
+function tokenizeContentStream(streamText: string): string[] {
   const instructions: string[] = [];
   let operands: string[] = [];
   let i = 0;
@@ -171,7 +171,7 @@ export async function snapshotPdf(bytes: Uint8Array): Promise<PdfSnapshot> {
   return snapshotFromContext(pdfDoc.context);
 }
 
-export function snapshotFromContext(context: PDFContext): PdfSnapshot {
+function snapshotFromContext(context: PDFContext): PdfSnapshot {
   const objects: PdfObjectSnapshot[] = [];
   for (let id = 1; id <= context.largestObjectNumber; id += 1) {
     const value = context.lookup(PDFRef.of(id));

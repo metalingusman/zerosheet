@@ -8,11 +8,11 @@ import {
   emitHeaderOps,
   emitNotesOps,
   pickSided,
+  PT_PER_IN,
   type DrawOp,
+  type Sided,
   type FontRole,
 } from './drawOps';
-
-const PT_PER_IN = 72;
 
 function toPt(inches: number): number {
   return inches * PT_PER_IN;
@@ -52,7 +52,6 @@ export async function generateTargetPdf(
   const px = (xIn: number) => toPt(xIn);
   const py = (yIn: number) => pageH - toPt(yIn);
 
-  // ---------------- HEADER (shared draw-op stream) ----------------
   const opCtx: PdfOpContext = {
     page,
     px,
@@ -61,18 +60,14 @@ export async function generateTargetPdf(
   };
   drawOpsToPdf(emitHeaderOps({ config, solution, layout }), opCtx);
 
-  // ---------------- INSTRUCTION BANNER — shared draw-op stream ----------------
   drawOpsToPdf(emitBannerOps({ config, solution, layout }), opCtx);
 
-  // ---------------- TARGET CELLS — shared draw-op stream ----------------
   for (const cell of layout.cells) {
     drawOpsToPdf(emitCellOps({ config, solution, layout }, cell), opCtx);
   }
 
-  // ---------------- FOOTER HOLDOVER TABLE — shared draw-op stream ----------------
   drawOpsToPdf(emitFooterOps({ config, solution, layout }), opCtx);
 
-  // ---------------- NOTES LINE (shared draw-op stream) ----------------
   drawOpsToPdf(emitNotesOps({ config, solution, layout }), opCtx);
 
   return pdfDoc.save();
@@ -93,6 +88,21 @@ function opRgb(triplet: readonly [number, number, number]): RGB {
   return rgb(triplet[0], triplet[1], triplet[2]);
 }
 
+/** Optional fill/stroke triplet -> pdf-lib color, or undefined when absent. */
+function colorOpt(triplet: readonly [number, number, number] | undefined): RGB | undefined {
+  return triplet ? opRgb(triplet) : undefined;
+}
+
+/** Sided stroke width in inches -> PDF points, or undefined when absent. */
+function strokeWidthPt(width: Sided<number> | undefined): number | undefined {
+  return width === undefined ? undefined : pickSided(width, 'pdf') * PT_PER_IN;
+}
+
+/** Sided dash pattern -> a fresh pdf-lib point array, or undefined. */
+function dashPt(dash: Sided<readonly number[]> | undefined): number[] | undefined {
+  return dash ? [...pickSided(dash, 'pdf')] : undefined;
+}
+
 /**
  * Interpret the shared draw-op stream into pdf-lib calls. This translator
  * owns no drawing values: every number arrives on the op (the emit layer
@@ -106,13 +116,11 @@ export function drawOpsToPdf(ops: readonly DrawOp[], ctx: PdfOpContext): void {
   for (const op of ops) {
     switch (op.kind) {
       case 'line': {
-        const widthPt = pickSided(op.width, 'pdf') * PT_PER_IN;
-        const dashPt = op.dash ? pickSided(op.dash, 'pdf') : undefined;
         page.drawLine({
           start: { x: px(pickSided(op.x1, 'pdf')), y: py(pickSided(op.y1, 'pdf')) },
           end: { x: px(pickSided(op.x2, 'pdf')), y: py(pickSided(op.y2, 'pdf')) },
-          thickness: widthPt,
-          dashArray: dashPt ? [...dashPt] : undefined,
+          thickness: pickSided(op.width, 'pdf') * PT_PER_IN,
+          dashArray: dashPt(op.dash),
           color: opRgb(op.stroke),
           opacity: op.opacity,
         });
@@ -125,13 +133,10 @@ export function drawOpsToPdf(ops: readonly DrawOp[], ctx: PdfOpContext): void {
           y: op.pdfBottomPt ?? py(pickSided(op.y, 'pdf') + hIn),
           width: op.pdfWidthPt ?? toPt(op.width),
           height: op.pdfHeightPt ?? toPt(hIn),
-          color: op.fill ? opRgb(op.fill) : undefined,
-          borderColor: op.stroke ? opRgb(op.stroke) : undefined,
-          borderWidth:
-            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'pdf') * PT_PER_IN,
-          borderDashArray: op.dash
-            ? [...pickSided(op.dash, 'pdf')]
-            : undefined,
+          color: colorOpt(op.fill),
+          borderColor: colorOpt(op.stroke),
+          borderWidth: strokeWidthPt(op.strokeWidth),
+          borderDashArray: dashPt(op.dash),
           opacity: op.opacity,
         });
         break;
@@ -141,13 +146,10 @@ export function drawOpsToPdf(ops: readonly DrawOp[], ctx: PdfOpContext): void {
           x: px(op.cx),
           y: py(op.cy),
           size: toPt(pickSided(op.r, 'pdf')),
-          color: op.fill ? opRgb(op.fill) : undefined,
-          borderColor: op.stroke ? opRgb(op.stroke) : undefined,
-          borderWidth:
-            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'pdf') * PT_PER_IN,
-          borderDashArray: op.dash
-            ? [...pickSided(op.dash, 'pdf')]
-            : undefined,
+          color: colorOpt(op.fill),
+          borderColor: colorOpt(op.stroke),
+          borderWidth: strokeWidthPt(op.strokeWidth),
+          borderDashArray: dashPt(op.dash),
           opacity: op.opacity,
         });
         break;
@@ -166,10 +168,9 @@ export function drawOpsToPdf(ops: readonly DrawOp[], ctx: PdfOpContext): void {
         page.drawSvgPath(path, {
           x: px(ox),
           y: py(oy),
-          color: op.fill ? opRgb(op.fill) : undefined,
-          borderColor: op.stroke ? opRgb(op.stroke) : undefined,
-          borderWidth:
-            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'pdf') * PT_PER_IN,
+          color: colorOpt(op.fill),
+          borderColor: colorOpt(op.stroke),
+          borderWidth: strokeWidthPt(op.strokeWidth),
           opacity: op.opacity,
         });
         break;

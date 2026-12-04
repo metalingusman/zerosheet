@@ -1,12 +1,9 @@
 /**
  * The draw-op vocabulary of the one-drawing architecture.
  *
- * `emitTargetOps()` produces one ordered list of these operations for a
- * sheet; `TargetPreview.tsx` and `pdfGenerator.ts` are thin interpreters that
- * translate each op to their native calls and nothing else. The header,
- * notes, cell, and footer-table sections are migrated (U3–U5); only the
- * instruction banner still runs legacy drawing code, and the last migration
- * step appends its ops here and deletes the matching legacy code.
+ * The `emit*Ops()` functions produce ordered lists of these operations per
+ * sheet section; `TargetPreview.tsx` and `pdfGenerator.ts` are thin
+ * interpreters that translate each op to their native calls and nothing else.
  *
  * Coordinate frame (R2/KTD5): all op numbers are physical inches in the
  * layout's top-left origin, y-down space — the same numbers the preview SVG
@@ -232,11 +229,9 @@ export interface BadgeOp {
 export type DrawOp = LineOp | RectOp | CircleOp | PathOp | TextOp | BadgeOp;
 
 /**
- * The shared color currency (R1). These are exactly the triplets
- * `pdfGenerator.ts`'s getPalette() emits today; the preview side renders them
- * through `tripletToPreviewHex()`, which reproduces the legacy `#rrggbb`
- * strings digit-for-digit (verified against getSvgPalette). U6 deletes both
- * legacy palettes once every section colors itself from here.
+ * The shared color currency (R1). The preview side renders these triplets
+ * through `tripletToPreviewHex()`; both interpreters color every sheet
+ * section from here.
  */
 export const SHEET_COLORS: Record<
   ColorMode,
@@ -329,9 +324,28 @@ function dashArr(value: DivergenceValue): readonly number[] {
     .map(Number);
 }
 
+/** Registry numeric-pair read for a per-surface numeric divergence. */
+function numPair(
+  entry: { readonly preview: DivergenceValue; readonly pdf: DivergenceValue },
+): PerSurface<number> {
+  return { preview: num(entry.preview), pdf: num(entry.pdf) };
+}
+
+/** Registry dash-pair read for a per-surface dash-pattern divergence. */
+function dashPair(
+  entry: { readonly preview: DivergenceValue; readonly pdf: DivergenceValue },
+): PerSurface<readonly number[]> {
+  return { preview: dashArr(entry.preview), pdf: dashArr(entry.pdf) };
+}
+
+/** Constant dash patterns parsed once. Safe to share across ops: the PDF
+ * interpreter copies the array (`[...dashPt]`) before handing it to pdf-lib,
+ * and the preview only joins it, so nothing mutates these. */
+const OFFSET_LEADER_DASH = dashPair(DIVERGENCES.offsetLeaderDash);
+const POI_INNER_DASH = dashPair(DIVERGENCES.poiInnerDash);
+
 /**
- * Header ops in the PDF's legacy emission order (KTD3; the preview's
- * scale-box reorder got its sanctioned signoff first): title, mode badge,
+ * Header ops in the PDF's grouped emission order (KTD3): title, mode badge,
  * subtitle, scale box rect, quarter ticks, SCALE CHECK label,
  * PRINT-AT-100% caption, bottom divider.
  */
@@ -352,7 +366,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
         pdf: hdr.y + num(D.titleBaseline.pdf),
       },
       anchor: 'start',
-      size: { preview: num(D.titleSize.preview), pdf: num(D.titleSize.pdf) },
+      size: numPair(D.titleSize),
       font: 'sansBold',
       fill: colors.ink,
     },
@@ -364,15 +378,12 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
         preview: hdr.y + num(D.badgeTop.preview),
         pdf: hdr.y + num(D.badgeTop.pdf),
       },
-      height: { preview: num(D.badgeHeight.preview), pdf: num(D.badgeHeight.pdf) },
-      fontSize: { preview: num(D.badgeFontSize.preview), pdf: num(D.badgeFontSize.pdf) },
+      height: numPair(D.badgeHeight),
+      fontSize: numPair(D.badgeFontSize),
       fill: colors.tableHeaderBg,
       textFill: colors.white,
-      textInsetX: { preview: num(D.badgeTextInset.preview), pdf: num(D.badgeTextInset.pdf) },
-      textBaseline: {
-        preview: num(D.badgeTextBaseline.preview),
-        pdf: num(D.badgeTextBaseline.pdf),
-      },
+      textInsetX: numPair(D.badgeTextInset),
+      textBaseline: numPair(D.badgeTextBaseline),
       previewWidthRule: {
         charWidth: BADGE_WIDTH_COEFFICIENTS.previewCharWidth,
         pad: BADGE_WIDTH_COEFFICIENTS.previewPad,
@@ -390,7 +401,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
         pdf: hdr.y + num(D.subtitleBaseline.pdf),
       },
       anchor: 'start',
-      size: { preview: num(D.subtitleSize.preview), pdf: num(D.subtitleSize.pdf) },
+      size: numPair(D.subtitleSize),
       font: 'sans',
       fill: colors.muted,
     },
@@ -399,13 +410,10 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
       x: sbLeftX,
       y: { preview: hdr.y + num(D.scaleBoxTop.preview), pdf: hdr.y + num(D.scaleBoxTop.pdf) },
       width: hdr.scaleBoxWidthIn,
-      height: { preview: num(D.scaleBoxHeight.preview), pdf: num(D.scaleBoxHeight.pdf) },
+      height: numPair(D.scaleBoxHeight),
       fill: colors.white,
       stroke: colors.ink,
-      strokeWidth: {
-        preview: num(D.scaleBoxBorderWidth.preview),
-        pdf: num(D.scaleBoxBorderWidth.pdf),
-      },
+      strokeWidth: numPair(D.scaleBoxBorderWidth),
     },
   ];
 
@@ -424,7 +432,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
       y1: { preview: pBottom, pdf: fBottom },
       y2: { preview: pBottom - pTickH, pdf: fBottom - fTickH },
       stroke: colors.ink,
-      width: { preview: num(D.scaleBoxTickWidth.preview), pdf: num(D.scaleBoxTickWidth.pdf) },
+      width: numPair(D.scaleBoxTickWidth),
     });
   }
 
@@ -438,7 +446,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
         pdf: hdr.y + num(D.scaleBoxLabelBaseline.pdf),
       },
       anchor: 'end',
-      size: { preview: num(D.scaleBoxLabelSize.preview), pdf: num(D.scaleBoxLabelSize.pdf) },
+      size: numPair(D.scaleBoxLabelSize),
       font: 'sansBold',
       fill: colors.ink,
     },
@@ -451,10 +459,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
         pdf: hdr.y + num(D.scaleBoxCaptionBaseline.pdf),
       },
       anchor: 'end',
-      size: {
-        preview: num(D.scaleBoxCaptionSize.preview),
-        pdf: num(D.scaleBoxCaptionSize.pdf),
-      },
+      size: numPair(D.scaleBoxCaptionSize),
       font: 'sansBold',
       fill: colors.muted,
     },
@@ -465,10 +470,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
       x2: hdr.x + hdr.width,
       y2: hdr.y + hdr.height,
       stroke: colors.ink,
-      width: {
-        preview: num(D.headerDividerWidth.preview),
-        pdf: num(D.headerDividerWidth.pdf),
-      },
+      width: numPair(D.headerDividerWidth),
     },
   );
   return ops;
@@ -486,7 +488,7 @@ export function emitNotesOps(input: EmitInput): DrawOp[] {
       x: nl.x,
       baselineY: nl.y + 0.14,
       anchor: 'start',
-      size: { preview: num(D.notesSizes.preview), pdf: num(D.notesSizes.pdf) },
+      size: numPair(D.notesSizes),
       font: 'sans',
       fill: colors.muted,
     },
@@ -496,7 +498,7 @@ export function emitNotesOps(input: EmitInput): DrawOp[] {
       x: nl.x + nl.width,
       baselineY: nl.y + 0.25,
       anchor: 'end',
-      size: { preview: num(D.notesRightSize.preview), pdf: num(D.notesRightSize.pdf) },
+      size: numPair(D.notesRightSize),
       font: 'sans',
       fill: colors.muted,
     },
@@ -514,8 +516,7 @@ function diamondPts(r: number): Array<[number, number]> {
 }
 
 /**
- * Ops for one target cell in the PDF's legacy emission order (KTD3; the
- * preview's cell reorder got its sanctioned signoff first, U4 commit 1):
+ * Ops for one target cell in the PDF's grouped emission order (KTD3):
  * cell label, vertical grid lines with their labels, horizontal grid lines
  * with theirs, the two half-grid tick passes, the border, and the aiming
  * geometry. Several strokes run their endpoints in opposite directions on
@@ -544,7 +545,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         pdf: cell.y + num(D.cellLabelBaseline.pdf),
       },
       anchor: 'start',
-      size: { preview: num(D.cellLabelSize.preview), pdf: num(D.cellLabelSize.pdf) },
+      size: numPair(D.cellLabelSize),
       font: 'sansBold',
       fill: colors.muted,
     });
@@ -566,7 +567,6 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       ops.push({
         kind: 'line',
         x1: gx,
-        // Preview runs top-to-bottom; the PDF's legacy loop runs bottom-to-top.
         y1: { preview: top, pdf: bottom },
         x2: gx,
         y2: { preview: bottom, pdf: top },
@@ -586,7 +586,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
             pdf: bottom + num(D.gridVLabelOffset.pdf),
           },
           anchor: 'middle',
-          size: { preview: num(D.gridLabelSize.preview), pdf: num(D.gridLabelSize.pdf) },
+          size: numPair(D.gridLabelSize),
           font: 'mono',
           fill: colors.muted,
         });
@@ -624,7 +624,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
             pdf: gy + num(D.gridHLabelBaseline.pdf),
           },
           anchor: 'start',
-          size: { preview: num(D.gridLabelSize.preview), pdf: num(D.gridLabelSize.pdf) },
+          size: numPair(D.gridLabelSize),
           font: 'mono',
           fill: colors.muted,
         });
@@ -633,12 +633,9 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
   }
 
   // Half-grid ticks along the center vertical axis (horizontal marks)
-  const tickHalf = { preview: num(D.halfTickLength.preview), pdf: num(D.halfTickLength.pdf) };
+  const tickHalf = numPair(D.halfTickLength);
   for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
     const midY = cell.gridCenterY - (j + 0.5) * cell.gridStepIn;
-    // Bounds predicate: the scratch check verified the preview (±0.05 in) and
-    // PDF (±4 pt) predicates select identical tick sets on every fixture, so
-    // one inclusion rule serves both surfaces.
     if (midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05) {
       ops.push({
         kind: 'line',
@@ -647,7 +644,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         x2: { preview: cell.gridCenterX + tickHalf.preview, pdf: cell.gridCenterX + tickHalf.pdf },
         y2: midY,
         stroke: colors.gridAxis,
-        width: { preview: num(D.halfTickWidth.preview), pdf: num(D.halfTickWidth.pdf) },
+        width: numPair(D.halfTickWidth),
       });
     }
   }
@@ -659,8 +656,6 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       ops.push({
         kind: 'line',
         x1: midX,
-        // The PDF's legacy loop runs these top-to-bottom on the page, which
-        // is bottom-to-top in sheet inches — the reverse of the preview.
         y1: {
           preview: cell.gridCenterY - tickHalf.preview,
           pdf: cell.gridCenterY + tickHalf.pdf,
@@ -671,7 +666,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
           pdf: cell.gridCenterY - tickHalf.pdf,
         },
         stroke: colors.gridAxis,
-        width: { preview: num(D.halfTickWidth.preview), pdf: num(D.halfTickWidth.pdf) },
+        width: numPair(D.halfTickWidth),
       });
     }
   }
@@ -684,10 +679,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     width: cell.width,
     height: cell.height,
     stroke: colors.gridBorder,
-    strokeWidth: {
-      preview: num(D.gridBorderWidth.preview),
-      pdf: num(D.gridBorderWidth.pdf),
-    },
+    strokeWidth: numPair(D.gridBorderWidth),
   });
 
   if (!layout.isOffsetZero) {
@@ -700,10 +692,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         cy: cell.poaY,
         r: 1.0,
         stroke: colors.gridAxis,
-        strokeWidth: {
-          preview: num(D.poaOuterRingWidth.preview),
-          pdf: num(D.poaOuterRingWidth.pdf),
-        },
+        strokeWidth: numPair(D.poaOuterRingWidth),
       });
     }
     ops.push({
@@ -712,10 +701,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       cy: cell.poaY,
       r: 0.5,
       stroke: colors.poaStroke,
-      strokeWidth: {
-        preview: num(D.poaInnerRingWidth.preview),
-        pdf: num(D.poaInnerRingWidth.pdf),
-      },
+      strokeWidth: numPair(D.poaInnerRingWidth),
     });
     ops.push({
       kind: 'path',
@@ -723,10 +709,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       origin: [cell.poaX, cell.poaY],
       fill: colors.poaFill,
       stroke: colors.poaStroke,
-      strokeWidth: {
-        preview: num(D.poaInnerRingWidth.preview),
-        pdf: num(D.poaInnerRingWidth.pdf),
-      },
+      strokeWidth: numPair(D.poaInnerRingWidth),
     });
     ops.push({
       kind: 'path',
@@ -742,20 +725,17 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       x2: cell.poaX + micro,
       y2: cell.poaY,
       stroke: colors.poaStroke,
-      width: { preview: num(D.poaCrossWidth.preview), pdf: num(D.poaCrossWidth.pdf) },
+      width: numPair(D.poaCrossWidth),
     });
     ops.push({
       kind: 'line',
       x1: cell.poaX,
-      // The PDF's legacy V-cross runs page-bottom-to-page-top; preview top-to-bottom.
       y1: { preview: cell.poaY - micro, pdf: cell.poaY + micro },
       x2: cell.poaX,
       y2: { preview: cell.poaY + micro, pdf: cell.poaY - micro },
       stroke: colors.poaStroke,
-      width: { preview: num(D.poaCrossWidth.preview), pdf: num(D.poaCrossWidth.pdf) },
+      width: numPair(D.poaCrossWidth),
     });
-    // Alignment ticks — L and R agree on both surfaces; T and B carry the
-    // PDF's reversed vertex direction.
     ops.push(
       {
         kind: 'line',
@@ -764,10 +744,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         x2: cell.poaX - 0.45 * s,
         y2: cell.poaY,
         stroke: colors.poaStroke,
-        width: {
-          preview: num(D.poaAlignmentTickWidth.preview),
-          pdf: num(D.poaAlignmentTickWidth.pdf),
-        },
+        width: numPair(D.poaAlignmentTickWidth),
       },
       {
         kind: 'line',
@@ -776,10 +753,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         x2: cell.poaX + 0.75 * s,
         y2: cell.poaY,
         stroke: colors.poaStroke,
-        width: {
-          preview: num(D.poaAlignmentTickWidth.preview),
-          pdf: num(D.poaAlignmentTickWidth.pdf),
-        },
+        width: numPair(D.poaAlignmentTickWidth),
       },
       {
         kind: 'line',
@@ -788,10 +762,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         x2: cell.poaX,
         y2: { preview: cell.poaY - 0.45 * s, pdf: cell.poaY - 0.75 * s },
         stroke: colors.poaStroke,
-        width: {
-          preview: num(D.poaAlignmentTickWidth.preview),
-          pdf: num(D.poaAlignmentTickWidth.pdf),
-        },
+        width: numPair(D.poaAlignmentTickWidth),
       },
       {
         kind: 'line',
@@ -800,10 +771,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         x2: cell.poaX,
         y2: { preview: cell.poaY + 0.75 * s, pdf: cell.poaY + 0.45 * s },
         stroke: colors.poaStroke,
-        width: {
-          preview: num(D.poaAlignmentTickWidth.preview),
-          pdf: num(D.poaAlignmentTickWidth.pdf),
-        },
+        width: numPair(D.poaAlignmentTickWidth),
       },
     );
   } else {
@@ -826,14 +794,8 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       x2: cell.poiX,
       y2: cell.poiY,
       stroke: colors.muted,
-      width: {
-        preview: num(D.offsetLeaderWidth.preview),
-        pdf: num(D.offsetLeaderWidth.pdf),
-      },
-      dash: {
-        preview: dashArr(D.offsetLeaderDash.preview),
-        pdf: dashArr(D.offsetLeaderDash.pdf),
-      },
+      width: numPair(D.offsetLeaderWidth),
+      dash: OFFSET_LEADER_DASH,
     });
     ops.push({
       kind: 'path',
@@ -841,10 +803,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       origin: [cell.poaX, cell.poaY],
       fill: colors.poaFill,
       stroke: colors.poaStroke,
-      strokeWidth: {
-        preview: num(D.poaInnerRingWidth.preview),
-        pdf: num(D.poaInnerRingWidth.pdf),
-      },
+      strokeWidth: numPair(D.poaInnerRingWidth),
     });
     ops.push({
       kind: 'path',
@@ -863,10 +822,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         },
         y2: cell.poaY,
         stroke: colors.poaStroke,
-        width: {
-          preview: num(D.offsetWingWidth.preview),
-          pdf: num(D.offsetWingWidth.pdf),
-        },
+        width: numPair(D.offsetWingWidth),
       },
       {
         kind: 'line',
@@ -878,10 +834,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         x2: cell.poaX + 0.62 * s,
         y2: cell.poaY,
         stroke: colors.poaStroke,
-        width: {
-          preview: num(D.offsetWingWidth.preview),
-          pdf: num(D.offsetWingWidth.pdf),
-        },
+        width: numPair(D.offsetWingWidth),
       },
     );
     ops.push({
@@ -891,10 +844,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       r: 0.26 * offsetScale,
       fill: colors.white,
       stroke: colors.poiStroke,
-      strokeWidth: {
-        preview: num(D.poiOuterRingWidth.preview),
-        pdf: num(D.poiOuterRingWidth.pdf),
-      },
+      strokeWidth: numPair(D.poiOuterRingWidth),
     });
     ops.push({
       kind: 'circle',
@@ -902,14 +852,8 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       cy: cell.poiY,
       r: fnPair(D.poiInnerRingRadius, ctx),
       stroke: colors.poiStroke,
-      strokeWidth: {
-        preview: num(D.poiInnerRingWidth.preview),
-        pdf: num(D.poiInnerRingWidth.pdf),
-      },
-      dash: {
-        preview: dashArr(D.poiInnerDash.preview),
-        pdf: dashArr(D.poiInnerDash.pdf),
-      },
+      strokeWidth: numPair(D.poiInnerRingWidth),
+      dash: POI_INNER_DASH,
     });
     const crossHalf = fnPair(D.poiCrossHalfLength, ctx);
     ops.push({
@@ -919,20 +863,20 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       x2: { preview: cell.poiX + crossHalf.preview, pdf: cell.poiX + crossHalf.pdf },
       y2: cell.poiY,
       stroke: colors.poiStroke,
-      width: { preview: num(D.poiCrossWidth.preview), pdf: num(D.poiCrossWidth.pdf) },
+      width: numPair(D.poiCrossWidth),
     });
     ops.push({
       kind: 'line',
       x1: cell.poiX,
-      // The PDF's legacy V-cross runs page-bottom-to-page-top; preview top-to-bottom.
       y1: { preview: cell.poiY - crossHalf.preview, pdf: cell.poiY + crossHalf.pdf },
       x2: cell.poiX,
       y2: { preview: cell.poiY + crossHalf.preview, pdf: cell.poiY - crossHalf.pdf },
       stroke: colors.poiStroke,
-      width: { preview: num(D.poiCrossWidth.preview), pdf: num(D.poiCrossWidth.pdf) },
+      width: numPair(D.poiCrossWidth),
     });
     const tagSizeFactor = Math.max(0.85, s);
     const tagX = cell.poaX + 0.75 * s;
+    const poiLeaderEnd = fnPair(D.poiLeaderEnd, ctx);
     ops.push(
       {
         kind: 'text',
@@ -972,19 +916,19 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         kind: 'line',
         x1: cell.poaX + 0.68 * s,
         y1: cell.poaY,
-        x2: fnPair(D.poiLeaderEnd, ctx),
+        x2: poiLeaderEnd,
         y2: cell.poaY,
         stroke: colors.poaStroke,
-        width: { preview: num(D.tagLeaderWidth.preview), pdf: num(D.tagLeaderWidth.pdf) },
+        width: numPair(D.tagLeaderWidth),
       },
       {
         kind: 'line',
         x1: fnPair(D.poiLeaderStart, ctx),
         y1: cell.poiY,
-        x2: fnPair(D.poiLeaderEnd, ctx),
+        x2: poiLeaderEnd,
         y2: cell.poiY,
         stroke: colors.poiStroke,
-        width: { preview: num(D.tagLeaderWidth.preview), pdf: num(D.tagLeaderWidth.pdf) },
+        width: numPair(D.tagLeaderWidth),
       },
     );
   }
@@ -994,8 +938,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
 
 /**
  * The instruction banner: background box, primary bold line, secondary
- * muted line. Both legacy renderers emitted it in this order right after
- * the header — no reorder signoff needed.
+ * muted line, in that order right after the header.
  */
 export function emitBannerOps(input: EmitInput): DrawOp[] {
   const { config } = input;
@@ -1005,7 +948,7 @@ export function emitBannerOps(input: EmitInput): DrawOp[] {
   // The legacy PDF anchored banner text at `px(ban.x) + 8`, a point-space
   // sum; carry it verbatim (see the RectOp/TextOp pdf* escape hatch) rather
   // than inch-first through px().
-  const textXPt = ban.x * 72 + 8;
+  const textXPt = ban.x * PT_PER_IN + 8;
   return [
     {
       kind: 'rect',
@@ -1015,10 +958,7 @@ export function emitBannerOps(input: EmitInput): DrawOp[] {
       height: ban.height,
       fill: colors.bannerBg,
       stroke: colors.bannerBorder,
-      strokeWidth: {
-        preview: num(D.bannerBorderWidth.preview),
-        pdf: num(D.bannerBorderWidth.pdf),
-      },
+      strokeWidth: numPair(D.bannerBorderWidth),
     },
     {
       kind: 'text',
@@ -1026,10 +966,7 @@ export function emitBannerOps(input: EmitInput): DrawOp[] {
       x: ban.x + num(D.bannerTextInset.preview),
       baselineY: ban.y + 0.18,
       anchor: 'start',
-      size: {
-        preview: num(D.bannerPrimarySize.preview),
-        pdf: num(D.bannerPrimarySize.pdf),
-      },
+      size: numPair(D.bannerPrimarySize),
       font: 'sansBold',
       fill: colors.ink,
       pdfX: textXPt,
@@ -1040,10 +977,7 @@ export function emitBannerOps(input: EmitInput): DrawOp[] {
       x: ban.x + num(D.bannerTextInset.preview),
       baselineY: ban.y + 0.35,
       anchor: 'start',
-      size: {
-        preview: num(D.bannerSecondarySize.preview),
-        pdf: num(D.bannerSecondarySize.pdf),
-      },
+      size: numPair(D.bannerSecondarySize),
       font: 'sans',
       fill: colors.muted,
       pdfX: textXPt,
@@ -1053,8 +987,7 @@ export function emitBannerOps(input: EmitInput): DrawOp[] {
 
 /**
  * The footer holdover table: title, then per row the label cell and its
- * text, then each data cell. The U1 draw-order audit verified both legacy
- * renderers already emit this order — no reorder signoff was needed.
+ * text, then each data cell.
  */
 export function emitFooterOps(input: EmitInput): DrawOp[] {
   const { config } = input;
@@ -1071,9 +1004,8 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
   // them inch-first drifts past the sanctioned 4-ULP bound. They travel on
   // the ops via the pdf*Pt escape hatch (see RectOp); the preview ignores
   // them and uses the inch values below.
-  const PT = 72;
-  const toPt = (inches: number) => inches * PT;
-  const pageHPt = input.layout.pageHeightIn * PT;
+  const toPt = (inches: number) => inches * PT_PER_IN;
+  const pageHPt = input.layout.pageHeightIn * PT_PER_IN;
   const pyPt = (inches: number) => pageHPt - toPt(inches);
   const labelColWPt = toPt(0.88);
   const dataColWPt = (toPt(ft.width) - labelColWPt) / ft.columns.length;
@@ -1090,7 +1022,7 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
         pdf: ft.y + num(D.footerTitleBaseline.pdf),
       },
       anchor: 'start',
-      size: { preview: num(D.footerTitleSize.preview), pdf: num(D.footerTitleSize.pdf) },
+      size: numPair(D.footerTitleSize),
       font: 'sansBold',
       fill: colors.ink,
       pdfX: toPt(ft.x),
@@ -1103,29 +1035,17 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
   const rowHeaders = ft.hasClicks
     ? ['DISTANCE', 'POI OFFSET', 'HOLD', 'DIAL (U/D)']
     : ['DISTANCE', 'POI OFFSET', 'HOLD'];
-  const headerRowH = {
-    preview: num(D.footerHeaderRowHeight.preview),
-    pdf: num(D.footerHeaderRowHeight.pdf),
-  };
-  // Data-row height = (table height - slack) / (rows - 1). The slack entries
-  // are total non-data slack: preview 0.16 in on top of the preview header
-  // (legacy subtracted header separately there), and PDF 28 pt folding the
-  // legacy header (16 pt) + 12 pt trailing slack together (legacy computed
-  // `toPt(ft.height) - 16 - 12`). The header heights still diverge per
-  // surface for the header row itself.
+  const headerRowH = numPair(D.footerHeaderRowHeight);
+  // Data-row height = (table height - slack) / (rows - 1). See the
+  // footerDataRowSlack registry entry: the preview slack excludes the
+  // header row (subtracted here) and the PDF slack already folds it in.
   const dataRowH = {
     preview:
       (ft.height - num(D.footerDataRowSlack.preview) - headerRowH.preview) / (rowCount - 1),
     pdf: (ft.height - num(D.footerDataRowSlack.pdf)) / (rowCount - 1),
   };
-  const cellStroke = {
-    preview: num(D.footerCellStrokeWidth.preview),
-    pdf: num(D.footerCellStrokeWidth.pdf),
-  };
-  const labelInset = {
-    preview: num(D.footerRowLabelInset.preview),
-    pdf: num(D.footerRowLabelInset.pdf),
-  };
+  const cellStroke = numPair(D.footerCellStrokeWidth);
+  const labelInset = numPair(D.footerRowLabelInset);
   // The registry stores the row-label centering delta in the PDF's
   // bottom-left frame; top-down it flips sign.
   const labelBaseline = {
@@ -1173,10 +1093,7 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
         pdf: rowCenter.pdf + labelBaseline.pdf,
       },
       anchor: 'start',
-      size: {
-        preview: num(D.footerRowLabelSize.preview),
-        pdf: num(D.footerRowLabelSize.pdf),
-      },
+      size: numPair(D.footerRowLabelSize),
       font: 'sansBold',
       fill: r === 0 ? colors.white : colors.ink,
     });
@@ -1209,16 +1126,10 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
 
       const size =
         r === 2 && ft.columns.length > 7
-          ? { preview: num(D.footerSmallHoldSize.preview), pdf: num(D.footerSmallHoldSize.pdf) }
+          ? numPair(D.footerSmallHoldSize)
           : r === 0
-            ? {
-                preview: num(D.footerHeaderCellSize.preview),
-                pdf: num(D.footerHeaderCellSize.pdf),
-              }
-            : {
-                preview: num(D.footerDataFontSizes.preview),
-                pdf: num(D.footerDataFontSizes.pdf),
-              };
+            ? numPair(D.footerHeaderCellSize)
+            : numPair(D.footerDataFontSizes);
 
       ops.push({
         kind: 'text',
@@ -1236,7 +1147,7 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
         fill: r === 0 ? colors.white : colors.ink,
         pdfX: toPt(ft.x) + labelColWPt + c * dataColWPt + dataColWPt / 2,
         pdfBaselinePt:
-          rowBottomPt + rhPt / 2 - size.pdf * PT * 0.34,
+          rowBottomPt + rhPt / 2 - size.pdf * PT_PER_IN * 0.34,
       });
     }
   }
@@ -1245,10 +1156,9 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
 }
 
 /**
- * The single emit entry point. Sections append their ops in the PDF's
- * grouped draw order (KTD3); a section whose preview order differed got its
- * sanctioned reorder signoff before migrating. The order below is fixed:
- * header (U3), page text/notes (U3), cells (U4), footer table (U5).
+ * Sheet-wide convenience entry: header, notes, cells, then footer table, in
+ * that fixed order. (The production interpreters compose these section
+ * emitters directly, in the same order plus the banner.)
  */
 export function emitTargetOps(input: EmitInput): DrawOp[] {
   return [

@@ -31,7 +31,7 @@ interface ParsedElement {
   children: (ParsedElement | string)[];
 }
 
-export function parseMarkup(markup: string): ParsedElement[] {
+function parseMarkup(markup: string): ParsedElement[] {
   const roots: ParsedElement[] = [];
   const stack: ParsedElement[] = [];
   let cursor = 0;
