@@ -1,0 +1,135 @@
+div class=flex flex-col gap-3
+div class=flex justify-center rounded-xl border border-slate-200 bg-slate-200/70 p-3 sm:p-5
+div class=w-full max-w-[660px] rounded-xs bg-white shadow-lg ring-1 ring-slate-300/80 style=aspect-ratio:8.267716535433072 / 11.692913385826772
+svg aria-label=Live 1-to-1 preview of PISTOL ZEROING TARGET, 15 YD DIRECT ZERO class=block h-full w-full role=img viewBox=0 0 8.267716535433072 11.692913385826772
+rect fill=#ffffff height=11.692913385826772 width=8.267716535433072 x=0 y=0
+text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.21 font-weight=700 x=0.4 y=0.62 | "PISTOL ZEROING TARGET"
+rect fill=#1f1f1f height=0.22 width=1.8 x=0.4 y=0.72
+text fill=#ffffff font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.125 font-weight=700 x=0.5 y=0.87 | "15 YD DIRECT ZERO"
+text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.105 x=0.4 y=1.12 | "9mm Luger 124gr FMJ/JHP • 1150 fps • HOB 0.95" • 1 MOA / click"
+text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.098 font-weight=700 text-anchor=end x=7.867716535433073 y=0.5 | "1.00" SCALE CHECK"
+rect fill=#ffffff height=0.31 stroke=#0d0d0d stroke-width=0.017 width=1 x=6.867716535433073 y=0.55
+line stroke=#0d0d0d stroke-width=0.011 x1=7.117716535433073 x2=7.117716535433073 y1=0.8600000000000001 y2=0.7500000000000001
+line stroke=#0d0d0d stroke-width=0.011 x1=7.367716535433073 x2=7.367716535433073 y1=0.8600000000000001 y2=0.6900000000000001
+line stroke=#0d0d0d stroke-width=0.011 x1=7.617716535433073 x2=7.617716535433073 y1=0.8600000000000001 y2=0.7500000000000001
+text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.084 font-weight=700 text-anchor=end x=7.867716535433073 y=1 | "PRINT AT 100% / ACTUAL SIZE"
+line stroke=#0d0d0d stroke-width=0.017 x1=0.4 x2=7.867716535433073 y1=1.22 y2=1.22
+rect fill=#f2f2f2 height=0.44 stroke=#b8b8b8 stroke-width=0.011 width=7.467716535433072 x=0.4 y=1.32
+text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.108 font-weight=700 x=0.51 y=1.5 | "DIRECT ZERO: Place target at 15 yd. Aim at center diamond; impacts should print dead-on (POA = POI)."
+text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.098 x=0.51 y=1.67 | "Grid = 1.00" squares • 1 grid square = 6.4 clicks @ 15 yd • Hitting LOW? Dial UP • Hitting LEFT? Dial RIGHT"
+line stroke=#c7c7c7 stroke-width=0.0065 x1=1.133858267716536 x2=1.133858267716536 y1=2.2164566929133858 y2=9.216456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=1.133858267716536 y=9.166456692913385 | "-3""
+line stroke=#6b6b6b stroke-width=0.008 x1=1.633858267716536 x2=1.633858267716536 y1=5.666456692913386 y2=5.766456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=2.133858267716536 x2=2.133858267716536 y1=2.2164566929133858 y2=9.216456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=2.133858267716536 y=9.166456692913385 | "-2""
+line stroke=#6b6b6b stroke-width=0.008 x1=2.633858267716536 x2=2.633858267716536 y1=5.666456692913386 y2=5.766456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=3.133858267716536 x2=3.133858267716536 y1=2.2164566929133858 y2=9.216456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=3.133858267716536 y=9.166456692913385 | "-1""
+line stroke=#6b6b6b stroke-width=0.008 x1=3.633858267716536 x2=3.633858267716536 y1=5.666456692913386 y2=5.766456692913386
+line stroke=#6b6b6b stroke-width=0.013 x1=4.133858267716536 x2=4.133858267716536 y1=2.2164566929133858 y2=9.216456692913386
+line stroke=#6b6b6b stroke-width=0.008 x1=4.633858267716536 x2=4.633858267716536 y1=5.666456692913386 y2=5.766456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=5.133858267716536 x2=5.133858267716536 y1=2.2164566929133858 y2=9.216456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=5.133858267716536 y=9.166456692913385 | "+1""
+line stroke=#6b6b6b stroke-width=0.008 x1=5.633858267716536 x2=5.633858267716536 y1=5.666456692913386 y2=5.766456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=6.133858267716536 x2=6.133858267716536 y1=2.2164566929133858 y2=9.216456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=6.133858267716536 y=9.166456692913385 | "+2""
+line stroke=#6b6b6b stroke-width=0.008 x1=6.633858267716536 x2=6.633858267716536 y1=5.666456692913386 y2=5.766456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=7.133858267716536 x2=7.133858267716536 y1=2.2164566929133858 y2=9.216456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=7.133858267716536 y=9.166456692913385 | "+3""
+line stroke=#c7c7c7 stroke-width=0.0065 x1=0.6338582677165362 x2=7.633858267716536 y1=8.716456692913386 y2=8.716456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.6838582677165362 y=8.741456692913387 | "-3""
+line stroke=#6b6b6b stroke-width=0.008 x1=4.083858267716536 x2=4.183858267716536 y1=8.216456692913386 y2=8.216456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=0.6338582677165362 x2=7.633858267716536 y1=7.716456692913386 y2=7.716456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.6838582677165362 y=7.741456692913387 | "-2""
+line stroke=#6b6b6b stroke-width=0.008 x1=4.083858267716536 x2=4.183858267716536 y1=7.216456692913386 y2=7.216456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=0.6338582677165362 x2=7.633858267716536 y1=6.716456692913386 y2=6.716456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.6838582677165362 y=6.741456692913387 | "-1""
+line stroke=#6b6b6b stroke-width=0.008 x1=4.083858267716536 x2=4.183858267716536 y1=6.216456692913386 y2=6.216456692913386
+line stroke=#6b6b6b stroke-width=0.013 x1=0.6338582677165362 x2=7.633858267716536 y1=5.716456692913386 y2=5.716456692913386
+line stroke=#6b6b6b stroke-width=0.008 x1=4.083858267716536 x2=4.183858267716536 y1=5.216456692913386 y2=5.216456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=0.6338582677165362 x2=7.633858267716536 y1=4.716456692913386 y2=4.716456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.6838582677165362 y=4.741456692913387 | "+1""
+line stroke=#6b6b6b stroke-width=0.008 x1=4.083858267716536 x2=4.183858267716536 y1=4.216456692913386 y2=4.216456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=0.6338582677165362 x2=7.633858267716536 y1=3.716456692913386 y2=3.716456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.6838582677165362 y=3.741456692913386 | "+2""
+line stroke=#6b6b6b stroke-width=0.008 x1=4.083858267716536 x2=4.183858267716536 y1=3.216456692913386 y2=3.216456692913386
+line stroke=#c7c7c7 stroke-width=0.0065 x1=0.6338582677165362 x2=7.633858267716536 y1=2.716456692913386 y2=2.716456692913386
+text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.6838582677165362 y=2.741456692913386 | "+3""
+rect fill=none height=7 stroke=#1f1f1f stroke-width=0.016 width=7 x=0.6338582677165362 y=2.2164566929133858
+circle cx=4.133858267716536 cy=5.716456692913386 fill=none r=1 stroke=#6b6b6b stroke-width=0.011
+circle cx=4.133858267716536 cy=5.716456692913386 fill=none r=0.5 stroke=#0f0f0f stroke-width=0.014
+polygon fill=#141414 points=4.133858267716536,5.336456692913386 4.513858267716536,5.716456692913386 4.133858267716536,6.096456692913386 3.753858267716536,5.716456692913386 stroke=#0f0f0f stroke-width=0.014
+polygon fill=#ffffff points=4.133858267716536,5.556456692913386 4.293858267716536,5.716456692913386 4.133858267716536,5.876456692913386 3.973858267716536,5.716456692913386
+line stroke=#0f0f0f stroke-width=0.009 x1=4.0738582677165365 x2=4.193858267716536 y1=5.716456692913386 y2=5.716456692913386
+line stroke=#0f0f0f stroke-width=0.009 x1=4.133858267716536 x2=4.133858267716536 y1=5.656456692913387 y2=5.776456692913386
+line stroke=#0f0f0f stroke-width=0.022 x1=3.383858267716536 x2=3.683858267716536 y1=5.716456692913386 y2=5.716456692913386
+line stroke=#0f0f0f stroke-width=0.022 x1=4.583858267716536 x2=4.883858267716536 y1=5.716456692913386 y2=5.716456692913386
+line stroke=#0f0f0f stroke-width=0.022 x1=4.133858267716536 x2=4.133858267716536 y1=4.966456692913386 y2=5.266456692913386
+line stroke=#0f0f0f stroke-width=0.022 x1=4.133858267716536 x2=4.133858267716536 y1=6.166456692913386 y2=6.466456692913386
+text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.1 font-weight=700 x=0.4 y=9.782913385826772 | "HOLDOVER & TRAJECTORY REFERENCE"
+rect fill=#1f1f1f height=0.22 stroke=#1f1f1f stroke-width=0.009 width=0.88 x=0.4 y=9.832913385826773
+text fill=#ffffff font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.09 font-weight=700 x=0.47000000000000003 y=9.974913385826772 | "DISTANCE"
+rect fill=#1f1f1f height=0.22 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=1.28 y=9.832913385826773
+text fill=#ffffff font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.096 font-weight=700 text-anchor=middle x=1.7505511811023624 y=9.975553385826773 | "3yd"
+rect fill=#1f1f1f height=0.22 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=2.2211023622047246 y=9.832913385826773
+text fill=#ffffff font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.096 font-weight=700 text-anchor=middle x=2.691653543307087 y=9.975553385826773 | "5yd"
+rect fill=#1f1f1f height=0.22 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=3.1622047244094493 y=9.832913385826773
+text fill=#ffffff font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.096 font-weight=700 text-anchor=middle x=3.6327559055118117 y=9.975553385826773 | "7yd"
+rect fill=#1f1f1f height=0.22 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=4.103307086614174 y=9.832913385826773
+text fill=#ffffff font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.096 font-weight=700 text-anchor=middle x=4.573858267716536 y=9.975553385826773 | "10yd"
+rect fill=#1f1f1f height=0.22 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=5.044409448818898 y=9.832913385826773
+text fill=#ffffff font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.096 font-weight=700 text-anchor=middle x=5.51496062992126 y=9.975553385826773 | "15yd*"
+rect fill=#1f1f1f height=0.22 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=5.985511811023623 y=9.832913385826773
+text fill=#ffffff font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.096 font-weight=700 text-anchor=middle x=6.456062992125985 y=9.975553385826773 | "25yd"
+rect fill=#1f1f1f height=0.22 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=6.926614173228348 y=9.832913385826773
+text fill=#ffffff font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.096 font-weight=700 text-anchor=middle x=7.39716535433071 y=9.975553385826773 | "50yd"
+rect fill=#f2f2f2 height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.88 x=0.4 y=10.052913385826773
+text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.09 font-weight=700 x=0.47000000000000003 y=10.218246719160106 | "POI OFFSET"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=1.28 y=10.052913385826773
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=1.7505511811023624 y=10.216166719160107 | "-0.71""
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=2.2211023622047246 y=10.052913385826773
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=2.691653543307087 y=10.216166719160107 | "-0.57""
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=3.1622047244094493 y=10.052913385826773
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=3.6327559055118117 y=10.216166719160107 | "-0.43""
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=4.103307086614174 y=10.052913385826773
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=4.573858267716536 y=10.216166719160107 | "-0.25""
+rect fill=#e6e6e6 height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=5.044409448818898 y=10.052913385826773
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=700 text-anchor=middle x=5.51496062992126 y=10.216166719160107 | "0.00""
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=5.985511811023623 y=10.052913385826773
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=6.456062992125985 y=10.216166719160107 | "+0.28""
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=6.926614173228348 y=10.052913385826773
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=7.39716535433071 y=10.216166719160107 | "-0.32""
+rect fill=#f2f2f2 height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.88 x=0.4 y=10.319580052493441
+text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.09 font-weight=700 x=0.47000000000000003 y=10.484913385826774 | "HOLD"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=1.28 y=10.319580052493441
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=1.7505511811023624 y=10.482833385826774 | "HOLD +0.71" HI"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=2.2211023622047246 y=10.319580052493441
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=2.691653543307087 y=10.482833385826774 | "HOLD +0.57" HI"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=3.1622047244094493 y=10.319580052493441
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=3.6327559055118117 y=10.482833385826774 | "HOLD +0.43" HI"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=4.103307086614174 y=10.319580052493441
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=4.573858267716536 y=10.482833385826774 | "HOLD +0.25" HI"
+rect fill=#e6e6e6 height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=5.044409448818898 y=10.319580052493441
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=700 text-anchor=middle x=5.51496062992126 y=10.482833385826774 | "DEAD ON"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=5.985511811023623 y=10.319580052493441
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=6.456062992125985 y=10.482833385826774 | "HOLD -0.28" LO"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=6.926614173228348 y=10.319580052493441
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=7.39716535433071 y=10.482833385826774 | "HOLD +0.32" HI"
+rect fill=#f2f2f2 height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.88 x=0.4 y=10.586246719160107
+text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.09 font-weight=700 x=0.47000000000000003 y=10.75158005249344 | "DIAL (U/D)"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=1.28 y=10.586246719160107
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=1.7505511811023624 y=10.74950005249344 | "22.6 U"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=2.2211023622047246 y=10.586246719160107
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=2.691653543307087 y=10.74950005249344 | "10.8 U"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=3.1622047244094493 y=10.586246719160107
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=3.6327559055118117 y=10.74950005249344 | "5.9 U"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=4.103307086614174 y=10.586246719160107
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=4.573858267716536 y=10.74950005249344 | "2.4 U"
+rect fill=#e6e6e6 height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=5.044409448818898 y=10.586246719160107
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=700 text-anchor=middle x=5.51496062992126 y=10.74950005249344 | "0"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=5.985511811023623 y=10.586246719160107
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=6.456062992125985 y=10.74950005249344 | "1.1 D"
+rect fill=#ffffff height=0.26666666666666666 stroke=#1f1f1f stroke-width=0.009 width=0.9411023622047247 x=6.926614173228348 y=10.586246719160107
+text fill=#0d0d0d font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.088 font-weight=400 text-anchor=middle x=7.39716535433071 y=10.74950005249344 | "0.6 U"
+text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.095 x=0.4 y=11.172913385826773 | "DATE: _______________ AMMO / LOT: _________________________ NOTES: _______________________________"
+text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.082 text-anchor=end x=7.867716535433073 y=11.282913385826772 | "* = Zero Distance | 1:1 Scale Vector PDF"
