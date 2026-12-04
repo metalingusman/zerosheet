@@ -29,7 +29,8 @@ For full context before making non-trivial changes, read:
 ├── docs/
 │   ├── requirements.md             # Product requirements, v1 non-goals, future ideas
 │   ├── decisions.md                # ADR log (why things are built the way they are)
-│   └── architecture.md             # Physics math, layout transforms, storage/URL/JSON schemas
+│   ├── architecture.md             # Physics math, layout transforms, storage/URL/JSON schemas
+│   └── solutions/                  # documented solutions to past problems (bugs, best practices, workflow patterns), organized by category with YAML frontmatter (module, tags, problem_type)
 └── src/
     ├── App.tsx                     # Root state, lazy PDF export, profile/custom-load/backup wiring
     ├── index.css                   # Tailwind v4 + native <details>/<dialog> + container-query table CSS
@@ -140,3 +141,5 @@ Every code change must complete the applicable checks below before declaring wor
    - Confirm container health (`docker ps --filter name=zerosheet` shows `healthy`) and `curl -sI http://localhost:8080/` returns `HTTP/1.1 200 OK`.
 4. **Documentation Hygiene**:
    - If you add a new requirement, architectural change, schema field, or design trade-off, update `docs/requirements.md`, `docs/architecture.md`, and append a new ADR entry to `docs/decisions.md`.
+5. Write every report, summary, or handoff to the user through the `ce-noslop` skill. This applies when you are the top-level agent writing to the user, not when you are a subagent reporting to its caller. Do not apply it to code, config, verbatim quotes, or text the user asked to post as written.
+6. After a solved, verified problem, automatically invoke the `ce-compound` skill with `mode:non-interactive` at the completion checkpoint when the work corrected a wrong belief about how something behaves: an approach that failed, a review finding that exposed a real defect, or an assumption, document, or first diagnosis that turned out wrong. A naming, style, or preference change does not count. Work that went as first planned does not need it. Do not judge whether the lesson deserves a document: `ce-compound` decides whether it qualifies and what holds it (a test, a lint rule, a coding standard, or a learning), and writes nothing when nothing qualifies. Capture at the checkpoint so what it writes can ship in the PR that produced it, and only where the repository treats captured learnings as tracked, committed knowledge.
