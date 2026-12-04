@@ -7,6 +7,7 @@ import {
   decodeConfigFromQuery,
   encodeConfigToQuery,
   parseBackupJson,
+  sanitizeConfig,
 } from './storage';
 import type { SavedProfile } from '../types/target';
 
@@ -80,5 +81,88 @@ describe('Storage, URL Codec, and Backup Export/Import', () => {
   it('rejects malformed or foreign JSON files safely', () => {
     expect(parseBackupJson('{bad json').ok).toBe(false);
     expect(parseBackupJson('{"foo":"bar"}').ok).toBe(false);
+  });
+
+  it('persists templateId across URL query and schemaVersion 1 backups cleanly', () => {
+    // Default Classic Diamond omits tpl parameter from share URLs
+    const classicQs = encodeConfigToQuery(DEFAULT_CONFIG);
+    expect(classicQs).not.toContain('tpl=');
+    expect(decodeConfigFromQuery(`?${classicQs}`)?.templateId).toBe('classic-diamond');
+
+    // Click-Calibrated Grid round-trips through URL query and v1 JSON backups
+    const clickCfg = {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated' as const,
+      clickValueId: '0.1-mrad',
+      units: 'metric' as const,
+    };
+    const clickQs = encodeConfigToQuery(clickCfg);
+    expect(clickQs).toContain('tpl=click-calibrated');
+    const decodedClick = decodeConfigFromQuery(`?${clickQs}`);
+    expect(decodedClick?.templateId).toBe('click-calibrated');
+    expect(decodedClick?.clickValueId).toBe('0.1-mrad');
+
+    const profile: SavedProfile = {
+      id: 'prof-click',
+      name: 'Click Target Profile',
+      updatedAt: 1700000000001,
+      config: clickCfg,
+    };
+    const backup = parseBackupJson(createBackupJson([], [profile]));
+    expect(backup.ok).toBe(true);
+    if (backup.ok) {
+      expect(backup.payload.profiles[0].config.templateId).toBe('click-calibrated');
+    }
+  });
+
+  it('falls back safely to classic-diamond for legacy, unknown, or iron-sights click-calibrated configs', () => {
+    // Pre-registry URL without tpl or unknown tpl resolves to classic-diamond
+    expect(decodeConfigFromQuery('?zd=15')?.templateId).toBe('classic-diamond');
+    expect(decodeConfigFromQuery('?zd=15&tpl=unknown-template')?.templateId).toBe('classic-diamond');
+
+    // Legacy profile in schemaVersion 1 backup without templateId or with unknown templateId
+    const legacyBackup = JSON.stringify({
+      schemaVersion: 1,
+      app: 'ZeroSheet',
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      customLoads: [],
+      profiles: [
+        {
+          id: 'legacy-1',
+          name: 'Legacy Gun',
+          updatedAt: 1700000000000,
+          config: { ...DEFAULT_CONFIG, templateId: undefined },
+        },
+        {
+          id: 'foreign-1',
+          name: 'Unknown Template Gun',
+          updatedAt: 1700000000000,
+          config: { ...DEFAULT_CONFIG, templateId: 'future-ring' },
+        },
+      ],
+    });
+    const parsed = parseBackupJson(legacyBackup);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.payload.profiles[0].config.templateId).toBe('classic-diamond');
+      expect(parsed.payload.profiles[1].config.templateId).toBe('classic-diamond');
+    }
+
+    // Iron sights + click-calibrated falls back to classic-diamond without mutating clickValueId
+    const ironUrl = decodeConfigFromQuery('?zd=15&tpl=click-calibrated&ck=none');
+    expect(ironUrl).not.toBeNull();
+    expect(ironUrl!.templateId).toBe('classic-diamond');
+    expect(ironUrl!.clickValueId).toBe('none');
+
+    // Bogus clickValueId + click-calibrated falls back to classic-diamond AND resets bogus ck
+    const bogusUrl = decodeConfigFromQuery('?zd=15&tpl=click-calibrated&ck=bogus');
+    expect(bogusUrl).not.toBeNull();
+    expect(bogusUrl!.templateId).toBe('classic-diamond');
+    expect(bogusUrl!.clickValueId).toBe(DEFAULT_CONFIG.clickValueId);
+
+    // Direct sanitizeConfig call behaves identically
+    const directSanitized = sanitizeConfig({ templateId: 'click-calibrated', clickValueId: 'none' });
+    expect(directSanitized.templateId).toBe('classic-diamond');
+    expect(directSanitized.clickValueId).toBe('none');
   });
 });

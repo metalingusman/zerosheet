@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG, findAmmoPreset, findSightPreset } from '../data/presets';
 import type { AmmoPreset, BackupPayload, SavedProfile, TargetConfig } from '../types/target';
+import { isValidClickValueId, resolveEffectiveTemplateId } from './targetTemplates';
 
 const PROFILES_KEY = 'pistol-zero-profiles-v1';
 const LAST_CONFIG_KEY = 'pistol-zero-last-config-v1';
@@ -138,6 +139,13 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
     merged.colorMode = 'bw';
   }
 
+  // Resolve effective template before defaulting invalid clickValueId so unknown click values
+  // paired with click-calibrated safely fall back to classic-diamond instead of silently switching.
+  merged.templateId = resolveEffectiveTemplateId(merged);
+  if (!isValidClickValueId(merged.clickValueId)) {
+    merged.clickValueId = DEFAULT_CONFIG.clickValueId;
+  }
+
   merged.zeroDistanceYds = clampNum(merged.zeroDistanceYds, 1, 150, 15);
   merged.targetDistanceYds = clampNum(merged.targetDistanceYds, 1, 150, 10);
   merged.muzzleVelocityFps = clampNum(merged.muzzleVelocityFps, 300, 3500, 1150);
@@ -191,6 +199,9 @@ export function encodeConfigToQuery(config: TargetConfig): string {
   params.set('ps', config.paperSize);
   params.set('lm', config.layoutMode);
   params.set('cm', config.colorMode);
+  if (config.templateId !== 'classic-diamond') {
+    params.set('tpl', config.templateId);
+  }
   params.set('ht', config.includeHoldoverTable ? '1' : '0');
   params.set(
     'hd',
@@ -245,6 +256,7 @@ export function decodeConfigFromQuery(
   if (params.has('ps')) partial.paperSize = params.get('ps') as TargetConfig['paperSize'];
   if (params.has('lm')) partial.layoutMode = params.get('lm') as TargetConfig['layoutMode'];
   if (params.has('cm')) partial.colorMode = params.get('cm') as TargetConfig['colorMode'];
+  if (params.has('tpl')) partial.templateId = params.get('tpl') as TargetConfig['templateId'];
   if (params.has('ht')) partial.includeHoldoverTable = params.get('ht') !== '0';
   if (params.has('hd')) {
     const hdStr = params.get('hd') ?? '';
