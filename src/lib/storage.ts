@@ -1,6 +1,10 @@
 import { DEFAULT_CONFIG, findAmmoPreset, findSightPreset } from '../data/presets';
 import type { AmmoPreset, BackupPayload, SavedProfile, TargetConfig } from '../types/target';
-import { isValidClickValueId, resolveEffectiveTemplateId } from './targetTemplates';
+import {
+  DEFAULT_TEMPLATE_ID,
+  isValidClickValueId,
+  resolveEffectiveTemplateId,
+} from './targetTemplates';
 
 const PROFILES_KEY = 'pistol-zero-profiles-v1';
 const LAST_CONFIG_KEY = 'pistol-zero-last-config-v1';
@@ -202,7 +206,7 @@ export function encodeConfigToQuery(config: TargetConfig): string {
   params.set('ps', config.paperSize);
   params.set('lm', config.layoutMode);
   params.set('cm', config.colorMode);
-  if (config.templateId !== 'classic-diamond') {
+  if (config.templateId !== DEFAULT_TEMPLATE_ID) {
     params.set('tpl', config.templateId);
   }
   params.set('ht', config.includeHoldoverTable ? '1' : '0');

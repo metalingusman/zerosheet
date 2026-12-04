@@ -154,6 +154,7 @@ test.describe('ZeroSheet built app smoke', () => {
 
     const initialBodies = await readAssetJsBodies();
     const initialAssets = new Set(initialBodies.keys());
+    expect(initialAssets.size).toBeGreaterThan(0);
     for (const [, body] of initialBodies) {
       expect(body).not.toMatch(PDF_LIB_BUNDLE_MARKERS);
     }
@@ -166,13 +167,26 @@ test.describe('ZeroSheet built app smoke', () => {
     await expect(previewSvg).toContainText('+10c');
     await expect(previewSvg).toContainText('-10c');
     await expect(previewSvg).toContainText('Click grid: 1 sq = 2 clicks');
+    await expect(page.locator('section[aria-labelledby="trajectory-heading"]')).toContainText(
+      '1 Grid Sq: 2 clicks (0.31")',
+    );
+
+    await topClickSelect.selectOption('0.5-moa');
+    await expect(previewSvg).toContainText('Click grid: 1 sq = 5 clicks');
+    await expect(page.locator('section[aria-labelledby="trajectory-heading"]')).toContainText(
+      '1 Grid Sq: 5 clicks (0.39")',
+    );
 
     await page.locator('details.disclosure-panel summary').click();
+    await expect(page.locator('#click-value')).toHaveValue('0.5-moa');
     await page.getByRole('radio', { name: /Iron Sights/i }).check();
 
     await expect(page.getByRole('radio', { name: /Classic Diamond Grid/i })).toBeChecked();
     await expect(topClickSelect).toBeHidden();
-    await expect(page.getByText(/Switched back to Classic Diamond Grid/i)).toBeVisible();
+    const backNotice = page.getByText(/Switched back to Classic Diamond Grid/i);
+    await expect(backNotice).toBeVisible();
+    await page.getByRole('button', { name: 'Dismiss template notice' }).click();
+    await expect(backNotice).toBeHidden();
 
     await page.getByRole('radio', { name: /Click-Calibrated Grid/i }).check();
     await expect(topClickSelect).toBeVisible();

@@ -84,7 +84,7 @@ export function computeClickGridSpec(opts: {
 }): ClickGridSpec | null {
   const { shootingDistYds, clickValueId } = opts;
   const clickOption = findClickOption(clickValueId);
-  if (!clickOption || clickOption.valuePerClick <= 0 || shootingDistYds <= 0) {
+  if (!clickOption || clickOption.valuePerClick <= 0 || !Number.isFinite(shootingDistYds) || shootingDistYds <= 0) {
     return null;
   }
 
@@ -157,15 +157,20 @@ export function resolveTemplateUiTransition(
   currentNotice: string | null = null,
 ): TemplateTransitionResult {
   const candidate: TargetConfig = { ...prev, ...patch };
+  if (patch.sightPresetId === 'iron-sights' && !('clickValueId' in patch)) {
+    candidate.clickValueId = 'none';
+  }
   const affectsGuard =
-    'templateId' in patch || 'clickValueId' in patch || 'sightPresetId' in patch;
+    'templateId' in patch || 'clickValueId' in patch || patch.sightPresetId === 'iron-sights';
   if (!affectsGuard) {
     return { nextConfig: candidate, notice: currentNotice };
   }
 
   let notice: string | null = null;
+  const prevRequiresClicks = getTargetTemplate(prev.templateId).requiresOpticClicks;
+  const nextMeta = getTargetTemplate(candidate.templateId);
   const switchingToClickTemplate =
-    patch.templateId === 'click-calibrated' && prev.templateId !== 'click-calibrated';
+    'templateId' in patch && nextMeta.requiresOpticClicks && !prevRequiresClicks;
 
   if (switchingToClickTemplate && !hasCalibratedClicks(candidate.clickValueId)) {
     const nextClickId = defaultCalibratedClickId(candidate.units);
@@ -175,13 +180,11 @@ export function resolveTemplateUiTransition(
     if (candidate.sightPresetId === 'iron-sights') {
       candidate.sightPresetId = 'custom';
     }
-    notice = `Click-Calibrated Grid requires optic clicks — switched from Iron Sights to ${nextClickLabel} (height-over-bore kept).`;
-  } else if (
-    candidate.templateId === 'click-calibrated' &&
-    !hasCalibratedClicks(candidate.clickValueId)
-  ) {
-    candidate.templateId = 'classic-diamond';
-    notice = 'Switched back to Classic Diamond Grid because Iron Sights has no click calibration.';
+    notice = `${nextMeta.label} requires optic clicks — switched from Iron Sights to ${nextClickLabel} (height-over-bore kept).`;
+  } else if (nextMeta.requiresOpticClicks && !hasCalibratedClicks(candidate.clickValueId)) {
+    const fallbackMeta = getTargetTemplate(DEFAULT_TEMPLATE_ID);
+    candidate.templateId = DEFAULT_TEMPLATE_ID;
+    notice = `Switched back to ${fallbackMeta.label} because Iron Sights has no click calibration.`;
   }
 
   return { nextConfig: candidate, notice };

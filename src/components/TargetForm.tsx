@@ -22,6 +22,7 @@ import type {
 import {
   TARGET_TEMPLATES,
   defaultCalibratedClickId,
+  getTargetTemplate,
 } from '../lib/targetTemplates';
 import {
   formatAbsOffset,
@@ -418,7 +419,7 @@ export function TargetForm({
           </div>
         </fieldset>
 
-        {config.templateId === 'click-calibrated' && (
+        {getTargetTemplate(config.templateId).requiresOpticClicks && (
           <div className="mb-3.5 rounded-lg border border-cyan-200 bg-cyan-50/50 p-2.5">
             <label
               htmlFor="template-click-value"

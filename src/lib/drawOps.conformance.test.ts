@@ -503,9 +503,25 @@ describe('draw-op vocabulary: emitted sections', () => {
       expect(lastGridLineIdx).toBeGreaterThan(-1);
       expect(lastGridLineIdx).toBeLessThan(firstLabelMaskOrTextIdx);
 
+      if (layout.isOffsetZero) {
+        const poiTextIdx = cellOps.findIndex(
+          (op) => op.kind === 'text' && typeof op.text === 'string' && op.text.startsWith('POI ('),
+        );
+        const poiMaskIdx = cellOps.findIndex(
+          (op, idx) => idx > borderIdx && idx < poiTextIdx && op.kind === 'rect',
+        );
+        expect(poiTextIdx).toBeGreaterThan(borderIdx);
+        expect(poiMaskIdx).toBeGreaterThan(borderIdx);
+        expect(poiMaskIdx).toBeLessThan(poiTextIdx);
+      }
+
       const ops = emitTargetOps({ config: cfg, solution, layout });
       const svg = renderPreview(ops);
-      expect(svg.length).toBeGreaterThan(0);
+      if (layout.isOffsetZero) {
+        expect(svg).toContain('| "0c"');
+      } else {
+        expect(svg).not.toContain('| "0c"');
+      }
       const { instructionLines } = await renderPdf(ops);
       expect(instructionLines.length).toBeGreaterThan(20);
     }

@@ -98,8 +98,10 @@ describe('computeClickGridSpec', () => {
     expect(spec!.gridStepIn).toBeCloseTo(1.0472, 3);
   });
 
-  it('returns null when clicks are disabled', () => {
+  it('returns null when clicks are disabled or shooting distance is invalid', () => {
     expect(computeClickGridSpec({ shootingDistYds: 15, clickValueId: 'none' })).toBeNull();
+    expect(computeClickGridSpec({ shootingDistYds: Number.NaN, clickValueId: '1-moa' })).toBeNull();
+    expect(computeClickGridSpec({ shootingDistYds: Number.POSITIVE_INFINITY, clickValueId: '1-moa' })).toBeNull();
   });
 });
 
@@ -140,6 +142,18 @@ describe('resolveTemplateUiTransition (bidirectional Iron Sights guard)', () => 
 
     const nonTemplatePatch = resolveTemplateUiTransition(viaClick.nextConfig, { zeroDistanceYds: 20 }, viaClick.notice);
     expect(nonTemplatePatch.notice).toBe(viaClick.notice);
+
+    const hobPatch = resolveTemplateUiTransition(
+      viaClick.nextConfig,
+      { sightPresetId: 'custom', sightHeightIn: 0.7 },
+      viaClick.notice,
+    );
+    expect(hobPatch.notice).toBe(viaClick.notice);
+
+    const directIronPatch = resolveTemplateUiTransition(active, { sightPresetId: 'iron-sights' });
+    expect(directIronPatch.nextConfig.templateId).toBe('classic-diamond');
+    expect(directIronPatch.nextConfig.clickValueId).toBe('none');
+    expect(directIronPatch.notice).toContain('Classic Diamond');
 
     const nextTemplatePatch = resolveTemplateUiTransition(viaClick.nextConfig, { templateId: 'classic-diamond' }, viaClick.notice);
     expect(nextTemplatePatch.notice).toBeNull();
