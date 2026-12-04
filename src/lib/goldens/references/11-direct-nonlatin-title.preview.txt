@@ -7,11 +7,11 @@ text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-s
 rect fill=#1f1f1f height=0.22 width=1.8 x=0.4 y=0.72
 text fill=#ffffff font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.125 font-weight=700 x=0.5 y=0.87 | "15 YD DIRECT ZERO"
 text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.105 x=0.4 y=1.12 | "9mm Luger 124gr FMJ/JHP • 1150 fps • HOB 0.95" • 1 MOA / click"
-text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.098 font-weight=700 text-anchor=end x=8.1 y=0.5 | "1.00" SCALE CHECK"
 rect fill=#ffffff height=0.31 stroke=#0d0d0d stroke-width=0.017 width=1 x=7.1 y=0.55
 line stroke=#0d0d0d stroke-width=0.011 x1=7.35 x2=7.35 y1=0.8600000000000001 y2=0.7500000000000001
 line stroke=#0d0d0d stroke-width=0.011 x1=7.6 x2=7.6 y1=0.8600000000000001 y2=0.6900000000000001
 line stroke=#0d0d0d stroke-width=0.011 x1=7.85 x2=7.85 y1=0.8600000000000001 y2=0.7500000000000001
+text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.098 font-weight=700 text-anchor=end x=8.1 y=0.5 | "1.00" SCALE CHECK"
 text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.084 font-weight=700 text-anchor=end x=8.1 y=1 | "PRINT AT 100% / ACTUAL SIZE"
 line stroke=#0d0d0d stroke-width=0.017 x1=0.4 x2=8.1 y1=1.22 y2=1.22
 rect fill=#f2f2f2 height=0.44 stroke=#b8b8b8 stroke-width=0.011 width=7.7 x=0.4 y=1.32

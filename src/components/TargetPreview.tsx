@@ -271,19 +271,10 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
               {hdr.subtitle}
             </text>
 
-            {/* Scale verification box (exact 1.00" or 25 mm) */}
+            {/* Scale verification box (exact 1.00" or 25 mm). Emitted in the
+                PDF's order — rect, ticks, label, caption — per the U1 draw-order
+                audit's sanctioned reorder signoff (U3 commit 1). */}
             <g>
-              <text
-                x={hdr.x + hdr.width}
-                y={hdr.y + 0.1}
-                textAnchor="end"
-                fontSize={0.098}
-                fontWeight={700}
-                fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-                fill={pal.ink}
-              >
-                {hdr.scaleBoxLabel}
-              </text>
               <rect
                 x={hdr.x + hdr.width - hdr.scaleBoxWidthIn}
                 y={hdr.y + 0.15}
@@ -308,6 +299,17 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
                   />
                 );
               })}
+              <text
+                x={hdr.x + hdr.width}
+                y={hdr.y + 0.1}
+                textAnchor="end"
+                fontSize={0.098}
+                fontWeight={700}
+                fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
+                fill={pal.ink}
+              >
+                {hdr.scaleBoxLabel}
+              </text>
               <text
                 x={hdr.x + hdr.width}
                 y={hdr.y + 0.6}
