@@ -57,7 +57,23 @@ export interface DivergenceContext {
 }
 
 /** Point-to-inch conversion for rules whose PDF side is authored in points */
-const PT_TO_IN = 1 / 72;
+export const PT_TO_IN = 1 / 72;
+
+/**
+ * Numeric coefficients behind the mode-badge width rule (R14). The emit
+ * layer copies these onto the badge op's `previewWidthRule` /
+ * `pdfWidthRule`; the closures below reuse them so the rule has one home.
+ */
+export const BADGE_WIDTH_COEFFICIENTS = {
+  /** Preview: estimated advance per character, inches */
+  previewCharWidth: 0.082,
+  /** Preview: constant addend to the character-count estimate, inches */
+  previewPad: 0.22,
+  /** Preview: minimum pill width, inches */
+  previewMinWidth: 1.8,
+  /** PDF: points added to the embedded font's measured text width */
+  pdfPadPt: 14,
+} as const;
 
 export const DIVERGENCES = {
   // ---------------- Header ----------------
@@ -82,9 +98,15 @@ export const DIVERGENCES = {
     preview: (ctx: DivergenceContext) =>
       Math.min(
         ctx.badgeMaxWidth ?? Infinity,
-        Math.max(1.8, (ctx.badgeLength ?? 0) * 0.082 + 0.22),
+        Math.max(
+          BADGE_WIDTH_COEFFICIENTS.previewMinWidth,
+          (ctx.badgeLength ?? 0) * BADGE_WIDTH_COEFFICIENTS.previewCharWidth +
+            BADGE_WIDTH_COEFFICIENTS.previewPad,
+        ),
       ),
-    pdf: (ctx: DivergenceContext) => ((ctx.measuredTextWidthPt ?? 0) + 14) * PT_TO_IN,
+    pdf: (ctx: DivergenceContext) =>
+      (ctx.measuredTextWidthPt ?? 0) * PT_TO_IN +
+      BADGE_WIDTH_COEFFICIENTS.pdfPadPt * PT_TO_IN,
     source: 'src/components/TargetPreview.tsx:108 vs src/lib/pdfGenerator.ts:164',
   },
   badgeFontSize: {

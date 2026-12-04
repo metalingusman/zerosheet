@@ -1,8 +1,147 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { BallisticSolution, TargetConfig } from '../types/target';
 import { computeTargetLayout, type TargetCell } from '../lib/targetLayout';
 import { formatAbsOffset } from '../lib/units';
+import {
+  pickSided,
+  tripletToPreviewHex,
+  type DrawOp,
+  type FontRole,
+} from '../lib/drawOps';
+
+const SANS_FAMILY = 'system-ui, -apple-system, Helvetica, Arial, sans-serif';
+const MONO_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+
+const SVG_FONT_ROLE: Record<FontRole, { family: string; weight: number }> = {
+  sans: { family: SANS_FAMILY, weight: 400 },
+  sansBold: { family: SANS_FAMILY, weight: 700 },
+  mono: { family: MONO_FAMILY, weight: 400 },
+  monoBold: { family: MONO_FAMILY, weight: 700 },
+};
+
+/**
+ * Interpret the shared draw-op stream into SVG elements (preview side).
+ * Op numbers are already physical inches in the sheet's top-left origin —
+ * exactly the SVG viewBox space — so this translator passes geometry
+ * through unchanged and only maps vocabulary fields to SVG attributes. It
+ * owns no drawing values; the emit layer placed them on the ops.
+ */
+export function renderDrawOp(op: DrawOp, key: number): ReactNode {
+  switch (op.kind) {
+    case 'line':
+      return (
+        <line
+          key={key}
+          x1={op.x1}
+          y1={op.y1}
+          x2={op.x2}
+          y2={op.y2}
+          stroke={tripletToPreviewHex(op.stroke)}
+          strokeWidth={pickSided(op.width, 'preview')}
+          strokeDasharray={op.dash ? pickSided(op.dash, 'preview').join(' ') : undefined}
+          opacity={op.opacity}
+        />
+      );
+    case 'rect':
+      return (
+        <rect
+          key={key}
+          x={op.x}
+          y={op.y}
+          width={op.width}
+          height={op.height}
+          fill={op.fill ? tripletToPreviewHex(op.fill) : undefined}
+          stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
+          strokeWidth={
+            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'preview')
+          }
+          strokeDasharray={op.dash ? pickSided(op.dash, 'preview').join(' ') : undefined}
+          opacity={op.opacity}
+        />
+      );
+    case 'circle':
+      return (
+        <circle
+          key={key}
+          cx={op.cx}
+          cy={op.cy}
+          r={op.r}
+          fill={op.fill ? tripletToPreviewHex(op.fill) : undefined}
+          stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
+          strokeWidth={
+            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'preview')
+          }
+          strokeDasharray={op.dash ? pickSided(op.dash, 'preview').join(' ') : undefined}
+          opacity={op.opacity}
+        />
+      );
+    case 'path': {
+      const d =
+        op.points
+          .map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x} ${y}`)
+          .join(' ') + ' Z';
+      return (
+        <path
+          key={key}
+          d={d}
+          fill={op.fill ? tripletToPreviewHex(op.fill) : undefined}
+          stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
+          strokeWidth={
+            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'preview')
+          }
+          opacity={op.opacity}
+        />
+      );
+    }
+    case 'text': {
+      const font = SVG_FONT_ROLE[op.font];
+      return (
+        <text
+          key={key}
+          x={op.x}
+          y={op.baselineY}
+          fontSize={pickSided(op.size, 'preview')}
+          fontWeight={font.weight}
+          fontFamily={font.family}
+          textAnchor={op.anchor}
+          fill={tripletToPreviewHex(op.fill)}
+          opacity={op.opacity}
+        >
+          {op.text}
+        </text>
+      );
+    }
+    case 'badge': {
+      const font = SVG_FONT_ROLE.sansBold;
+      const { charWidth, pad, minWidth, maxWidth } = op.previewWidthRule;
+      const width = Math.min(maxWidth, Math.max(minWidth, op.text.length * charWidth + pad));
+      const height = pickSided(op.height, 'preview');
+      return (
+        <g key={key}>
+          <rect
+            x={op.x}
+            y={op.top}
+            width={width}
+            height={height}
+            fill={tripletToPreviewHex(op.fill)}
+            opacity={op.opacity}
+          />
+          <text
+            x={op.x + pickSided(op.textInsetX, 'preview')}
+            y={op.top + pickSided(op.textBaseline, 'preview')}
+            fontSize={pickSided(op.fontSize, 'preview')}
+            fontWeight={font.weight}
+            fontFamily={font.family}
+            fill={tripletToPreviewHex(op.textFill)}
+          >
+            {op.text}
+          </text>
+        </g>
+      );
+    }
+  }
+}
 
 interface TargetPreviewProps {
   config: TargetConfig;

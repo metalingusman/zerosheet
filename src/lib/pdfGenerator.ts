@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFFont, type RGB }
 import type { BallisticSolution, TargetConfig } from '../types/target';
 import { computeTargetLayout, type TargetCell } from './targetLayout';
 import { formatAbsOffset } from './units';
+import { pickSided, type DrawOp, type FontRole } from './drawOps';
 
 const PT_PER_IN = 72;
 
@@ -694,5 +695,144 @@ function drawTargetCell(
       thickness: 0.6,
       color: pal.poiStroke,
     });
+  }
+}
+
+// ---------------- Draw-op interpreter (PDF side) ----------------
+
+export interface PdfOpContext {
+  page: PDFPage;
+  /** Layout inches (top-left origin) -> PDF point x */
+  px: (xIn: number) => number;
+  /** Layout inches (top-left origin) -> PDF point y */
+  py: (yIn: number) => number;
+  fonts: Record<FontRole, PDFFont>;
+}
+
+function opRgb(triplet: readonly [number, number, number]): RGB {
+  return rgb(triplet[0], triplet[1], triplet[2]);
+}
+
+/**
+ * Interpret the shared draw-op stream into pdf-lib calls. This translator
+ * owns no drawing values: every number arrives on the op (the emit layer
+ * sourced them from the layout and the divergence registry). The one
+ * interpreter-resident rule is the embedded-font width measurement the
+ * anchor shifts and the badge width rule need (KTD4/R14). WinAnsi
+ * sanitization (R6) lives here too.
+ */
+export function drawOpsToPdf(ops: readonly DrawOp[], ctx: PdfOpContext): void {
+  const { page, px, py, fonts } = ctx;
+  for (const op of ops) {
+    switch (op.kind) {
+      case 'line': {
+        const widthPt = pickSided(op.width, 'pdf') * PT_PER_IN;
+        const dashPt = op.dash ? pickSided(op.dash, 'pdf') : undefined;
+        page.drawLine({
+          start: { x: px(op.x1), y: py(op.y1) },
+          end: { x: px(op.x2), y: py(op.y2) },
+          thickness: widthPt,
+          dashArray: dashPt ? [...dashPt] : undefined,
+          color: opRgb(op.stroke),
+          opacity: op.opacity,
+        });
+        break;
+      }
+      case 'rect': {
+        page.drawRectangle({
+          x: px(op.x),
+          y: py(op.y + op.height),
+          width: toPt(op.width),
+          height: toPt(op.height),
+          color: op.fill ? opRgb(op.fill) : undefined,
+          borderColor: op.stroke ? opRgb(op.stroke) : undefined,
+          borderWidth:
+            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'pdf') * PT_PER_IN,
+          borderDashArray: op.dash
+            ? [...pickSided(op.dash, 'pdf')]
+            : undefined,
+          opacity: op.opacity,
+        });
+        break;
+      }
+      case 'circle': {
+        page.drawCircle({
+          x: px(op.cx),
+          y: py(op.cy),
+          size: toPt(op.r),
+          color: op.fill ? opRgb(op.fill) : undefined,
+          borderColor: op.stroke ? opRgb(op.stroke) : undefined,
+          borderWidth:
+            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'pdf') * PT_PER_IN,
+          borderDashArray: op.dash
+            ? [...pickSided(op.dash, 'pdf')]
+            : undefined,
+          opacity: op.opacity,
+        });
+        break;
+      }
+      case 'path': {
+        if (op.points.length < 2) break;
+        const [x0, y0] = op.points[0];
+        // Relative-to-first-point template in the top-down SVG convention
+        // pdf-lib's drawSvgPath expects (same shape as the legacy diamond
+        // helper's `M 0 -r L r 0 ... Z` recipe).
+        let path = 'M 0 0';
+        for (let i = 1; i < op.points.length; i += 1) {
+          path += ` L ${(op.points[i][0] - x0) * PT_PER_IN} ${(op.points[i][1] - y0) * PT_PER_IN}`;
+        }
+        path += ' Z';
+        page.drawSvgPath(path, {
+          x: px(x0),
+          y: py(y0),
+          color: op.fill ? opRgb(op.fill) : undefined,
+          borderColor: op.stroke ? opRgb(op.stroke) : undefined,
+          borderWidth:
+            op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'pdf') * PT_PER_IN,
+          opacity: op.opacity,
+        });
+        break;
+      }
+      case 'text': {
+        const font = fonts[op.font];
+        const sizePt = pickSided(op.size, 'pdf') * PT_PER_IN;
+        const text = sanitizePdfText(op.text);
+        let x = px(op.x);
+        if (op.anchor === 'middle') x -= font.widthOfTextAtSize(text, sizePt) / 2;
+        else if (op.anchor === 'end') x -= font.widthOfTextAtSize(text, sizePt);
+        page.drawText(text, {
+          x,
+          y: py(op.baselineY),
+          size: sizePt,
+          font,
+          color: opRgb(op.fill),
+          opacity: op.opacity,
+        });
+        break;
+      }
+      case 'badge': {
+        const font = fonts.sansBold;
+        const sizePt = pickSided(op.fontSize, 'pdf') * PT_PER_IN;
+        const heightPt = pickSided(op.height, 'pdf') * PT_PER_IN;
+        const text = sanitizePdfText(op.text);
+        const widthPt = font.widthOfTextAtSize(text, sizePt) + op.pdfWidthRule.padPt;
+        page.drawRectangle({
+          x: px(op.x),
+          y: py(op.top + pickSided(op.height, 'pdf')),
+          width: widthPt,
+          height: heightPt,
+          color: opRgb(op.fill),
+          opacity: op.opacity,
+        });
+        page.drawText(text, {
+          x: px(op.x) + pickSided(op.textInsetX, 'pdf') * PT_PER_IN,
+          y: py(op.top + pickSided(op.textBaseline, 'pdf')),
+          size: sizePt,
+          font,
+          color: opRgb(op.textFill),
+        });
+        break;
+      }
+    }
   }
 }
