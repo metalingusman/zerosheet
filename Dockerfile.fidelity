@@ -1,0 +1,18 @@
+FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:84e34788d938177a099ac64088e9419d3c470800a50c0c2ff1244e67136fb17a
+
+USER root
+
+ENV LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+    poppler-utils \
+    fonts-urw-base35 \
+    fontconfig \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci

@@ -4,3 +4,5 @@ dist
 *.log
 
 .context/compound-engineering/
+fidelity/test-results/
+playwright-report/

@@ -8,3 +8,9 @@ README.md
 AGENTS.md
 CLAUDE.md
 docs
+fidelity
+scripts
+.github
+Dockerfile.fidelity
+playwright-report
+test-results

@@ -8,7 +8,12 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "fidelity:typecheck": "tsc -p fidelity/tsconfig.json --noEmit",
+    "fidelity:raster": "./scripts/run-fidelity-container.sh raster",
+    "fidelity:update": "./scripts/run-fidelity-container.sh update",
+    "fidelity:smoke": "npm run build && ./scripts/run-fidelity-container.sh smoke",
+    "fidelity:all": "npm run build && ./scripts/run-fidelity-container.sh all"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
@@ -17,11 +22,17 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "^4.1.4",
+    "@types/node": "^22.20.7",
+    "@types/pngjs": "^6.0.5",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
     "tailwindcss": "^4.1.4",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.3",
     "vite": "^6.3.2",
     "vitest": "^3.1.2"
