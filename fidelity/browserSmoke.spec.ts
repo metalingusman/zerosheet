@@ -141,4 +141,74 @@ test.describe('ZeroSheet built app smoke', () => {
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test('supports Click-Calibrated Grid, bidirectional Iron Sights guard, and exact PDF download', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors, assetJsUrls, readAssetJsBodies } = attachTrackers(page);
+
+    await page.goto('/');
+
+    const previewSvg = page.locator('svg[role="img"][aria-label^="Live 1-to-1 preview of"]');
+    await expect(previewSvg).toBeVisible();
+
+    const initialBodies = await readAssetJsBodies();
+    const initialAssets = new Set(initialBodies.keys());
+    expect(initialAssets.size).toBeGreaterThan(0);
+    for (const [, body] of initialBodies) {
+      expect(body).not.toMatch(PDF_LIB_BUNDLE_MARKERS);
+    }
+
+    await page.getByRole('radio', { name: /Click-Calibrated Grid/i }).check();
+
+    const topClickSelect = page.locator('#template-click-value');
+    await expect(topClickSelect).toBeVisible();
+    await expect(topClickSelect).toHaveValue('1-moa');
+    await expect(previewSvg).toContainText('+10c');
+    await expect(previewSvg).toContainText('-10c');
+    await expect(previewSvg).toContainText('Click grid: 1 sq = 2 clicks');
+    await expect(page.locator('section[aria-labelledby="trajectory-heading"]')).toContainText(
+      '1 Grid Sq: 2 clicks (0.31")',
+    );
+
+    await topClickSelect.selectOption('0.5-moa');
+    await expect(previewSvg).toContainText('Click grid: 1 sq = 5 clicks');
+    await expect(page.locator('section[aria-labelledby="trajectory-heading"]')).toContainText(
+      '1 Grid Sq: 5 clicks (0.39")',
+    );
+
+    await page.locator('details.disclosure-panel summary').click();
+    await expect(page.locator('#click-value')).toHaveValue('0.5-moa');
+    await page.getByRole('radio', { name: /Iron Sights/i }).check();
+
+    await expect(page.getByRole('radio', { name: /Classic Diamond Grid/i })).toBeChecked();
+    await expect(topClickSelect).toBeHidden();
+    const backNotice = page.getByText(/Switched back to Classic Diamond Grid/i);
+    await expect(backNotice).toBeVisible();
+    await page.getByRole('button', { name: 'Dismiss template notice' }).click();
+    await expect(backNotice).toBeHidden();
+
+    await page.getByRole('radio', { name: /Click-Calibrated Grid/i }).check();
+    await expect(topClickSelect).toBeVisible();
+    await expect(topClickSelect).toHaveValue('1-moa');
+    await expect(page.getByText(/switched from Iron Sights to 1 MOA/i)).toBeVisible();
+
+    expect(assetJsUrls.size).toBe(initialAssets.size);
+
+    const preClickAssets = new Set(assetJsUrls);
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('banner').getByRole('button', { name: 'Download PDF' }).click();
+    const download = await downloadPromise;
+
+    const postClickBodies = await readAssetJsBodies();
+    const newlyLoadedEntries = [...postClickBodies.entries()].filter(
+      ([url]) => !preClickAssets.has(url),
+    );
+    expect(newlyLoadedEntries.some(([, body]) => PDF_LIB_BUNDLE_MARKERS.test(body))).toBe(true);
+
+    await expectDownloadedPdfDimensions(download, 612, 792);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });

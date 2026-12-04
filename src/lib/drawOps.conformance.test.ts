@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  emitCellOps,
   emitTargetOps,
   tripletToPreviewHex,
   type BadgeOp,
@@ -19,6 +20,8 @@ import { renderDrawOp } from '../components/TargetPreview';
 import { serializePreview } from './goldens/previewSerializer';
 import { snapshotPdf } from './goldens/pdfStream';
 import { GOLDEN_FIXTURES, solutionFor } from './goldens/matrix';
+import { DEFAULT_CONFIG } from '../data/presets';
+import { solveBallistics } from './ballistics';
 import { BADGE_WIDTH_COEFFICIENTS } from './divergenceRegistry';
 import { computeTargetLayout } from './targetLayout';
 
@@ -466,6 +469,61 @@ describe('draw-op vocabulary: emitted sections', () => {
         new Set(cellOps.map((op) => op.kind)),
         fixture.id,
       ).toEqual(cellKindSet);
+    }
+  });
+
+  it('emits Click-Calibrated Grid lines before all click-label masks so lines never strike through labels', async () => {
+    const clickConfigs = [
+      { ...DEFAULT_CONFIG, templateId: 'click-calibrated' as const, zeroDistanceYds: 25 },
+      {
+        ...DEFAULT_CONFIG,
+        templateId: 'click-calibrated' as const,
+        zeroMode: 'offset' as const,
+        zeroDistanceYds: 25,
+        targetDistanceYds: 10,
+      },
+    ];
+
+    for (const cfg of clickConfigs) {
+      const solution = solveBallistics(cfg);
+      const layout = computeTargetLayout(cfg, solution);
+      const cellOps = emitCellOps({ config: cfg, solution, layout }, layout.cells[0]);
+      const borderIdx = cellOps.findIndex((op) => op.kind === 'rect' && op.stroke !== undefined);
+      const gridRegionOps = borderIdx > 0 ? cellOps.slice(0, borderIdx) : cellOps;
+
+      let lastGridLineIdx = -1;
+      let firstLabelMaskOrTextIdx = gridRegionOps.length;
+      gridRegionOps.forEach((op, idx) => {
+        if (op.kind === 'line') lastGridLineIdx = idx;
+        if ((op.kind === 'rect' || op.kind === 'text') && idx < firstLabelMaskOrTextIdx) {
+          firstLabelMaskOrTextIdx = idx;
+        }
+      });
+
+      expect(lastGridLineIdx).toBeGreaterThan(-1);
+      expect(lastGridLineIdx).toBeLessThan(firstLabelMaskOrTextIdx);
+
+      if (layout.isOffsetZero) {
+        const poiTextIdx = cellOps.findIndex(
+          (op) => op.kind === 'text' && typeof op.text === 'string' && op.text.startsWith('POI ('),
+        );
+        const poiMaskIdx = cellOps.findIndex(
+          (op, idx) => idx > borderIdx && idx < poiTextIdx && op.kind === 'rect',
+        );
+        expect(poiTextIdx).toBeGreaterThan(borderIdx);
+        expect(poiMaskIdx).toBeGreaterThan(borderIdx);
+        expect(poiMaskIdx).toBeLessThan(poiTextIdx);
+      }
+
+      const ops = emitTargetOps({ config: cfg, solution, layout });
+      const svg = renderPreview(ops);
+      if (layout.isOffsetZero) {
+        expect(svg).toContain('| "0c"');
+      } else {
+        expect(svg).not.toContain('| "0c"');
+      }
+      const { instructionLines } = await renderPdf(ops);
+      expect(instructionLines.length).toBeGreaterThan(20);
     }
   });
 });

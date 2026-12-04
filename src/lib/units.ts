@@ -112,9 +112,13 @@ export function formatVelocity(fps: number, units: UnitSystem): string {
   return `${Math.round(fps)} fps`;
 }
 
-export function formatSightHeight(inches: number, units: UnitSystem): string {
+export function formatExactLength(inches: number, units: UnitSystem): string {
   if (units === 'metric') {
     return `${inToMm(inches).toFixed(1)} mm`;
   }
   return `${inches.toFixed(2)}"`;
+}
+
+export function formatSightHeight(inches: number, units: UnitSystem): string {
+  return formatExactLength(inches, units);
 }

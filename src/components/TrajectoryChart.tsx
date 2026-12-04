@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { BallisticSolution, TargetConfig, TrajectoryPoint } from '../types/target';
+import { resolveClickGridForConfig } from '../lib/targetTemplates';
 import {
   formatDistance,
   formatDistanceShort,
+  formatExactLength,
   formatHoldInstruction,
   formatSignedOffset,
   formatVelocity,
@@ -83,6 +85,21 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
       xTicks,
     };
   }, [solution.curve, config.units]);
+
+  const { clickGrid, clickGridSizeLabel } = useMemo(() => {
+    const { clickGrid: grid } = resolveClickGridForConfig(config);
+    return {
+      clickGrid: grid,
+      clickGridSizeLabel: grid ? formatExactLength(grid.gridStepIn, config.units) : null,
+    };
+  }, [
+    config.templateId,
+    config.clickValueId,
+    config.zeroMode,
+    config.targetDistanceYds,
+    config.zeroDistanceYds,
+    config.units,
+  ]);
 
   if (!chartData) return null;
 
@@ -333,13 +350,23 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
               : 'Single peak'}
           </span>
         </div>
-        {solution.clicksPerGridSquare !== null && (
+        {clickGrid && clickGridSizeLabel ? (
           <div className="col-span-2 sm:col-span-1">
             <span className="text-slate-500">1 Grid Sq: </span>
             <span className="font-mono font-semibold text-slate-800">
-              {solution.clicksPerGridSquare.toFixed(1)} clicks
+              {clickGrid.clicksPerSquare} {clickGrid.clicksPerSquare === 1 ? 'click' : 'clicks'} (
+              {clickGridSizeLabel})
             </span>
           </div>
+        ) : (
+          solution.clicksPerGridSquare !== null && (
+            <div className="col-span-2 sm:col-span-1">
+              <span className="text-slate-500">1 Grid Sq: </span>
+              <span className="font-mono font-semibold text-slate-800">
+                {solution.clicksPerGridSquare.toFixed(1)} clicks
+              </span>
+            </div>
+          )
         )}
       </div>
     </section>

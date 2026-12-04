@@ -18,7 +18,7 @@ function toPt(inches: number): number {
   return inches * PT_PER_IN;
 }
 
-function sanitizePdfText(str: string): string {
+export function sanitizePdfText(str: string): string {
   // Standard PDF WinAnsi encoding covers ASCII + Latin-1; replace unsupported Unicode glyphs safely
   return str
     .replace(/×/g, 'x')

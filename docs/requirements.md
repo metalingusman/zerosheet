@@ -35,10 +35,10 @@ It is designed for everyday pistol shooters—both casual range shooters (who kn
 ### 2.3 Printable Vector PDF Target
 - **FR-8 Exact 1:1 Scale Vector Output**: Generate downloadable and printable vector PDFs in the browser at exact `72 pt/in` geometry so `1.00"` (or `25 mm`) on paper measures identically when printed at `100% / Actual Size`.
 - **FR-9 Scale Verification Box**: Print a calibrated `1.00"` (Imperial) or `25 mm` (Metric) scale check box with quarter ticks and an explicit `"PRINT AT 100% / ACTUAL SIZE"` instruction in the top-right header.
-- **FR-10 Precision Target Geometry**:
-  - Exact physical calibration grid (`1.00"` squares in Imperial, `25 mm` squares in Metric) with half-square axis ticks and interior numeric offset labels.
+- **FR-10 Precision Target Geometry & Curated Template Registry**:
+  - Curated **Target Template** selector shipping **Classic Diamond Grid** (`1.00"` Imperial / `25 mm` Metric calibration grid, default) and **Click-Calibrated Grid** (squares sized directly from active shooting distance and optic click value using clean multiples of `{1, 2, 5, 10, 20, 25, 50}` clicks/square, click-labeled axes, bold major lines, POI-anchored `0c` origin in Offset mode, synced top-level Optic Click Value selector, and a bidirectional Iron Sights guard).
   - High-contrast aiming geometry engineered so red/green optic dots do not wash out (hollow white center inside solid diamond frame, alignment wings, `1"` and `2"` reference rings in direct mode; distinct POA diamond + double-ring POI target + leader callouts in offset mode).
-  - Click-adjustment key (`1 grid square = X clicks @ Y distance`) and quick adjustment reminder (`Hitting LOW? Dial UP • Hitting LEFT? Dial RIGHT`) when optic clicks are enabled.
+  - Click-adjustment key (`1 grid square = X clicks @ Y distance` or click-grid calibration key) and quick adjustment reminder (`Hitting LOW? Dial UP`) when optic clicks are enabled.
 - **FR-11 Sheet Customization**:
   - Units: Imperial default (`yd`, `in`, `fps`, `MOA`) with Metric toggle (`m`, `cm`/`mm`, `m/s`, `MRAD`).
   - Paper sizes: US Letter (`8.5 × 11"`), A4 (`210 × 297 mm`), and Ledger/Tabloid (`11 × 17"`).
@@ -53,7 +53,7 @@ It is designed for everyday pistol shooters—both casual range shooters (who kn
 - **FR-14 Interactive Trajectory Chart**: Plot bullet path vs. line of sight with zero-crossing and offset-target markers plus pointer hover inspection showing POI offset, hold instruction, and velocity at any distance.
 - **FR-15 Customizable Holdover Table**: Display smart pistol defaults (`3, 5, 7, 10, 15, 25, 50` yd/m) with inline add/remove/reset controls that immediately update both the UI table and the printed PDF footer.
 - **FR-16 Saved Pistol Profiles**: Save, load, and delete named pistol configurations in `localStorage`, plus automatic restoration of the last active configuration.
-- **FR-17 Shareable URLs**: Encode the complete target configuration (including custom velocity, BC, and compact load descriptor) into URL query parameters for bookmarking and sharing.
+- **FR-17 Shareable URLs**: Encode the complete target configuration (including selected template, custom velocity, BC, and compact load descriptor) into URL query parameters for bookmarking and sharing, safely falling back to Classic Diamond Grid when a shared config has a missing/unknown template or pairs Click-Calibrated Grid with Iron Sights.
 - **FR-18 Portable JSON Backup & Restore**: Export both **Custom Ammo Loads** and **Saved Pistol Profiles** into a single versioned `.json` file, and import backups on another browser or computer with **Merge (skip duplicates)** or **Replace** modes and schema validation.
 
 ---
@@ -81,6 +81,6 @@ To keep ZeroSheet focused, fast, and approachable, the following are intentional
 
 Ideas explicitly deferred beyond v1 (not yet scheduled):
 - **Printable Pocket DOPE Card**: Optional credit-card-sized cut-out holdover card (on page 2 or as a standalone export).
-- **Additional Target Templates**: Optional selectable aiming geometry (e.g., 1" dot torture drills, B8 repair center, inverted-V/chevron zeroing marks, or 6-up grids on `11×17"`).
+- **Additional Target Templates**: Future curated templates on the Target Template Registry—specifically **Precision Box & Corner** (`0.25"` / `5 mm` fine grid with open square frame and axis pointer triangles) and true-scale **NRA B-8 Repair Center** (pending circular clipping across preview and PDF)—plus optional drills/cards (1" dot torture drills, 6-up grids on `11×17"`).
 - **Rifle / PCC Mode (Opt-In)**: Separate toggleable mode supporting longer distances (`25–300 yd`), higher optics (`1.5"–2.9"` HOB), and rifle calibers without cluttering the pistol default.
 - **Self-Hosted Production Deployment**: Optional Caddy reverse-proxy deployment (e.g., on UNRAID) using the existing `Dockerfile` image.

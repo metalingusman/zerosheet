@@ -288,6 +288,7 @@ export const DEFAULT_CONFIG: TargetConfig = {
   sightPresetId: 'optic-plate',
   sightHeightIn: 0.95,
   clickValueId: '1-moa',
+  templateId: 'classic-diamond',
   paperSize: 'letter',
   layoutMode: 'single',
   colorMode: 'bw',
@@ -305,4 +306,8 @@ export function findSightPreset(id: string): SightPreset | undefined {
 
 export function findClickOption(id: string): ClickValueOption | undefined {
   return CLICK_VALUE_OPTIONS.find((c) => c.id === id);
+}
+
+export function formatClickOptionShortLabel(option: Pick<ClickValueOption, 'label'>): string {
+  return option.label.split(' (')[0];
 }

@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { GOLDEN_FIXTURES, solutionFor } from '../src/lib/goldens/matrix';
+import { ALL_RASTER_FIXTURES, solutionFor } from '../src/lib/goldens/matrix';
 import { generateTargetPdf } from '../src/lib/pdfGenerator';
 import {
   assertLinuxArm64,
@@ -51,7 +51,7 @@ async function updateAllBaselines(
   assertLinuxArm64();
 
   const entries = await Promise.all(
-    GOLDEN_FIXTURES.map(async (fixture) => {
+    ALL_RASTER_FIXTURES.map(async (fixture) => {
       const solution = solutionFor(fixture);
       const pdfBytes = await generateTargetPdf(fixture.config, solution);
       const png = await rasterizeSinglePagePdf(pdfBytes, fixture.id);

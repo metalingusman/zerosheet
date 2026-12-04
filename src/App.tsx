@@ -9,10 +9,12 @@ import {
   loadCustomLoads,
   loadLastConfig,
   loadProfiles,
+  sanitizeConfig,
   saveCustomLoads,
   saveLastConfig,
   saveProfiles,
 } from './lib/storage';
+import { resolveTemplateUiTransition } from './lib/targetTemplates';
 import { formatDistanceShort } from './lib/units';
 import type { AmmoPreset, BackupPayload, SavedProfile, TargetConfig } from './types/target';
 import { BackupDialog } from './components/BackupDialog';
@@ -41,6 +43,7 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
 
   // Dialog states
   const [loadDialogOpen, setLoadDialogOpen] = useState(false);
@@ -54,7 +57,9 @@ export default function App() {
   }, [config]);
 
   const updateConfig = (patch: Partial<TargetConfig>) => {
-    setConfig((prev) => ({ ...prev, ...patch }));
+    const { nextConfig, notice } = resolveTemplateUiTransition(config, patch, templateNotice);
+    setConfig(nextConfig);
+    setTemplateNotice(notice);
   };
 
   const announce = (msg: string, showToast = false) => {
@@ -208,7 +213,8 @@ export default function App() {
   };
 
   const handleLoadProfile = (profile: SavedProfile) => {
-    setConfig(profile.config);
+    setConfig(sanitizeConfig(profile.config));
+    setTemplateNotice(null);
     announce(`Loaded profile "${profile.name}"`, true);
   };
 
@@ -305,6 +311,8 @@ export default function App() {
             config={config}
             solution={solution}
             customLoads={customLoads}
+            templateNotice={templateNotice}
+            onDismissTemplateNotice={() => setTemplateNotice(null)}
             onChange={updateConfig}
             onAddCustomLoad={() => {
               setEditingLoad(null);

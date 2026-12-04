@@ -10,6 +10,21 @@ export type ZeroMode = 'direct' | 'offset';
 
 export type ClickUnit = 'moa' | 'mrad';
 
+export type TargetTemplateId = 'classic-diamond' | 'click-calibrated';
+
+export interface ClickGridSpec {
+  /** Physical size of 1 optic click at the active shooting distance, in inches */
+  singleClickIn: number;
+  /** Exact integer optic clicks represented by each printed grid square */
+  clicksPerSquare: number;
+  /** Physical grid square step in inches (= clicksPerSquare * singleClickIn) */
+  gridStepIn: number;
+  /** Bold major-line interval measured in grid squares */
+  majorStepSquares: number;
+  /** Default axis click-count label stride measured in grid squares */
+  labelStepSquares: number;
+}
+
 export interface AmmoPreset {
   id: string;
   caliber: string;
@@ -75,6 +90,8 @@ export interface TargetConfig {
   sightHeightIn: number;
   /** Selected optic click value ID ('none' for iron sights / hide clicks) */
   clickValueId: string;
+  /** Selected target template ID */
+  templateId: TargetTemplateId;
   /** Paper size */
   paperSize: PaperSizeId;
   /** Number of target zones on the sheet */

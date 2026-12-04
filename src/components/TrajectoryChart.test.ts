@@ -1,0 +1,53 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG } from '../data/presets';
+import { solveBallistics } from '../lib/ballistics';
+import { TrajectoryChart } from './TrajectoryChart';
+
+describe('TrajectoryChart 1 Grid Sq readout', () => {
+  it('renders decimal clicks per 1.00" square for Classic Diamond Grid', () => {
+    const cfg = { ...DEFAULT_CONFIG, templateId: 'classic-diamond' as const, zeroDistanceYds: 15 };
+    const html = renderToStaticMarkup(
+      createElement(TrajectoryChart, { config: cfg, solution: solveBallistics(cfg) }),
+    );
+    expect(html).toContain('1 Grid Sq: ');
+    expect(html).toContain('6.4 clicks');
+  });
+
+  it('renders singular 1 click (0.26") for 25 yd / 1 MOA Click-Calibrated Grid', () => {
+    const cfg = {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated' as const,
+      zeroDistanceYds: 25,
+      clickValueId: '1-moa',
+    };
+    const html = renderToStaticMarkup(
+      createElement(TrajectoryChart, { config: cfg, solution: solveBallistics(cfg) }),
+    );
+    expect(html).toContain('1 Grid Sq: ');
+    expect(html).toContain('1 click (0.26&quot;)');
+  });
+
+  it('renders metric plural 5 clicks (12.5 mm) for 25 m / 0.1 MRAD Click-Calibrated Grid', () => {
+    const cfg = {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated' as const,
+      units: 'metric' as const,
+      zeroDistanceYds: 25 / 0.9144,
+      clickValueId: '0.1-mrad',
+    };
+    const html = renderToStaticMarkup(
+      createElement(TrajectoryChart, { config: cfg, solution: solveBallistics(cfg) }),
+    );
+    expect(html).toContain('5 clicks (12.5 mm)');
+  });
+
+  it('omits 1 Grid Sq stat when clicks are disabled for Iron Sights', () => {
+    const cfg = { ...DEFAULT_CONFIG, clickValueId: 'none' };
+    const html = renderToStaticMarkup(
+      createElement(TrajectoryChart, { config: cfg, solution: solveBallistics(cfg) }),
+    );
+    expect(html).not.toContain('1 Grid Sq:');
+  });
+});

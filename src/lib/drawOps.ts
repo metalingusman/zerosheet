@@ -26,6 +26,7 @@
  */
 
 import type { BallisticSolution, ColorMode, TargetConfig } from '../types/target';
+import { emitClickCalibratedGridOps } from './clickCalibratedGrid';
 import { BADGE_WIDTH_COEFFICIENTS, DIVERGENCES } from './divergenceRegistry';
 import type { DivergenceContext, DivergenceValue } from './divergenceRegistry';
 import type { TargetCell, TargetSheetLayout } from './targetLayout';
@@ -551,123 +552,135 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     });
   }
 
-  const gridLabel = (k: number) =>
-    config.units === 'metric'
-      ? `${k > 0 ? '+' : ''}${(k * 2.5).toFixed(1)}`
-      : `${k > 0 ? '+' : ''}${k}"`;
+  const hasClickGrid = layout.clickGrid !== null;
 
-  // Vertical grid lines and their bottom labels
-  const maxColInt = Math.floor(cell.halfCols);
-  for (let i = -maxColInt; i <= maxColInt; i += 1) {
-    const gx = cell.gridCenterX + i * cell.gridStepIn;
-    const isAxis = i === 0;
-    const isOnBorder =
-      Math.abs(i - cell.halfCols) < 0.01 || Math.abs(i + cell.halfCols) < 0.01;
-    if (!isOnBorder) {
-      ops.push({
-        kind: 'line',
-        x1: gx,
-        y1: { preview: top, pdf: bottom },
-        x2: gx,
-        y2: { preview: bottom, pdf: top },
-        stroke: isAxis ? colors.gridAxis : colors.gridLine,
-        width: {
-          preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
-          pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
-        },
-      });
-      if (i !== 0) {
+  if (layout.clickGrid) {
+    emitClickCalibratedGridOps({
+      ops,
+      cell,
+      isOffsetZero: layout.isOffsetZero,
+      clickGrid: layout.clickGrid,
+      colors,
+    });
+  } else {
+    const gridLabel = (k: number) =>
+      config.units === 'metric'
+        ? `${k > 0 ? '+' : ''}${(k * 2.5).toFixed(1)}`
+        : `${k > 0 ? '+' : ''}${k}"`;
+
+    // Vertical grid lines and their bottom labels
+    const maxColInt = Math.floor(cell.halfCols);
+    for (let i = -maxColInt; i <= maxColInt; i += 1) {
+      const gx = cell.gridCenterX + i * cell.gridStepIn;
+      const isAxis = i === 0;
+      const isOnBorder =
+        Math.abs(i - cell.halfCols) < 0.01 || Math.abs(i + cell.halfCols) < 0.01;
+      if (!isOnBorder) {
         ops.push({
-          kind: 'text',
-          text: gridLabel(i),
-          x: gx,
-          baselineY: {
-            preview: bottom + num(D.gridVLabelOffset.preview),
-            pdf: bottom + num(D.gridVLabelOffset.pdf),
+          kind: 'line',
+          x1: gx,
+          y1: { preview: top, pdf: bottom },
+          x2: gx,
+          y2: { preview: bottom, pdf: top },
+          stroke: isAxis ? colors.gridAxis : colors.gridLine,
+          width: {
+            preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
+            pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
           },
-          anchor: 'middle',
-          size: numPair(D.gridLabelSize),
-          font: 'mono',
-          fill: colors.muted,
+        });
+        if (i !== 0) {
+          ops.push({
+            kind: 'text',
+            text: gridLabel(i),
+            x: gx,
+            baselineY: {
+              preview: bottom + num(D.gridVLabelOffset.preview),
+              pdf: bottom + num(D.gridVLabelOffset.pdf),
+            },
+            anchor: 'middle',
+            size: numPair(D.gridLabelSize),
+            font: 'mono',
+            fill: colors.muted,
+          });
+        }
+      }
+    }
+
+    // Horizontal grid lines and their left labels
+    const maxRowInt = Math.floor(cell.halfRows);
+    for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
+      const gy = cell.gridCenterY - j * cell.gridStepIn;
+      const isAxis = j === 0;
+      const isOnBorder =
+        Math.abs(j - cell.halfRows) < 0.01 || Math.abs(j + cell.halfRows) < 0.01;
+      if (!isOnBorder) {
+        ops.push({
+          kind: 'line',
+          x1: left,
+          y1: gy,
+          x2: right,
+          y2: gy,
+          stroke: isAxis ? colors.gridAxis : colors.gridLine,
+          width: {
+            preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
+            pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
+          },
+        });
+        if (j !== 0) {
+          ops.push({
+            kind: 'text',
+            text: gridLabel(j),
+            x: { preview: left + num(D.gridHLabelInset.preview), pdf: left + num(D.gridHLabelInset.pdf) },
+            baselineY: {
+              preview: gy + num(D.gridHLabelBaseline.preview),
+              pdf: gy + num(D.gridHLabelBaseline.pdf),
+            },
+            anchor: 'start',
+            size: numPair(D.gridLabelSize),
+            font: 'mono',
+            fill: colors.muted,
+          });
+        }
+      }
+    }
+
+    // Half-grid ticks along the center vertical axis (horizontal marks)
+    const tickHalf = numPair(D.halfTickLength);
+    for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
+      const midY = cell.gridCenterY - (j + 0.5) * cell.gridStepIn;
+      if (midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05) {
+        ops.push({
+          kind: 'line',
+          x1: { preview: cell.gridCenterX - tickHalf.preview, pdf: cell.gridCenterX - tickHalf.pdf },
+          y1: midY,
+          x2: { preview: cell.gridCenterX + tickHalf.preview, pdf: cell.gridCenterX + tickHalf.pdf },
+          y2: midY,
+          stroke: colors.gridAxis,
+          width: numPair(D.halfTickWidth),
         });
       }
     }
-  }
 
-  // Horizontal grid lines and their left labels
-  const maxRowInt = Math.floor(cell.halfRows);
-  for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
-    const gy = cell.gridCenterY - j * cell.gridStepIn;
-    const isAxis = j === 0;
-    const isOnBorder =
-      Math.abs(j - cell.halfRows) < 0.01 || Math.abs(j + cell.halfRows) < 0.01;
-    if (!isOnBorder) {
-      ops.push({
-        kind: 'line',
-        x1: left,
-        y1: gy,
-        x2: right,
-        y2: gy,
-        stroke: isAxis ? colors.gridAxis : colors.gridLine,
-        width: {
-          preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
-          pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
-        },
-      });
-      if (j !== 0) {
+    // Half-grid ticks along the center horizontal axis (vertical marks)
+    for (let i = -maxColInt; i <= maxColInt; i += 1) {
+      const midX = cell.gridCenterX + (i + 0.5) * cell.gridStepIn;
+      if (midX > cell.x + 0.05 && midX < cell.x + cell.width - 0.05) {
         ops.push({
-          kind: 'text',
-          text: gridLabel(j),
-          x: { preview: left + num(D.gridHLabelInset.preview), pdf: left + num(D.gridHLabelInset.pdf) },
-          baselineY: {
-            preview: gy + num(D.gridHLabelBaseline.preview),
-            pdf: gy + num(D.gridHLabelBaseline.pdf),
+          kind: 'line',
+          x1: midX,
+          y1: {
+            preview: cell.gridCenterY - tickHalf.preview,
+            pdf: cell.gridCenterY + tickHalf.pdf,
           },
-          anchor: 'start',
-          size: numPair(D.gridLabelSize),
-          font: 'mono',
-          fill: colors.muted,
+          x2: midX,
+          y2: {
+            preview: cell.gridCenterY + tickHalf.preview,
+            pdf: cell.gridCenterY - tickHalf.pdf,
+          },
+          stroke: colors.gridAxis,
+          width: numPair(D.halfTickWidth),
         });
       }
-    }
-  }
-
-  // Half-grid ticks along the center vertical axis (horizontal marks)
-  const tickHalf = numPair(D.halfTickLength);
-  for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
-    const midY = cell.gridCenterY - (j + 0.5) * cell.gridStepIn;
-    if (midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05) {
-      ops.push({
-        kind: 'line',
-        x1: { preview: cell.gridCenterX - tickHalf.preview, pdf: cell.gridCenterX - tickHalf.pdf },
-        y1: midY,
-        x2: { preview: cell.gridCenterX + tickHalf.preview, pdf: cell.gridCenterX + tickHalf.pdf },
-        y2: midY,
-        stroke: colors.gridAxis,
-        width: numPair(D.halfTickWidth),
-      });
-    }
-  }
-
-  // Half-grid ticks along the center horizontal axis (vertical marks)
-  for (let i = -maxColInt; i <= maxColInt; i += 1) {
-    const midX = cell.gridCenterX + (i + 0.5) * cell.gridStepIn;
-    if (midX > cell.x + 0.05 && midX < cell.x + cell.width - 0.05) {
-      ops.push({
-        kind: 'line',
-        x1: midX,
-        y1: {
-          preview: cell.gridCenterY - tickHalf.preview,
-          pdf: cell.gridCenterY + tickHalf.pdf,
-        },
-        x2: midX,
-        y2: {
-          preview: cell.gridCenterY + tickHalf.preview,
-          pdf: cell.gridCenterY - tickHalf.pdf,
-        },
-        stroke: colors.gridAxis,
-        width: numPair(D.halfTickWidth),
-      });
     }
   }
 
@@ -877,6 +890,20 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     const tagSizeFactor = Math.max(0.85, s);
     const tagX = cell.poaX + 0.75 * s;
     const poiLeaderEnd = fnPair(D.poiLeaderEnd, ctx);
+    const poiLabelText = `POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${
+      solution.targetOffsetIn < 0 ? 'LOW' : 'HIGH'
+    })`;
+    const poiLabelSize = num(D.tagSizeCoef.preview) * tagSizeFactor;
+    if (hasClickGrid) {
+      ops.push({
+        kind: 'rect',
+        x: tagX - 0.03,
+        y: cell.poiY - 0.06 * tagSizeFactor,
+        width: poiLabelText.length * poiLabelSize * 0.62 + 0.06,
+        height: 0.12 * tagSizeFactor,
+        fill: colors.white,
+      });
+    }
     ops.push(
       {
         kind: 'text',
@@ -896,9 +923,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       },
       {
         kind: 'text',
-        text: `POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${
-          solution.targetOffsetIn < 0 ? 'LOW' : 'HIGH'
-        })`,
+        text: poiLabelText,
         x: tagX,
         baselineY: {
           preview: cell.poiY + num(D.tagBaseline.preview),
