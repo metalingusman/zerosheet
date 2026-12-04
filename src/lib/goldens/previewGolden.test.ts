@@ -15,7 +15,8 @@ import { serializePreview } from './previewSerializer';
  *
  * The snapshot has zero numeric tolerance by design: the emit layer mirrors
  * the preview's inch arithmetic, so any drift in migrated sections shows up
- * immediately. Re-recording is fenced like the PDF side.
+ * immediately. Unlike the frozen PDF references, preview references are
+ * re-recordable — but only for a sanctioned draw-order signoff, never casually.
  */
 
 declare const process: { env: Record<string, string | undefined> };

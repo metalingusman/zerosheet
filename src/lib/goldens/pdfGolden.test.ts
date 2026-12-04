@@ -15,8 +15,11 @@ import {
 /**
  * PDF golden references: every fixture's current PDF output is captured as a
  * normalized structure snapshot and pinned. Migrations must keep these green
- * untouched (the UPDATE_GOLDENS flag is fenced for sanctioned reorder
- * signoffs and new fixtures only).
+ * untouched. The UPDATE_GOLDENS flag only creates references for missing
+ * fixtures: it refuses to overwrite an existing .pdf.txt and fails the run,
+ * because PDF references are frozen after capture (AGENTS.md invariant 1) —
+ * restore one accidentally lost with `git checkout --
+ * src/lib/goldens/references/*.pdf.txt`.
  *
  * pdf-lib stamps /CreationDate and /ModDate on every save unless told
  * otherwise, which would make every reference flake from the second run on.
@@ -49,6 +52,15 @@ async function capturePdf(config: (typeof GOLDEN_FIXTURES)[number]['config'], so
 async function expectedOrUpdated(id: string, current: ReturnType<typeof renderSnapshot>) {
   const path = referencePath(id);
   if (UPDATE_GOLDENS) {
+    if (existsSync(path)) {
+      // Frozen per AGENTS.md invariant 1: a re-record must fail loudly, never
+      // green, because the self-compare below could never detect it.
+      throw new Error(
+        `UPDATE_GOLDENS will not re-record the frozen PDF reference ${id} — ` +
+          'PDF references are never re-recorded after capture; restore with ' +
+          '`git checkout -- src/lib/goldens/references/*.pdf.txt`',
+      );
+    }
     mkdirSync(REFERENCES_DIR, { recursive: true });
     writeFileSync(path, current);
     return null;
