@@ -6,22 +6,41 @@ function isAssetJsResponse(res: Response): boolean {
   return res.status() === 200 && /\/assets\/[^/]+\.js(?:$|\?)/.test(res.url());
 }
 
-async function readDownloadBytes(download: Download): Promise<Uint8Array> {
+async function readDownloadBytes(download: Download): Promise<Buffer> {
   const path = await download.path();
   if (!path) {
     throw new Error(`Playwright did not expose a local file path for download ${download.suggestedFilename()}`);
   }
-  return new Uint8Array(readFileSync(path));
+  return readFileSync(path);
 }
+
+async function expectDownloadedPdfDimensions(
+  download: Download,
+  expectedWidthPt: number,
+  expectedHeightPt: number,
+): Promise<void> {
+  const pdfBytes = await readDownloadBytes(download);
+  expect(pdfBytes.toString('ascii', 0, 5)).toBe('%PDF-');
+
+  const pdfDoc = await PDFDocument.load(pdfBytes);
+  expect(pdfDoc.getPageCount()).toBe(1);
+  const page0 = pdfDoc.getPage(0);
+  expect(page0.getWidth()).toBeCloseTo(expectedWidthPt, 0);
+  expect(page0.getHeight()).toBeCloseTo(expectedHeightPt, 0);
+}
+
+const PDF_LIB_BUNDLE_MARKERS = /\b(?:PDFDocument|StandardFonts)\b/;
 
 function attachTrackers(page: Page): {
   consoleErrors: string[];
   pageErrors: string[];
   assetJsUrls: Set<string>;
+  readAssetJsBodies: () => Promise<Map<string, string>>;
 } {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
   const assetJsUrls = new Set<string>();
+  const assetJsResponses = new Map<string, Response>();
 
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
@@ -33,18 +52,27 @@ function attachTrackers(page: Page): {
   });
   page.on('response', (res) => {
     if (isAssetJsResponse(res)) {
-      assetJsUrls.add(res.url());
+      const url = res.url();
+      assetJsUrls.add(url);
+      assetJsResponses.set(url, res);
     }
   });
 
-  return { consoleErrors, pageErrors, assetJsUrls };
+  async function readAssetJsBodies(): Promise<Map<string, string>> {
+    const entries = await Promise.all(
+      [...assetJsResponses.entries()].map(async ([url, res]) => [url, await res.text()] as const),
+    );
+    return new Map(entries);
+  }
+
+  return { consoleErrors, pageErrors, assetJsUrls, readAssetJsBodies };
 }
 
 test.describe('ZeroSheet built app smoke', () => {
   test('renders live preview, updates reactively, and lazily downloads an exact Letter PDF', async ({
     page,
   }) => {
-    const { consoleErrors, pageErrors, assetJsUrls } = attachTrackers(page);
+    const { consoleErrors, pageErrors, assetJsUrls, readAssetJsBodies } = attachTrackers(page);
 
     await page.goto('/');
 
@@ -59,10 +87,12 @@ test.describe('ZeroSheet built app smoke', () => {
     expect(box!.width).toBeGreaterThan(100);
     expect(box!.height).toBeGreaterThan(100);
 
-    const initialAssets = new Set(assetJsUrls);
+    const initialBodies = await readAssetJsBodies();
+    const initialAssets = new Set(initialBodies.keys());
     expect(initialAssets.size).toBeGreaterThan(0);
-    for (const url of initialAssets) {
+    for (const [url, body] of initialBodies) {
       expect(url).not.toMatch(/pdfGenerator|pdf-lib/i);
+      expect(body).not.toMatch(PDF_LIB_BUNDLE_MARKERS);
     }
 
     await page.getByRole('radio', { name: /Offset Zero/i }).check();
@@ -83,17 +113,14 @@ test.describe('ZeroSheet built app smoke', () => {
     expect(download.suggestedFilename()).toMatch(/^zerosheet-.*\.pdf$/);
     await expect(page.locator('[role="status"]')).toContainText(/Downloaded zerosheet-.*\.pdf/);
 
-    const newlyLoadedAssets = [...assetJsUrls].filter((url) => !preClickAssets.has(url));
-    expect(newlyLoadedAssets.length).toBeGreaterThan(0);
+    const postClickBodies = await readAssetJsBodies();
+    const newlyLoadedEntries = [...postClickBodies.entries()].filter(
+      ([url]) => !preClickAssets.has(url),
+    );
+    expect(newlyLoadedEntries.length).toBeGreaterThan(0);
+    expect(newlyLoadedEntries.some(([, body]) => PDF_LIB_BUNDLE_MARKERS.test(body))).toBe(true);
 
-    const pdfBytes = await readDownloadBytes(download);
-    expect(Buffer.from(pdfBytes.subarray(0, 5)).toString('ascii')).toBe('%PDF-');
-
-    const pdfDoc = await PDFDocument.load(pdfBytes);
-    expect(pdfDoc.getPageCount()).toBe(1);
-    const page0 = pdfDoc.getPage(0);
-    expect(page0.getWidth()).toBeCloseTo(612, 1);
-    expect(page0.getHeight()).toBeCloseTo(792, 1);
+    await expectDownloadedPdfDimensions(download, 612, 792);
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
@@ -109,14 +136,7 @@ test.describe('ZeroSheet built app smoke', () => {
     await page.getByRole('banner').getByRole('button', { name: 'Download PDF' }).click();
     const download = await downloadPromise;
 
-    const pdfBytes = await readDownloadBytes(download);
-    expect(Buffer.from(pdfBytes.subarray(0, 5)).toString('ascii')).toBe('%PDF-');
-
-    const pdfDoc = await PDFDocument.load(pdfBytes);
-    expect(pdfDoc.getPageCount()).toBe(1);
-    const page0 = pdfDoc.getPage(0);
-    expect(page0.getWidth()).toBeCloseTo(595.28, 0);
-    expect(page0.getHeight()).toBeCloseTo(841.89, 0);
+    await expectDownloadedPdfDimensions(download, 595.28, 841.89);
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
