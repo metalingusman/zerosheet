@@ -79,11 +79,12 @@ const circleOp: CircleOp = {
 const diamondOp: PathOp = {
   kind: 'path',
   points: [
-    [2, 6 - 0.38],
-    [2 + 0.38, 6],
-    [2, 6 + 0.38],
-    [2 - 0.38, 6],
+    [0, -0.38],
+    [0.38, 0],
+    [0, 0.38],
+    [-0.38, 0],
   ],
+  origin: [2, 6],
   fill: INK,
   stroke: INK,
   strokeWidth: { preview: 0.014, pdf: 1.0 / 72 },
@@ -186,15 +187,16 @@ describe('draw-op conformance: preview interpreter', () => {
     expect(lines).toContain(
       'rect fill=#ffffff height=0.32 stroke=#0d0d0d stroke-width=0.017 width=2 x=0.5 y=1.5',
     );
+    // A stroke-only shape renders fill="none" — the legacy preview rule.
     expect(lines).toContain(
-      'circle cx=4 cy=5 r=0.5 stroke=#0d0d0d stroke-width=0.014',
+      'circle cx=4 cy=5 fill=none r=0.5 stroke=#0d0d0d stroke-width=0.014',
     );
   });
 
   it('renders a closed path op as a diamond polygon', () => {
-    const pathLine = lines.find((l) => l.startsWith('path '));
+    const pathLine = lines.find((l) => l.startsWith('polygon '));
     expect(pathLine).toContain(
-      `d=M 2 ${6 - 0.38} L ${2 + 0.38} 6 L 2 ${6 + 0.38} L ${2 - 0.38} 6 Z`,
+      `points=2,${6 - 0.38} ${2 + 0.38},6 2,${6 + 0.38} ${2 - 0.38},6`,
     );
     expect(pathLine).toContain('fill=#0d0d0d');
   });
@@ -407,6 +409,15 @@ describe('draw-op conformance: R1 palette round-trip', () => {
       [1, 1, 1, '#ffffff'],
       [0.05, 0.58, 0.72, '#0d94b8'],
       [0.96, 0.62, 0.05, '#f59e0d'],
+      // Cell-region triplets (SHEET_COLORS extended for U4):
+      [0.78, 0.78, 0.78, '#c7c7c7'],
+      [0.42, 0.42, 0.42, '#6b6b6b'],
+      [0.18, 0.22, 0.28, '#2e3847'],
+      [0.06, 0.06, 0.06, '#0f0f0f'],
+      [0.08, 0.08, 0.08, '#141414'],
+      [0.18, 0.18, 0.18, '#2e2e2e'],
+      [0.03, 0.48, 0.62, '#087a9e'],
+      [0.82, 0.42, 0.04, '#d16b0a'],
     ] as const;
     for (const [r, g, b, hex] of triplets) {
       expect(tripletToPreviewHex([r, g, b])).toBe(hex);
@@ -420,9 +431,11 @@ describe('draw-op conformance: R1 palette round-trip', () => {
 });
 
 describe('draw-op vocabulary: emitted sections', () => {
-  it('emits the header and notes ops for every fixture (cells/footer still legacy)', () => {
+  it('emits header, notes, and cell ops for every fixture (footer still legacy)', () => {
     // U3 migrated the header (KTD3 order: title, badge, subtitle, scale-box
-    // rect, three quarter ticks, label, caption, divider) and the notes line.
+    // rect, three quarter ticks, label, caption, divider) and the notes line;
+    // U4 appended the target cells (label, grid lines with labels, tick
+    // passes, border, aiming geometry) after them.
     const headerThenNotesOrder = [
       'text', // title
       'badge', // mode badge
@@ -437,11 +450,22 @@ describe('draw-op vocabulary: emitted sections', () => {
       'text', // notes fill-in line
       'text', // notes right label
     ];
+    // Every fixture draws at least one cell: grid labels (text), grid and
+    // tick lines, the border rect, reference/impact circles, and diamonds.
+    const cellKindSet = new Set(['text', 'line', 'rect', 'circle', 'path']);
     for (const fixture of GOLDEN_FIXTURES) {
       const solution = solutionFor(fixture);
       const layout = computeTargetLayout(fixture.config, solution);
       const ops = emitTargetOps({ config: fixture.config, solution, layout });
-      expect(ops.map((op) => op.kind), fixture.id).toEqual(headerThenNotesOrder);
+      expect(ops.slice(0, headerThenNotesOrder.length).map((op) => op.kind), fixture.id).toEqual(
+        headerThenNotesOrder,
+      );
+      const cellOps = ops.slice(headerThenNotesOrder.length);
+      expect(cellOps.length, fixture.id).toBeGreaterThan(0);
+      expect(
+        new Set(cellOps.map((op) => op.kind)),
+        fixture.id,
+      ).toEqual(cellKindSet);
     }
   });
 });

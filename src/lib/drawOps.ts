@@ -3,10 +3,10 @@
  *
  * `emitTargetOps()` produces one ordered list of these operations for a
  * sheet; `TargetPreview.tsx` and `pdfGenerator.ts` are thin interpreters that
- * translate each op to their native calls and nothing else. The header and
- * notes sections are migrated (U3); the instruction banner, cells, and footer
- * table still run their legacy drawing code, and each later migration step
- * appends its section's ops here and deletes the matching legacy code.
+ * translate each op to their native calls and nothing else. The header,
+ * notes, and cell sections are migrated (U3/U4); the instruction banner and
+ * footer table still run their legacy drawing code, and each later migration
+ * step appends its section's ops here and deletes the matching legacy code.
  *
  * Coordinate frame (R2/KTD5): all op numbers are physical inches in the
  * layout's top-left origin, y-down space — the same numbers the preview SVG
@@ -30,8 +30,9 @@
 
 import type { BallisticSolution, ColorMode, TargetConfig } from '../types/target';
 import { BADGE_WIDTH_COEFFICIENTS, DIVERGENCES } from './divergenceRegistry';
-import type { DivergenceValue } from './divergenceRegistry';
-import type { TargetSheetLayout } from './targetLayout';
+import type { DivergenceContext, DivergenceValue } from './divergenceRegistry';
+import type { TargetCell, TargetSheetLayout } from './targetLayout';
+import { formatAbsOffset } from './units';
 
 export const PT_PER_IN = 72;
 
@@ -114,8 +115,10 @@ export interface CircleOp {
   kind: 'circle';
   cx: number;
   cy: number;
-  /** Radius in inches (the PDF recipe maps it to drawCircle's `size`). */
-  r: number;
+  /** Radius in inches (the PDF recipe maps it to drawCircle's `size`); the
+   * two surfaces size a few rings differently (the POI inner ring), so `r`
+   * may carry a `PerSurface` pair. */
+  r: Sided<number>;
   fill?: RgbTriplet;
   stroke?: RgbTriplet;
   /** Stroke weight: preview inches, PDF points. */
@@ -126,13 +129,19 @@ export interface CircleOp {
 }
 
 /**
- * A closed polygon. The PDF interpreter builds the same relative
- * `drawSvgPath` template the pre-refactor diamond helper used, with the
- * first point as the path origin.
+ * A closed polygon. Vertices are inches RELATIVE to `origin` so both
+ * interpreters reproduce the pre-refactor arithmetic bit-for-bit: the
+ * preview renders `origin + vertex` (the legacy `cx, cy - r` template),
+ * and the PDF translates by exactly `origin` (through px/py) and emits the
+ * vertex values scaled by 72, the same operand stream as the legacy
+ * diamond helper's center-anchored `M 0 -r L r 0 … Z` recipe.
  */
 export interface PathOp {
   kind: 'path';
+  /** Vertices in inches, relative to origin. */
   points: ReadonlyArray<readonly [number, number]>;
+  /** Path anchor in inches (top-left origin). */
+  origin: readonly [number, number];
   fill?: RgbTriplet;
   stroke?: RgbTriplet;
   /** Stroke weight: preview inches, PDF points. */
@@ -146,8 +155,9 @@ export interface TextOp {
    * preview renders the string as-is. Text the two surfaces print
    * differently (the notes lines) carries a `PerSurface` pair. */
   text: Sided<string>;
-  /** Anchor x in inches. */
-  x: number;
+  /** Anchor x in inches; the horizontal grid labels sit at a surface-specific
+   * inset from the cell edge, so `x` may carry a `PerSurface` pair. */
+  x: Sided<number>;
   /** Text baseline y in inches (top-left origin); baselines the surfaces
    * place differently carry a `PerSurface` pair. */
   baselineY: Sided<number>;
@@ -206,17 +216,40 @@ export type DrawOp = LineOp | RectOp | CircleOp | PathOp | TextOp | BadgeOp;
  */
 export const SHEET_COLORS: Record<
   ColorMode,
-  { ink: RgbTriplet; muted: RgbTriplet; tableHeaderBg: RgbTriplet; white: RgbTriplet }
+  {
+    ink: RgbTriplet;
+    muted: RgbTriplet;
+    gridLine: RgbTriplet;
+    gridAxis: RgbTriplet;
+    gridBorder: RgbTriplet;
+    poaStroke: RgbTriplet;
+    poaFill: RgbTriplet;
+    poiStroke: RgbTriplet;
+    tableHeaderBg: RgbTriplet;
+    white: RgbTriplet;
+  }
 > = {
   bw: {
     ink: [0.05, 0.05, 0.05],
     muted: [0.35, 0.35, 0.35],
+    gridLine: [0.78, 0.78, 0.78],
+    gridAxis: [0.42, 0.42, 0.42],
+    gridBorder: [0.12, 0.12, 0.12],
+    poaStroke: [0.06, 0.06, 0.06],
+    poaFill: [0.08, 0.08, 0.08],
+    poiStroke: [0.18, 0.18, 0.18],
     tableHeaderBg: [0.12, 0.12, 0.12],
     white: [1, 1, 1],
   },
   color: {
     ink: [0.08, 0.1, 0.14],
     muted: [0.35, 0.39, 0.46],
+    gridLine: [0.76, 0.8, 0.86],
+    gridAxis: [0.45, 0.5, 0.58],
+    gridBorder: [0.18, 0.22, 0.28],
+    poaStroke: [0.03, 0.48, 0.62],
+    poaFill: [0.05, 0.58, 0.72],
+    poiStroke: [0.82, 0.42, 0.04],
     tableHeaderBg: [0.11, 0.15, 0.22],
     white: [1, 1, 1],
   },
@@ -243,6 +276,24 @@ function text(value: DivergenceValue): string {
     throw new Error('draw-op emit expects a string divergence value');
   }
   return value;
+}
+
+/** Registry formula read: evaluate a per-surface rule pair against a context. */
+function fnPair(
+  entry: { readonly preview: DivergenceValue; readonly pdf: DivergenceValue },
+  ctx: DivergenceContext,
+): PerSurface<number> {
+  if (typeof entry.preview !== 'function' || typeof entry.pdf !== 'function') {
+    throw new Error('draw-op emit expects a formula divergence value');
+  }
+  return { preview: entry.preview(ctx), pdf: entry.pdf(ctx) };
+}
+
+/** Registry dash read: "0.04 0.03" / "3 2" strings become numeric arrays. */
+function dashArr(value: DivergenceValue): readonly number[] {
+  return text(value)
+    .split(' ')
+    .map(Number);
 }
 
 /**
@@ -419,6 +470,495 @@ export function emitNotesOps(input: EmitInput): DrawOp[] {
   ];
 }
 
+/** Diamond vertices relative to the op origin: top, right, bottom, left. */
+function diamondPts(r: number): Array<[number, number]> {
+  return [
+    [0, -r],
+    [r, 0],
+    [0, r],
+    [-r, 0],
+  ];
+}
+
+/**
+ * Ops for one target cell in the PDF's legacy emission order (KTD3; the
+ * preview's cell reorder got its sanctioned signoff first, U4 commit 1):
+ * cell label, vertical grid lines with their labels, horizontal grid lines
+ * with theirs, the two half-grid tick passes, the border, and the aiming
+ * geometry. Several strokes run their endpoints in opposite directions on
+ * the two surfaces (the PDF draws verticals bottom-to-top, and the top/bottom
+ * alignment ticks and both vertical crosshair halves flip); those carry
+ * per-surface endpoints so each golden stays byte-faithful.
+ */
+export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
+  const { config, layout, solution } = input;
+  const colors = SHEET_COLORS[config.colorMode];
+  const D = DIVERGENCES;
+  const s = cell.symbolScale;
+  const top = cell.y;
+  const bottom = cell.y + cell.height;
+  const left = cell.x;
+  const right = cell.x + cell.width;
+  const ops: DrawOp[] = [];
+
+  if (config.layoutMode !== 'single') {
+    ops.push({
+      kind: 'text',
+      text: cell.label,
+      x: cell.x,
+      baselineY: {
+        preview: cell.y + num(D.cellLabelBaseline.preview),
+        pdf: cell.y + num(D.cellLabelBaseline.pdf),
+      },
+      anchor: 'start',
+      size: { preview: num(D.cellLabelSize.preview), pdf: num(D.cellLabelSize.pdf) },
+      font: 'sansBold',
+      fill: colors.muted,
+    });
+  }
+
+  const gridLabel = (k: number) =>
+    config.units === 'metric'
+      ? `${k > 0 ? '+' : ''}${(k * 2.5).toFixed(1)}`
+      : `${k > 0 ? '+' : ''}${k}"`;
+
+  // Vertical grid lines and their bottom labels
+  const maxColInt = Math.floor(cell.halfCols);
+  for (let i = -maxColInt; i <= maxColInt; i += 1) {
+    const gx = cell.gridCenterX + i * cell.gridStepIn;
+    const isAxis = i === 0;
+    const isOnBorder =
+      Math.abs(i - cell.halfCols) < 0.01 || Math.abs(i + cell.halfCols) < 0.01;
+    if (!isOnBorder) {
+      ops.push({
+        kind: 'line',
+        x1: gx,
+        // Preview runs top-to-bottom; the PDF's legacy loop runs bottom-to-top.
+        y1: { preview: top, pdf: bottom },
+        x2: gx,
+        y2: { preview: bottom, pdf: top },
+        stroke: isAxis ? colors.gridAxis : colors.gridLine,
+        width: {
+          preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
+          pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
+        },
+      });
+      if (i !== 0) {
+        ops.push({
+          kind: 'text',
+          text: gridLabel(i),
+          x: gx,
+          baselineY: {
+            preview: bottom + num(D.gridVLabelOffset.preview),
+            pdf: bottom + num(D.gridVLabelOffset.pdf),
+          },
+          anchor: 'middle',
+          size: { preview: num(D.gridLabelSize.preview), pdf: num(D.gridLabelSize.pdf) },
+          font: 'mono',
+          fill: colors.muted,
+        });
+      }
+    }
+  }
+
+  // Horizontal grid lines and their left labels
+  const maxRowInt = Math.floor(cell.halfRows);
+  for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
+    const gy = cell.gridCenterY - j * cell.gridStepIn;
+    const isAxis = j === 0;
+    const isOnBorder =
+      Math.abs(j - cell.halfRows) < 0.01 || Math.abs(j + cell.halfRows) < 0.01;
+    if (!isOnBorder) {
+      ops.push({
+        kind: 'line',
+        x1: left,
+        y1: gy,
+        x2: right,
+        y2: gy,
+        stroke: isAxis ? colors.gridAxis : colors.gridLine,
+        width: {
+          preview: num(isAxis ? D.axisLineWidth.preview : D.gridLineWidth.preview),
+          pdf: num(isAxis ? D.axisLineWidth.pdf : D.gridLineWidth.pdf),
+        },
+      });
+      if (j !== 0) {
+        ops.push({
+          kind: 'text',
+          text: gridLabel(j),
+          x: { preview: left + num(D.gridHLabelInset.preview), pdf: left + num(D.gridHLabelInset.pdf) },
+          baselineY: {
+            preview: gy + num(D.gridHLabelBaseline.preview),
+            pdf: gy + num(D.gridHLabelBaseline.pdf),
+          },
+          anchor: 'start',
+          size: { preview: num(D.gridLabelSize.preview), pdf: num(D.gridLabelSize.pdf) },
+          font: 'mono',
+          fill: colors.muted,
+        });
+      }
+    }
+  }
+
+  // Half-grid ticks along the center vertical axis (horizontal marks)
+  const tickHalf = { preview: num(D.halfTickLength.preview), pdf: num(D.halfTickLength.pdf) };
+  for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
+    const midY = cell.gridCenterY - (j + 0.5) * cell.gridStepIn;
+    // Bounds predicate: the scratch check verified the preview (±0.05 in) and
+    // PDF (±4 pt) predicates select identical tick sets on every fixture, so
+    // one inclusion rule serves both surfaces.
+    if (midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05) {
+      ops.push({
+        kind: 'line',
+        x1: { preview: cell.gridCenterX - tickHalf.preview, pdf: cell.gridCenterX - tickHalf.pdf },
+        y1: midY,
+        x2: { preview: cell.gridCenterX + tickHalf.preview, pdf: cell.gridCenterX + tickHalf.pdf },
+        y2: midY,
+        stroke: colors.gridAxis,
+        width: { preview: num(D.halfTickWidth.preview), pdf: num(D.halfTickWidth.pdf) },
+      });
+    }
+  }
+
+  // Half-grid ticks along the center horizontal axis (vertical marks)
+  for (let i = -maxColInt; i <= maxColInt; i += 1) {
+    const midX = cell.gridCenterX + (i + 0.5) * cell.gridStepIn;
+    if (midX > cell.x + 0.05 && midX < cell.x + cell.width - 0.05) {
+      ops.push({
+        kind: 'line',
+        x1: midX,
+        // The PDF's legacy loop runs these top-to-bottom on the page, which
+        // is bottom-to-top in sheet inches — the reverse of the preview.
+        y1: {
+          preview: cell.gridCenterY - tickHalf.preview,
+          pdf: cell.gridCenterY + tickHalf.pdf,
+        },
+        x2: midX,
+        y2: {
+          preview: cell.gridCenterY + tickHalf.preview,
+          pdf: cell.gridCenterY - tickHalf.pdf,
+        },
+        stroke: colors.gridAxis,
+        width: { preview: num(D.halfTickWidth.preview), pdf: num(D.halfTickWidth.pdf) },
+      });
+    }
+  }
+
+  // Grid outer border
+  ops.push({
+    kind: 'rect',
+    x: cell.x,
+    y: cell.y,
+    width: cell.width,
+    height: cell.height,
+    stroke: colors.gridBorder,
+    strokeWidth: {
+      preview: num(D.gridBorderWidth.preview),
+      pdf: num(D.gridBorderWidth.pdf),
+    },
+  });
+
+  if (!layout.isOffsetZero) {
+    // Direct zero: reference rings, precision diamond, micro crosshair,
+    // 12/3/6/9 alignment ticks.
+    if (cell.halfCols >= 2 && cell.halfRows >= 2) {
+      ops.push({
+        kind: 'circle',
+        cx: cell.poaX,
+        cy: cell.poaY,
+        r: 1.0,
+        stroke: colors.gridAxis,
+        strokeWidth: {
+          preview: num(D.poaOuterRingWidth.preview),
+          pdf: num(D.poaOuterRingWidth.pdf),
+        },
+      });
+    }
+    ops.push({
+      kind: 'circle',
+      cx: cell.poaX,
+      cy: cell.poaY,
+      r: 0.5,
+      stroke: colors.poaStroke,
+      strokeWidth: {
+        preview: num(D.poaInnerRingWidth.preview),
+        pdf: num(D.poaInnerRingWidth.pdf),
+      },
+    });
+    ops.push({
+      kind: 'path',
+      points: diamondPts(0.38 * s),
+      origin: [cell.poaX, cell.poaY],
+      fill: colors.poaFill,
+      stroke: colors.poaStroke,
+      strokeWidth: {
+        preview: num(D.poaInnerRingWidth.preview),
+        pdf: num(D.poaInnerRingWidth.pdf),
+      },
+    });
+    ops.push({
+      kind: 'path',
+      points: diamondPts(0.16 * s),
+      origin: [cell.poaX, cell.poaY],
+      fill: colors.white,
+    });
+    const micro = 0.06 * s;
+    ops.push({
+      kind: 'line',
+      x1: cell.poaX - micro,
+      y1: cell.poaY,
+      x2: cell.poaX + micro,
+      y2: cell.poaY,
+      stroke: colors.poaStroke,
+      width: { preview: num(D.poaCrossWidth.preview), pdf: num(D.poaCrossWidth.pdf) },
+    });
+    ops.push({
+      kind: 'line',
+      x1: cell.poaX,
+      // The PDF's legacy V-cross runs page-bottom-to-page-top; preview top-to-bottom.
+      y1: { preview: cell.poaY - micro, pdf: cell.poaY + micro },
+      x2: cell.poaX,
+      y2: { preview: cell.poaY + micro, pdf: cell.poaY - micro },
+      stroke: colors.poaStroke,
+      width: { preview: num(D.poaCrossWidth.preview), pdf: num(D.poaCrossWidth.pdf) },
+    });
+    // Alignment ticks — L and R agree on both surfaces; T and B carry the
+    // PDF's reversed vertex direction.
+    ops.push(
+      {
+        kind: 'line',
+        x1: cell.poaX - 0.75 * s,
+        y1: cell.poaY,
+        x2: cell.poaX - 0.45 * s,
+        y2: cell.poaY,
+        stroke: colors.poaStroke,
+        width: {
+          preview: num(D.poaAlignmentTickWidth.preview),
+          pdf: num(D.poaAlignmentTickWidth.pdf),
+        },
+      },
+      {
+        kind: 'line',
+        x1: cell.poaX + 0.45 * s,
+        y1: cell.poaY,
+        x2: cell.poaX + 0.75 * s,
+        y2: cell.poaY,
+        stroke: colors.poaStroke,
+        width: {
+          preview: num(D.poaAlignmentTickWidth.preview),
+          pdf: num(D.poaAlignmentTickWidth.pdf),
+        },
+      },
+      {
+        kind: 'line',
+        x1: cell.poaX,
+        y1: { preview: cell.poaY - 0.75 * s, pdf: cell.poaY - 0.45 * s },
+        x2: cell.poaX,
+        y2: { preview: cell.poaY - 0.45 * s, pdf: cell.poaY - 0.75 * s },
+        stroke: colors.poaStroke,
+        width: {
+          preview: num(D.poaAlignmentTickWidth.preview),
+          pdf: num(D.poaAlignmentTickWidth.pdf),
+        },
+      },
+      {
+        kind: 'line',
+        x1: cell.poaX,
+        y1: { preview: cell.poaY + 0.45 * s, pdf: cell.poaY + 0.75 * s },
+        x2: cell.poaX,
+        y2: { preview: cell.poaY + 0.75 * s, pdf: cell.poaY + 0.45 * s },
+        stroke: colors.poaStroke,
+        width: {
+          preview: num(D.poaAlignmentTickWidth.preview),
+          pdf: num(D.poaAlignmentTickWidth.pdf),
+        },
+      },
+    );
+  } else {
+    // Offset zero: POA diamond with wings, POI double-ring, callout tags.
+    const compactOffset = Math.abs(cell.poiY - cell.poaY) < 0.65;
+    const offsetScale = compactOffset ? s * 0.78 : s;
+    const ctx: DivergenceContext = {
+      poaX: cell.poaX,
+      poaY: cell.poaY,
+      poiX: cell.poiX,
+      poiY: cell.poiY,
+      s,
+      offsetScale,
+      poiRadius: 0.26 * offsetScale,
+    };
+    ops.push({
+      kind: 'line',
+      x1: cell.poaX,
+      y1: cell.poaY,
+      x2: cell.poiX,
+      y2: cell.poiY,
+      stroke: colors.muted,
+      width: {
+        preview: num(D.offsetLeaderWidth.preview),
+        pdf: num(D.offsetLeaderWidth.pdf),
+      },
+      dash: {
+        preview: dashArr(D.offsetLeaderDash.preview),
+        pdf: dashArr(D.offsetLeaderDash.pdf),
+      },
+    });
+    ops.push({
+      kind: 'path',
+      points: diamondPts(0.3 * offsetScale),
+      origin: [cell.poaX, cell.poaY],
+      fill: colors.poaFill,
+      stroke: colors.poaStroke,
+      strokeWidth: {
+        preview: num(D.poaInnerRingWidth.preview),
+        pdf: num(D.poaInnerRingWidth.pdf),
+      },
+    });
+    ops.push({
+      kind: 'path',
+      points: diamondPts(0.13 * offsetScale),
+      origin: [cell.poaX, cell.poaY],
+      fill: colors.white,
+    });
+    ops.push(
+      {
+        kind: 'line',
+        x1: cell.poaX - 0.62 * s,
+        y1: cell.poaY,
+        x2: {
+          preview: cell.poaX - 0.3 * offsetScale - num(D.offsetWingInnerGap.preview),
+          pdf: cell.poaX - 0.3 * offsetScale - num(D.offsetWingInnerGap.pdf),
+        },
+        y2: cell.poaY,
+        stroke: colors.poaStroke,
+        width: {
+          preview: num(D.offsetWingWidth.preview),
+          pdf: num(D.offsetWingWidth.pdf),
+        },
+      },
+      {
+        kind: 'line',
+        x1: {
+          preview: cell.poaX + 0.3 * offsetScale + num(D.offsetWingInnerGap.preview),
+          pdf: cell.poaX + 0.3 * offsetScale + num(D.offsetWingInnerGap.pdf),
+        },
+        y1: cell.poaY,
+        x2: cell.poaX + 0.62 * s,
+        y2: cell.poaY,
+        stroke: colors.poaStroke,
+        width: {
+          preview: num(D.offsetWingWidth.preview),
+          pdf: num(D.offsetWingWidth.pdf),
+        },
+      },
+    );
+    ops.push({
+      kind: 'circle',
+      cx: cell.poiX,
+      cy: cell.poiY,
+      r: 0.26 * offsetScale,
+      fill: colors.white,
+      stroke: colors.poiStroke,
+      strokeWidth: {
+        preview: num(D.poiOuterRingWidth.preview),
+        pdf: num(D.poiOuterRingWidth.pdf),
+      },
+    });
+    ops.push({
+      kind: 'circle',
+      cx: cell.poiX,
+      cy: cell.poiY,
+      r: fnPair(D.poiInnerRingRadius, ctx),
+      stroke: colors.poiStroke,
+      strokeWidth: {
+        preview: num(D.poiInnerRingWidth.preview),
+        pdf: num(D.poiInnerRingWidth.pdf),
+      },
+      dash: {
+        preview: dashArr(D.poiInnerDash.preview),
+        pdf: dashArr(D.poiInnerDash.pdf),
+      },
+    });
+    const crossHalf = fnPair(D.poiCrossHalfLength, ctx);
+    ops.push({
+      kind: 'line',
+      x1: { preview: cell.poiX - crossHalf.preview, pdf: cell.poiX - crossHalf.pdf },
+      y1: cell.poiY,
+      x2: { preview: cell.poiX + crossHalf.preview, pdf: cell.poiX + crossHalf.pdf },
+      y2: cell.poiY,
+      stroke: colors.poiStroke,
+      width: { preview: num(D.poiCrossWidth.preview), pdf: num(D.poiCrossWidth.pdf) },
+    });
+    ops.push({
+      kind: 'line',
+      x1: cell.poiX,
+      // The PDF's legacy V-cross runs page-bottom-to-page-top; preview top-to-bottom.
+      y1: { preview: cell.poiY - crossHalf.preview, pdf: cell.poiY + crossHalf.pdf },
+      x2: cell.poiX,
+      y2: { preview: cell.poiY + crossHalf.preview, pdf: cell.poiY - crossHalf.pdf },
+      stroke: colors.poiStroke,
+      width: { preview: num(D.poiCrossWidth.preview), pdf: num(D.poiCrossWidth.pdf) },
+    });
+    const tagSizeFactor = Math.max(0.85, s);
+    const tagX = cell.poaX + 0.75 * s;
+    ops.push(
+      {
+        kind: 'text',
+        text: 'POA (AIM)',
+        x: tagX,
+        baselineY: {
+          preview: cell.poaY + num(D.tagBaseline.preview),
+          pdf: cell.poaY + num(D.tagBaseline.pdf),
+        },
+        anchor: 'start',
+        size: {
+          preview: num(D.tagSizeCoef.preview) * tagSizeFactor,
+          pdf: num(D.tagSizeCoef.pdf) * tagSizeFactor,
+        },
+        font: 'sansBold',
+        fill: colors.poaStroke,
+      },
+      {
+        kind: 'text',
+        text: `POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${
+          solution.targetOffsetIn < 0 ? 'LOW' : 'HIGH'
+        })`,
+        x: tagX,
+        baselineY: {
+          preview: cell.poiY + num(D.tagBaseline.preview),
+          pdf: cell.poiY + num(D.tagBaseline.pdf),
+        },
+        anchor: 'start',
+        size: {
+          preview: num(D.tagSizeCoef.preview) * tagSizeFactor,
+          pdf: num(D.tagSizeCoef.pdf) * tagSizeFactor,
+        },
+        font: 'monoBold',
+        fill: colors.poiStroke,
+      },
+      {
+        kind: 'line',
+        x1: cell.poaX + 0.68 * s,
+        y1: cell.poaY,
+        x2: fnPair(D.poiLeaderEnd, ctx),
+        y2: cell.poaY,
+        stroke: colors.poaStroke,
+        width: { preview: num(D.tagLeaderWidth.preview), pdf: num(D.tagLeaderWidth.pdf) },
+      },
+      {
+        kind: 'line',
+        x1: fnPair(D.poiLeaderStart, ctx),
+        y1: cell.poiY,
+        x2: fnPair(D.poiLeaderEnd, ctx),
+        y2: cell.poiY,
+        stroke: colors.poiStroke,
+        width: { preview: num(D.tagLeaderWidth.preview), pdf: num(D.tagLeaderWidth.pdf) },
+      },
+    );
+  }
+
+  return ops;
+}
+
 /**
  * The single emit entry point. Sections append their ops in the PDF's
  * grouped draw order (KTD3); a section whose preview order differed got its
@@ -426,5 +966,9 @@ export function emitNotesOps(input: EmitInput): DrawOp[] {
  * header (U3), page text/notes (U3), cells (U4), footer table (U5).
  */
 export function emitTargetOps(input: EmitInput): DrawOp[] {
-  return [...emitHeaderOps(input), ...emitNotesOps(input)];
+  return [
+    ...emitHeaderOps(input),
+    ...emitNotesOps(input),
+    ...input.layout.cells.flatMap((cell) => emitCellOps(input, cell)),
+  ];
 }

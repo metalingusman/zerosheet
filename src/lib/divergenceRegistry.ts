@@ -472,6 +472,60 @@ export const DIVERGENCES = {
     pdf: 0.6 * PT_TO_IN,
     source: 'src/components/TargetPreview.tsx:641 vs src/lib/pdfGenerator.ts:689',
   },
+  cellLabelBaseline: {
+    id: 'cell-label-baseline',
+    description:
+      'Multi-target cell label baseline offset from cell top: preview -0.04 in vs PDF -3 pt',
+    preview: -0.04,
+    pdf: -3 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:420 vs src/lib/pdfGenerator.ts:316',
+  },
+  gridVLabelOffset: {
+    id: 'grid-v-label-offset',
+    description:
+      'Vertical grid label baseline offset from cell bottom (top-down): preview -0.05 in vs PDF -3.5 pt',
+    preview: -0.05,
+    pdf: -3.5 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:458 vs src/lib/pdfGenerator.ts:343',
+  },
+  gridHLabelInset: {
+    id: 'grid-h-label-inset',
+    description: 'Horizontal grid label x inset from cell left: preview 0.05 in vs PDF 3.5 pt',
+    preview: 0.05,
+    pdf: 3.5 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:496 vs src/lib/pdfGenerator.ts:369',
+  },
+  gridHLabelBaseline: {
+    id: 'grid-h-label-baseline',
+    description:
+      'Horizontal grid label baseline offset below the grid line (top-down): preview +0.025 in vs PDF +2 pt',
+    preview: 0.025,
+    pdf: 2 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:497 vs src/lib/pdfGenerator.ts:370',
+  },
+  tagSizeCoef: {
+    id: 'tag-size-coef',
+    description:
+      'Callout tag font size coefficient (multiplied by max(0.85, s)): preview 0.1 in vs PDF 7.2 pt',
+    preview: 0.1,
+    pdf: 7.2 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:681 vs src/lib/pdfGenerator.ts:550',
+  },
+  tagBaseline: {
+    id: 'tag-baseline',
+    description:
+      'Callout tag baseline offset below the tag anchor y (top-down): preview +0.032 in vs PDF +2.5 pt',
+    preview: 0.032,
+    pdf: 2.5 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:680 vs src/lib/pdfGenerator.ts:549',
+  },
+  poiOuterRingWidth: {
+    id: 'poi-outer-ring-width',
+    description: 'POI impact circle stroke: preview 0.025 in (1.8 pt) vs PDF 1.8 pt',
+    preview: 0.025,
+    pdf: 1.8 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:648 vs src/lib/pdfGenerator.ts:522',
+  },
 
   // ---------------- Footer holdover table ----------------
   footerTitleSize: {

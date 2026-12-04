@@ -1,9 +1,9 @@
 import { useMemo, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { BallisticSolution, TargetConfig } from '../types/target';
-import { computeTargetLayout, type TargetCell } from '../lib/targetLayout';
-import { formatAbsOffset } from '../lib/units';
+import { computeTargetLayout } from '../lib/targetLayout';
 import {
+  emitCellOps,
   emitHeaderOps,
   emitNotesOps,
   pickSided,
@@ -29,7 +29,7 @@ const SVG_FONT_ROLE: Record<FontRole, { family: string; weight: number }> = {
  * through unchanged and only maps vocabulary fields to SVG attributes. It
  * owns no drawing values; the emit layer placed them on the ops.
  */
-export function renderDrawOp(op: DrawOp, key: number): ReactNode {
+export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
   switch (op.kind) {
     case 'line':
       return (
@@ -53,7 +53,7 @@ export function renderDrawOp(op: DrawOp, key: number): ReactNode {
           y={pickSided(op.y, 'preview')}
           width={op.width}
           height={pickSided(op.height, 'preview')}
-          fill={op.fill ? tripletToPreviewHex(op.fill) : undefined}
+          fill={op.fill ? tripletToPreviewHex(op.fill) : 'none'}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
           strokeWidth={
             op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'preview')
@@ -68,8 +68,8 @@ export function renderDrawOp(op: DrawOp, key: number): ReactNode {
           key={key}
           cx={op.cx}
           cy={op.cy}
-          r={op.r}
-          fill={op.fill ? tripletToPreviewHex(op.fill) : undefined}
+          r={pickSided(op.r, 'preview')}
+          fill={op.fill ? tripletToPreviewHex(op.fill) : 'none'}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
           strokeWidth={
             op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'preview')
@@ -79,15 +79,17 @@ export function renderDrawOp(op: DrawOp, key: number): ReactNode {
         />
       );
     case 'path': {
-      const d =
-        op.points
-          .map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x} ${y}`)
-          .join(' ') + ' Z';
+      // The pre-refactor preview drew these closed shapes as <polygon>
+      // elements whose vertex strings were `${cx},${cy - r}`-style absolute
+      // sums; the golden references pin those serializations, so the
+      // interpreter adds the origin back before emitting.
+      const [ox, oy] = op.origin;
+      const points = op.points.map(([x, y]) => `${ox + x},${oy + y}`).join(' ');
       return (
-        <path
+        <polygon
           key={key}
-          d={d}
-          fill={op.fill ? tripletToPreviewHex(op.fill) : undefined}
+          points={points}
+          fill={op.fill ? tripletToPreviewHex(op.fill) : 'none'}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
           strokeWidth={
             op.strokeWidth === undefined ? undefined : pickSided(op.strokeWidth, 'preview')
@@ -105,7 +107,7 @@ export function renderDrawOp(op: DrawOp, key: number): ReactNode {
       return (
         <text
           key={key}
-          x={op.x}
+          x={pickSided(op.x, 'preview')}
           y={pickSided(op.baselineY, 'preview')}
           fontSize={pickSided(op.size, 'preview')}
           fontWeight={font.weight === 400 ? undefined : font.weight}
@@ -269,17 +271,12 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
               {ban.secondaryText}
             </text>
 
-            {/* TARGET CELLS */}
-            {layout.cells.map((cell) => (
-              <TargetCellSvg
-                key={cell.id}
-                cell={cell}
-                isOffsetZero={layout.isOffsetZero}
-                config={config}
-                solution={solution}
-                pal={pal}
-              />
-            ))}
+            {/* TARGET CELLS — shared draw-op stream */}
+            {layout.cells.flatMap((cell) =>
+              emitCellOps({ config, solution, layout }, cell).map((op, i) =>
+                renderDrawOp(op, `${cell.id}-${i}`),
+              ),
+            )}
 
             {/* FOOTER HOLDOVER TABLE */}
             {ft.visible && ft.columns.length > 0 && (
@@ -382,340 +379,5 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
         </div>
       </div>
     </div>
-  );
-}
-
-function TargetCellSvg({
-  cell,
-  isOffsetZero,
-  config,
-  solution,
-  pal,
-}: {
-  cell: TargetCell;
-  isOffsetZero: boolean;
-  config: TargetConfig;
-  solution: BallisticSolution;
-  pal: SvgPalette;
-}) {
-  const s = cell.symbolScale;
-  const maxColInt = Math.floor(cell.halfCols);
-  const maxRowInt = Math.floor(cell.halfRows);
-  const cols: number[] = [];
-  for (let i = -maxColInt; i <= maxColInt; i++) cols.push(i);
-  const rows: number[] = [];
-  for (let j = -maxRowInt; j <= maxRowInt; j++) rows.push(j);
-
-  const compactOffset = Math.abs(cell.poiY - cell.poaY) < 0.65;
-  const offsetScale = compactOffset ? s * 0.78 : s;
-
-  const diamondPoints = (cx: number, cy: number, r: number) =>
-    `${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`;
-
-  return (
-    <g>
-      {config.layoutMode !== 'single' && (
-        <text
-          x={cell.x}
-          y={cell.y - 0.04}
-          fontSize={0.086}
-          fontWeight={700}
-          fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-          fill={pal.muted}
-        >
-          {cell.label}
-        </text>
-      )}
-
-      {/* Grid passes — emitted in the PDF's grouped order (all vertical
-          lines, all horizontal lines, then the half-grid tick passes, the
-          center-vertical-axis ticks before the center-horizontal-axis ones),
-          per the U1 draw-order audit's sanctioned reorder signoff
-          (U4 commit 1). */}
-      {cols.map((i) => {
-        const gx = cell.gridCenterX + i * cell.gridStepIn;
-        const isAxis = i === 0;
-        const isOnBorder = Math.abs(i - cell.halfCols) < 0.01 || Math.abs(i + cell.halfCols) < 0.01;
-        const label =
-          config.units === 'metric'
-            ? `${i > 0 ? '+' : ''}${(i * 2.5).toFixed(1)}`
-            : `${i > 0 ? '+' : ''}${i}"`;
-        return (
-          <g key={`v-${i}`}>
-            {!isOnBorder && (
-              <>
-                <line
-                  x1={gx}
-                  y1={cell.y}
-                  x2={gx}
-                  y2={cell.y + cell.height}
-                  stroke={isAxis ? pal.gridAxis : pal.gridLine}
-                  strokeWidth={isAxis ? 0.013 : 0.0065}
-                />
-                {i !== 0 && (
-                  <text
-                    x={gx}
-                    y={cell.y + cell.height - 0.05}
-                    textAnchor="middle"
-                    fontSize={0.075}
-                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                    fill={pal.muted}
-                  >
-                    {label}
-                  </text>
-                )}
-              </>
-            )}
-          </g>
-        );
-      })}
-
-      {rows.map((j) => {
-        // j > 0 is UP (smaller Y in SVG)
-        const gy = cell.gridCenterY - j * cell.gridStepIn;
-        const isAxis = j === 0;
-        const isOnBorder = Math.abs(j - cell.halfRows) < 0.01 || Math.abs(j + cell.halfRows) < 0.01;
-        const label =
-          config.units === 'metric'
-            ? `${j > 0 ? '+' : ''}${(j * 2.5).toFixed(1)}`
-            : `${j > 0 ? '+' : ''}${j}"`;
-        return (
-          <g key={`h-${j}`}>
-            {!isOnBorder && (
-              <>
-                <line
-                  x1={cell.x}
-                  y1={gy}
-                  x2={cell.x + cell.width}
-                  y2={gy}
-                  stroke={isAxis ? pal.gridAxis : pal.gridLine}
-                  strokeWidth={isAxis ? 0.013 : 0.0065}
-                />
-                {j !== 0 && (
-                  <text
-                    x={cell.x + 0.05}
-                    y={gy + 0.025}
-                    fontSize={0.075}
-                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                    fill={pal.muted}
-                  >
-                    {label}
-                  </text>
-                )}
-              </>
-            )}
-          </g>
-        );
-      })}
-
-      {rows.map((j) => {
-        const gy = cell.gridCenterY - j * cell.gridStepIn;
-        const midY = gy - cell.gridStepIn / 2;
-        return midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05 ? (
-          <line
-            key={`tm-${j}`}
-            x1={cell.gridCenterX - 0.05}
-            y1={midY}
-            x2={cell.gridCenterX + 0.05}
-            y2={midY}
-            stroke={pal.gridAxis}
-            strokeWidth={0.008}
-          />
-        ) : null;
-      })}
-
-      {cols.map((i) => {
-        const gx = cell.gridCenterX + i * cell.gridStepIn;
-        const midX = gx + cell.gridStepIn / 2;
-        return midX > cell.x + 0.05 && midX < cell.x + cell.width - 0.05 ? (
-          <line
-            key={`tmx-${i}`}
-            x1={midX}
-            y1={cell.gridCenterY - 0.05}
-            x2={midX}
-            y2={cell.gridCenterY + 0.05}
-            stroke={pal.gridAxis}
-            strokeWidth={0.008}
-          />
-        ) : null;
-      })}
-
-      {/* Grid outer border */}
-      <rect
-        x={cell.x}
-        y={cell.y}
-        width={cell.width}
-        height={cell.height}
-        fill="none"
-        stroke={pal.gridBorder}
-        strokeWidth={0.016}
-      />
-
-      {/* POA & POI geometry */}
-      {!isOffsetZero ? (
-        <g>
-          {cell.halfCols >= 2 && cell.halfRows >= 2 && (
-            <circle
-              cx={cell.poaX}
-              cy={cell.poaY}
-              r={1.0}
-              fill="none"
-              stroke={pal.gridAxis}
-              strokeWidth={0.011}
-            />
-          )}
-          <circle
-            cx={cell.poaX}
-            cy={cell.poaY}
-            r={0.5}
-            fill="none"
-            stroke={pal.poaStroke}
-            strokeWidth={0.014}
-          />
-          <polygon
-            points={diamondPoints(cell.poaX, cell.poaY, 0.38 * s)}
-            fill={pal.poaFill}
-            stroke={pal.poaStroke}
-            strokeWidth={0.014}
-          />
-          <polygon points={diamondPoints(cell.poaX, cell.poaY, 0.16 * s)} fill="#ffffff" />
-          <line
-            x1={cell.poaX - 0.06 * s}
-            y1={cell.poaY}
-            x2={cell.poaX + 0.06 * s}
-            y2={cell.poaY}
-            stroke={pal.poaStroke}
-            strokeWidth={0.009}
-          />
-          <line
-            x1={cell.poaX}
-            y1={cell.poaY - 0.06 * s}
-            x2={cell.poaX}
-            y2={cell.poaY + 0.06 * s}
-            stroke={pal.poaStroke}
-            strokeWidth={0.009}
-          />
-          {/* Alignment ticks */}
-          <line x1={cell.poaX - 0.75 * s} y1={cell.poaY} x2={cell.poaX - 0.45 * s} y2={cell.poaY} stroke={pal.poaStroke} strokeWidth={0.022} />
-          <line x1={cell.poaX + 0.45 * s} y1={cell.poaY} x2={cell.poaX + 0.75 * s} y2={cell.poaY} stroke={pal.poaStroke} strokeWidth={0.022} />
-          <line x1={cell.poaX} y1={cell.poaY - 0.75 * s} x2={cell.poaX} y2={cell.poaY - 0.45 * s} stroke={pal.poaStroke} strokeWidth={0.022} />
-          <line x1={cell.poaX} y1={cell.poaY + 0.45 * s} x2={cell.poaX} y2={cell.poaY + 0.75 * s} stroke={pal.poaStroke} strokeWidth={0.022} />
-        </g>
-      ) : (
-        <g>
-          {/* Dashed vertical link between POA & POI */}
-          <line
-            x1={cell.poaX}
-            y1={cell.poaY}
-            x2={cell.poiX}
-            y2={cell.poiY}
-            stroke={pal.muted}
-            strokeWidth={0.014}
-            strokeDasharray="0.04 0.03"
-          />
-          {/* POA diamond */}
-          <polygon
-            points={diamondPoints(cell.poaX, cell.poaY, 0.30 * offsetScale)}
-            fill={pal.poaFill}
-            stroke={pal.poaStroke}
-            strokeWidth={0.014}
-          />
-          <polygon points={diamondPoints(cell.poaX, cell.poaY, 0.13 * offsetScale)} fill="#ffffff" />
-          <line
-            x1={cell.poaX - 0.62 * s}
-            y1={cell.poaY}
-            x2={cell.poaX - 0.30 * offsetScale - 0.04}
-            y2={cell.poaY}
-            stroke={pal.poaStroke}
-            strokeWidth={0.021}
-          />
-          <line
-            x1={cell.poaX + 0.30 * offsetScale + 0.04}
-            y1={cell.poaY}
-            x2={cell.poaX + 0.62 * s}
-            y2={cell.poaY}
-            stroke={pal.poaStroke}
-            strokeWidth={0.021}
-          />
-
-          {/* POI impact circle */}
-          <circle
-            cx={cell.poiX}
-            cy={cell.poiY}
-            r={0.26 * offsetScale}
-            fill="#ffffff"
-            stroke={pal.poiStroke}
-            strokeWidth={0.025}
-          />
-          <circle
-            cx={cell.poiX}
-            cy={cell.poiY}
-            r={0.135 * offsetScale}
-            fill="none"
-            stroke={pal.poiStroke}
-            strokeWidth={0.013}
-            strokeDasharray="0.035 0.028"
-          />
-          <line
-            x1={cell.poiX - 0.22 * offsetScale}
-            y1={cell.poiY}
-            x2={cell.poiX + 0.22 * offsetScale}
-            y2={cell.poiY}
-            stroke={pal.poiStroke}
-            strokeWidth={0.012}
-          />
-          <line
-            x1={cell.poiX}
-            y1={cell.poiY - 0.22 * offsetScale}
-            x2={cell.poiX}
-            y2={cell.poiY + 0.22 * offsetScale}
-            stroke={pal.poiStroke}
-            strokeWidth={0.012}
-          />
-
-          {/* Callout tags — tag texts first, then both leader lines, in the
-              PDF's order per the sanctioned reorder signoff (U4 commit 1). */}
-          <text
-            x={cell.poaX + 0.75 * s}
-            y={cell.poaY + 0.032}
-            fontSize={0.1 * Math.max(0.85, s)}
-            fontWeight={700}
-            fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-            fill={pal.poaStroke}
-          >
-            POA (AIM)
-          </text>
-          <text
-            x={cell.poaX + 0.75 * s}
-            y={cell.poiY + 0.032}
-            fontSize={0.1 * Math.max(0.85, s)}
-            fontWeight={700}
-            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-            fill={pal.poiStroke}
-          >
-            {`POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${
-              solution.targetOffsetIn < 0 ? 'LOW' : 'HIGH'
-            })`}
-          </text>
-
-          <line
-            x1={cell.poaX + 0.68 * s}
-            y1={cell.poaY}
-            x2={cell.poaX + 0.72 * s}
-            y2={cell.poaY}
-            stroke={pal.poaStroke}
-            strokeWidth={0.009}
-          />
-          <line
-            x1={cell.poiX + 0.31 * s}
-            y1={cell.poiY}
-            x2={cell.poaX + 0.72 * s}
-            y2={cell.poiY}
-            stroke={pal.poiStroke}
-            strokeWidth={0.009}
-          />
-        </g>
-      )}
-    </g>
   );
 }
