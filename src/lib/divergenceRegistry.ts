@@ -174,6 +174,84 @@ export const DIVERGENCES = {
     pdf: 6.5 * PT_TO_IN,
     source: 'src/components/TargetPreview.tsx:176 vs src/lib/pdfGenerator.ts:237',
   },
+  badgeTop: {
+    id: 'badge-top',
+    description:
+      'Badge pill top below header top: preview +0.32 in vs PDF pill bottom +0.54 in minus 16 pt height (+0.3178 in)',
+    preview: 0.32,
+    pdf: 0.54 - 16 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:246 vs src/lib/pdfGenerator.ts:166-168',
+  },
+  badgeTextBaseline: {
+    id: 'badge-text-baseline',
+    description:
+      'Badge text baseline below pill top: preview +0.15 in vs PDF +11.5 pt (16 pt pill height minus 4.5 pt from the bottom edge)',
+    preview: 0.15,
+    pdf: (16 - 4.5) * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:253 vs src/lib/pdfGenerator.ts:178',
+  },
+  scaleBoxTop: {
+    id: 'scale-box-top',
+    description:
+      'Scale verification box top below header top: preview +0.15 in vs PDF box bottom +0.42 in minus 0.32 in height (+0.10 in)',
+    preview: 0.15,
+    pdf: 0.42 - 0.32,
+    source: 'src/components/TargetPreview.tsx:289 vs src/lib/pdfGenerator.ts:198-204',
+  },
+  scaleBoxLabelBaseline: {
+    id: 'scale-box-label-baseline',
+    description:
+      'SCALE CHECK label baseline below header top: preview +0.10 in vs PDF box top (+0.10 in) raised 4 pt',
+    preview: 0.1,
+    pdf: 0.1 - 4 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:304 vs src/lib/pdfGenerator.ts:226',
+  },
+  scaleBoxCaptionBaseline: {
+    id: 'scale-box-caption-baseline',
+    description:
+      'PRINT AT 100% caption baseline below header top: preview +0.60 in vs PDF box bottom +0.42 in lowered 10 pt',
+    preview: 0.6,
+    pdf: 0.42 + 10 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:313 vs src/lib/pdfGenerator.ts:235',
+  },
+  scaleBoxTickBottom: {
+    id: 'scale-box-tick-bottom',
+    description:
+      'Scale-box quarter ticks hang from the box bottom: preview +0.46 in vs PDF +0.42 in below header top',
+    preview: 0.46,
+    pdf: 0.42,
+    source: 'src/components/TargetPreview.tsx:303 vs src/lib/pdfGenerator.ts:215',
+  },
+  scaleBoxTickMidHeight: {
+    id: 'scale-box-tick-mid-height',
+    description:
+      'Half-inch (middle) scale-box tick height: preview 0.17 in vs PDF 0.32 in box height * 0.55',
+    preview: 0.17,
+    pdf: 0.32 * 0.55,
+    source: 'src/components/TargetPreview.tsx:298 vs src/lib/pdfGenerator.ts:213',
+  },
+  scaleBoxTickQuarterHeight: {
+    id: 'scale-box-tick-quarter-height',
+    description:
+      'Quarter-inch scale-box tick height: preview 0.11 in vs PDF 0.32 in box height * 0.35',
+    preview: 0.11,
+    pdf: 0.32 * 0.35,
+    source: 'src/components/TargetPreview.tsx:298 vs src/lib/pdfGenerator.ts:213',
+  },
+  scaleBoxTickWidth: {
+    id: 'scale-box-tick-width',
+    description: 'Scale-box tick stroke width: preview 0.011 in (0.792 pt) vs PDF 0.75 pt',
+    preview: 0.011,
+    pdf: 0.75 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:307 vs src/lib/pdfGenerator.ts:217',
+  },
+  headerDividerWidth: {
+    id: 'header-divider-width',
+    description: 'Header bottom rule stroke width: preview 0.017 in (1.224 pt) vs PDF 1.2 pt',
+    preview: 0.017,
+    pdf: 1.2 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:331 vs src/lib/pdfGenerator.ts:245',
+  },
   notesLineText: {
     id: 'notes-line-text',
     description:
@@ -198,6 +276,14 @@ export const DIVERGENCES = {
     preview: 0.095,
     pdf: 7.2 * PT_TO_IN,
     source: 'src/components/TargetPreview.tsx:336,346 vs src/lib/pdfGenerator.ts:388,400',
+  },
+  notesRightSize: {
+    id: 'notes-right-size',
+    description:
+      'Bottom-right notes label font size: preview 0.082 in (5.90 pt) vs PDF 6.2 pt',
+    preview: 0.082,
+    pdf: 6.2 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:487 vs src/lib/pdfGenerator.ts:400',
   },
   bannerPrimarySize: {
     id: 'banner-primary-size',

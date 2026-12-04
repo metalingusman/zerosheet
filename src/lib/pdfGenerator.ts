@@ -2,7 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFFont, type RGB }
 import type { BallisticSolution, TargetConfig } from '../types/target';
 import { computeTargetLayout, type TargetCell } from './targetLayout';
 import { formatAbsOffset } from './units';
-import { pickSided, type DrawOp, type FontRole } from './drawOps';
+import { emitHeaderOps, emitNotesOps, pickSided, type DrawOp, type FontRole } from './drawOps';
 
 const PT_PER_IN = 72;
 
@@ -101,19 +101,6 @@ function drawCenteredText(
   page.drawText(text, { x: cx - w / 2, y, size, font, color });
 }
 
-function drawRightText(
-  page: PDFPage,
-  text: string,
-  rightX: number,
-  y: number,
-  font: PDFFont,
-  size: number,
-  color: RGB
-) {
-  const w = font.widthOfTextAtSize(text, size);
-  page.drawText(text, { x: rightX - w, y, size, font, color });
-}
-
 function sanitizePdfText(str: string): string {
   // Standard PDF WinAnsi encoding covers ASCII + Latin-1; replace unsupported Unicode glyphs safely
   return str
@@ -149,102 +136,14 @@ export async function generateTargetPdf(
   const px = (xIn: number) => toPt(xIn);
   const py = (yIn: number) => pageH - toPt(yIn);
 
-  // ---------------- HEADER ----------------
-  const hdr = layout.header;
-  page.drawText(sanitizePdfText(hdr.title), {
-    x: px(hdr.x),
-    y: py(hdr.y + 0.24),
-    size: 16,
-    font: fontBold,
-    color: pal.ink,
-  });
-
-  // Mode badge pill next to or beneath title
-  const badgeText = sanitizePdfText(hdr.modeBadge);
-  const badgeFontSize = 9.5;
-  const badgeW = fontBold.widthOfTextAtSize(badgeText, badgeFontSize) + 14;
-  const badgeH = 16;
-  const badgeX = px(hdr.x);
-  const badgeY = py(hdr.y + 0.54);
-  page.drawRectangle({
-    x: badgeX,
-    y: badgeY,
-    width: badgeW,
-    height: badgeH,
-    color: pal.tableHeaderBg,
-  });
-  page.drawText(badgeText, {
-    x: badgeX + 7,
-    y: badgeY + 4.5,
-    size: badgeFontSize,
-    font: fontBold,
-    color: pal.white,
-  });
-
-  // Subtitle
-  page.drawText(sanitizePdfText(hdr.subtitle), {
-    x: px(hdr.x),
-    y: py(hdr.y + 0.76),
-    size: 8,
-    font: fontRegular,
-    color: pal.muted,
-  });
-
-  // 1.00" / 25 mm Exact Scale Verification Box (top right)
-  const sbWidthPt = toPt(hdr.scaleBoxWidthIn);
-  const sbHeightPt = toPt(0.32);
-  const sbRightX = px(hdr.x + hdr.width);
-  const sbLeftX = sbRightX - sbWidthPt;
-  const sbBottomY = py(hdr.y + 0.42);
-
-  page.drawRectangle({
-    x: sbLeftX,
-    y: sbBottomY,
-    width: sbWidthPt,
-    height: sbHeightPt,
-    borderColor: pal.ink,
-    borderWidth: 1.2,
-    color: pal.white,
-  });
-
-  // Quarter ticks inside scale verification box
-  for (let i = 1; i <= 3; i++) {
-    const tx = sbLeftX + (sbWidthPt * i) / 4;
-    const tickH = i === 2 ? sbHeightPt * 0.55 : sbHeightPt * 0.35;
-    page.drawLine({
-      start: { x: tx, y: sbBottomY },
-      end: { x: tx, y: sbBottomY + tickH },
-      thickness: 0.75,
-      color: pal.ink,
-    });
-  }
-
-  drawRightText(
+  // ---------------- HEADER (shared draw-op stream) ----------------
+  const opCtx: PdfOpContext = {
     page,
-    sanitizePdfText(hdr.scaleBoxLabel),
-    sbRightX,
-    sbBottomY + sbHeightPt + 4,
-    fontBold,
-    7.5,
-    pal.ink
-  );
-  drawRightText(
-    page,
-    'PRINT AT 100% / ACTUAL SIZE',
-    sbRightX,
-    sbBottomY - 10,
-    fontBold,
-    6.5,
-    pal.muted
-  );
-
-  // Header divider
-  page.drawLine({
-    start: { x: px(hdr.x), y: py(hdr.y + hdr.height) },
-    end: { x: px(hdr.x + hdr.width), y: py(hdr.y + hdr.height) },
-    thickness: 1.2,
-    color: pal.ink,
-  });
+    px,
+    py,
+    fonts: { sans: fontRegular, sansBold: fontBold, mono: fontMono, monoBold: fontMonoBold },
+  };
+  drawOpsToPdf(emitHeaderOps({ config, solution, layout }), opCtx);
 
   // ---------------- INSTRUCTION BANNER ----------------
   const ban = layout.instructionBanner;
@@ -379,27 +278,8 @@ export async function generateTargetPdf(
     }
   }
 
-  // ---------------- NOTES LINE ----------------
-  const nl = layout.notesLine;
-  page.drawText(
-    'DATE: ______________   AMMO / LOT: ____________________________   NOTES: ____________________________________',
-    {
-      x: px(nl.x),
-      y: py(nl.y + 0.14),
-      size: 7.2,
-      font: fontRegular,
-      color: pal.muted,
-    }
-  );
-  drawRightText(
-    page,
-    '* = Zero Distance  |  1:1 Scale Vector PDF',
-    px(nl.x + nl.width),
-    py(nl.y + 0.25),
-    fontRegular,
-    6.2,
-    pal.muted
-  );
+  // ---------------- NOTES LINE (shared draw-op stream) ----------------
+  drawOpsToPdf(emitNotesOps({ config, solution, layout }), opCtx);
 
   return pdfDoc.save();
 }
@@ -729,8 +609,8 @@ export function drawOpsToPdf(ops: readonly DrawOp[], ctx: PdfOpContext): void {
         const widthPt = pickSided(op.width, 'pdf') * PT_PER_IN;
         const dashPt = op.dash ? pickSided(op.dash, 'pdf') : undefined;
         page.drawLine({
-          start: { x: px(op.x1), y: py(op.y1) },
-          end: { x: px(op.x2), y: py(op.y2) },
+          start: { x: px(pickSided(op.x1, 'pdf')), y: py(pickSided(op.y1, 'pdf')) },
+          end: { x: px(pickSided(op.x2, 'pdf')), y: py(pickSided(op.y2, 'pdf')) },
           thickness: widthPt,
           dashArray: dashPt ? [...dashPt] : undefined,
           color: opRgb(op.stroke),
@@ -739,11 +619,12 @@ export function drawOpsToPdf(ops: readonly DrawOp[], ctx: PdfOpContext): void {
         break;
       }
       case 'rect': {
+        const hIn = pickSided(op.height, 'pdf');
         page.drawRectangle({
           x: px(op.x),
-          y: py(op.y + op.height),
+          y: py(pickSided(op.y, 'pdf') + hIn),
           width: toPt(op.width),
-          height: toPt(op.height),
+          height: toPt(hIn),
           color: op.fill ? opRgb(op.fill) : undefined,
           borderColor: op.stroke ? opRgb(op.stroke) : undefined,
           borderWidth:
@@ -796,13 +677,13 @@ export function drawOpsToPdf(ops: readonly DrawOp[], ctx: PdfOpContext): void {
       case 'text': {
         const font = fonts[op.font];
         const sizePt = pickSided(op.size, 'pdf') * PT_PER_IN;
-        const text = sanitizePdfText(op.text);
+        const text = sanitizePdfText(pickSided(op.text, 'pdf'));
         let x = px(op.x);
         if (op.anchor === 'middle') x -= font.widthOfTextAtSize(text, sizePt) / 2;
         else if (op.anchor === 'end') x -= font.widthOfTextAtSize(text, sizePt);
         page.drawText(text, {
           x,
-          y: py(op.baselineY),
+          y: py(pickSided(op.baselineY, 'pdf')),
           size: sizePt,
           font,
           color: opRgb(op.fill),
@@ -813,20 +694,21 @@ export function drawOpsToPdf(ops: readonly DrawOp[], ctx: PdfOpContext): void {
       case 'badge': {
         const font = fonts.sansBold;
         const sizePt = pickSided(op.fontSize, 'pdf') * PT_PER_IN;
-        const heightPt = pickSided(op.height, 'pdf') * PT_PER_IN;
+        const heightIn = pickSided(op.height, 'pdf');
+        const topIn = pickSided(op.top, 'pdf');
         const text = sanitizePdfText(op.text);
         const widthPt = font.widthOfTextAtSize(text, sizePt) + op.pdfWidthRule.padPt;
         page.drawRectangle({
           x: px(op.x),
-          y: py(op.top + pickSided(op.height, 'pdf')),
+          y: py(topIn + heightIn),
           width: widthPt,
-          height: heightPt,
+          height: heightIn * PT_PER_IN,
           color: opRgb(op.fill),
           opacity: op.opacity,
         });
         page.drawText(text, {
           x: px(op.x) + pickSided(op.textInsetX, 'pdf') * PT_PER_IN,
-          y: py(op.top + pickSided(op.textBaseline, 'pdf')),
+          y: py(topIn + pickSided(op.textBaseline, 'pdf')),
           size: sizePt,
           font,
           color: opRgb(op.textFill),

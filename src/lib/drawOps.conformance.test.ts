@@ -203,7 +203,10 @@ describe('draw-op conformance: preview interpreter', () => {
     const plain = lines.find((l) => l.startsWith('text') && l.includes('"Range Day × 15 yd"'));
     expect(plain).toContain('font-size=0.21');
     expect(plain).toContain('font-weight=700');
-    expect(plain).toContain('text-anchor=start');
+    // SVG defaults are omitted to keep the migrated markup byte-identical to
+    // the pre-refactor preview: 'start' anchors and weight-400 runs carry no
+    // attribute.
+    expect(plain).not.toContain('text-anchor');
     expect(plain).toContain('y=0.62');
     const centered = lines.find((l) => l.startsWith('text') && l.includes('"POA"'));
     expect(centered).toContain('text-anchor=middle');
@@ -416,12 +419,29 @@ describe('draw-op conformance: R1 palette round-trip', () => {
   });
 });
 
-describe('draw-op vocabulary: emit skeleton', () => {
-  it('returns an empty stream while no section has migrated', () => {
+describe('draw-op vocabulary: emitted sections', () => {
+  it('emits the header and notes ops for every fixture (cells/footer still legacy)', () => {
+    // U3 migrated the header (KTD3 order: title, badge, subtitle, scale-box
+    // rect, three quarter ticks, label, caption, divider) and the notes line.
+    const headerThenNotesOrder = [
+      'text', // title
+      'badge', // mode badge
+      'text', // subtitle
+      'rect', // scale verification box
+      'line', // quarter tick 1
+      'line', // half tick
+      'line', // quarter tick 3
+      'text', // SCALE CHECK label
+      'text', // PRINT AT 100% caption
+      'line', // header divider
+      'text', // notes fill-in line
+      'text', // notes right label
+    ];
     for (const fixture of GOLDEN_FIXTURES) {
       const solution = solutionFor(fixture);
       const layout = computeTargetLayout(fixture.config, solution);
-      expect(emitTargetOps({ config: fixture.config, solution, layout })).toEqual([]);
+      const ops = emitTargetOps({ config: fixture.config, solution, layout });
+      expect(ops.map((op) => op.kind), fixture.id).toEqual(headerThenNotesOrder);
     }
   });
 });

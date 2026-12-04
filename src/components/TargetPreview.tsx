@@ -4,6 +4,8 @@ import type { BallisticSolution, TargetConfig } from '../types/target';
 import { computeTargetLayout, type TargetCell } from '../lib/targetLayout';
 import { formatAbsOffset } from '../lib/units';
 import {
+  emitHeaderOps,
+  emitNotesOps,
   pickSided,
   tripletToPreviewHex,
   type DrawOp,
@@ -33,10 +35,10 @@ export function renderDrawOp(op: DrawOp, key: number): ReactNode {
       return (
         <line
           key={key}
-          x1={op.x1}
-          y1={op.y1}
-          x2={op.x2}
-          y2={op.y2}
+          x1={pickSided(op.x1, 'preview')}
+          y1={pickSided(op.y1, 'preview')}
+          x2={pickSided(op.x2, 'preview')}
+          y2={pickSided(op.y2, 'preview')}
           stroke={tripletToPreviewHex(op.stroke)}
           strokeWidth={pickSided(op.width, 'preview')}
           strokeDasharray={op.dash ? pickSided(op.dash, 'preview').join(' ') : undefined}
@@ -48,9 +50,9 @@ export function renderDrawOp(op: DrawOp, key: number): ReactNode {
         <rect
           key={key}
           x={op.x}
-          y={op.y}
+          y={pickSided(op.y, 'preview')}
           width={op.width}
-          height={op.height}
+          height={pickSided(op.height, 'preview')}
           fill={op.fill ? tripletToPreviewHex(op.fill) : undefined}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
           strokeWidth={
@@ -96,19 +98,23 @@ export function renderDrawOp(op: DrawOp, key: number): ReactNode {
     }
     case 'text': {
       const font = SVG_FONT_ROLE[op.font];
+      // The pre-refactor markup omitted font-weight on regular text and
+      // text-anchor on start-anchored runs (both are SVG defaults); the
+      // golden references pin those attribute sets exactly, so the
+      // interpreter only emits non-defaults.
       return (
         <text
           key={key}
           x={op.x}
-          y={op.baselineY}
+          y={pickSided(op.baselineY, 'preview')}
           fontSize={pickSided(op.size, 'preview')}
-          fontWeight={font.weight}
+          fontWeight={font.weight === 400 ? undefined : font.weight}
           fontFamily={font.family}
-          textAnchor={op.anchor}
+          textAnchor={op.anchor === 'start' ? undefined : op.anchor}
           fill={tripletToPreviewHex(op.fill)}
           opacity={op.opacity}
         >
-          {op.text}
+          {pickSided(op.text, 'preview')}
         </text>
       );
     }
@@ -117,11 +123,12 @@ export function renderDrawOp(op: DrawOp, key: number): ReactNode {
       const { charWidth, pad, minWidth, maxWidth } = op.previewWidthRule;
       const width = Math.min(maxWidth, Math.max(minWidth, op.text.length * charWidth + pad));
       const height = pickSided(op.height, 'preview');
+      const top = pickSided(op.top, 'preview');
       return (
         <g key={key}>
           <rect
             x={op.x}
-            y={op.top}
+            y={top}
             width={width}
             height={height}
             fill={tripletToPreviewHex(op.fill)}
@@ -129,7 +136,7 @@ export function renderDrawOp(op: DrawOp, key: number): ReactNode {
           />
           <text
             x={op.x + pickSided(op.textInsetX, 'preview')}
-            y={op.top + pickSided(op.textBaseline, 'preview')}
+            y={top + pickSided(op.textBaseline, 'preview')}
             fontSize={pickSided(op.fontSize, 'preview')}
             fontWeight={font.weight}
             fontFamily={font.family}
@@ -200,7 +207,9 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
   const layout = useMemo(() => computeTargetLayout(config, solution), [config, solution]);
   const pal = useMemo(() => getSvgPalette(config.colorMode), [config.colorMode]);
 
-  const { header: hdr, instructionBanner: ban, footerTable: ft, notesLine: nl } = layout;
+  const { header: hdr, instructionBanner: ban, footerTable: ft } = layout;
+  const headerOps = emitHeaderOps({ config, solution, layout });
+  const notesOps = emitNotesOps({ config, solution, layout });
 
   return (
     <div className="flex flex-col gap-3">
@@ -227,111 +236,8 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
           >
             <rect x={0} y={0} width={layout.pageWidthIn} height={layout.pageHeightIn} fill="#ffffff" />
 
-            {/* HEADER */}
-            <text
-              x={hdr.x}
-              y={hdr.y + 0.22}
-              fontSize={0.21}
-              fontWeight={700}
-              fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-              fill={pal.ink}
-            >
-              {hdr.title}
-            </text>
-
-            {/* Mode badge */}
-            <g>
-              <rect
-                x={hdr.x}
-                y={hdr.y + 0.32}
-                width={Math.min(hdr.width - 2.1, Math.max(1.8, hdr.modeBadge.length * 0.082 + 0.22))}
-                height={0.22}
-                fill={pal.tableHeaderBg}
-              />
-              <text
-                x={hdr.x + 0.1}
-                y={hdr.y + 0.47}
-                fontSize={0.125}
-                fontWeight={700}
-                fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-                fill="#ffffff"
-              >
-                {hdr.modeBadge}
-              </text>
-            </g>
-
-            {/* Subtitle */}
-            <text
-              x={hdr.x}
-              y={hdr.y + 0.72}
-              fontSize={0.105}
-              fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-              fill={pal.muted}
-            >
-              {hdr.subtitle}
-            </text>
-
-            {/* Scale verification box (exact 1.00" or 25 mm). Emitted in the
-                PDF's order — rect, ticks, label, caption — per the U1 draw-order
-                audit's sanctioned reorder signoff (U3 commit 1). */}
-            <g>
-              <rect
-                x={hdr.x + hdr.width - hdr.scaleBoxWidthIn}
-                y={hdr.y + 0.15}
-                width={hdr.scaleBoxWidthIn}
-                height={0.31}
-                fill="#ffffff"
-                stroke={pal.ink}
-                strokeWidth={0.017}
-              />
-              {[1, 2, 3].map((i) => {
-                const tx = hdr.x + hdr.width - hdr.scaleBoxWidthIn + (hdr.scaleBoxWidthIn * i) / 4;
-                const tickH = i === 2 ? 0.17 : 0.11;
-                return (
-                  <line
-                    key={i}
-                    x1={tx}
-                    y1={hdr.y + 0.46}
-                    x2={tx}
-                    y2={hdr.y + 0.46 - tickH}
-                    stroke={pal.ink}
-                    strokeWidth={0.011}
-                  />
-                );
-              })}
-              <text
-                x={hdr.x + hdr.width}
-                y={hdr.y + 0.1}
-                textAnchor="end"
-                fontSize={0.098}
-                fontWeight={700}
-                fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-                fill={pal.ink}
-              >
-                {hdr.scaleBoxLabel}
-              </text>
-              <text
-                x={hdr.x + hdr.width}
-                y={hdr.y + 0.6}
-                textAnchor="end"
-                fontSize={0.084}
-                fontWeight={700}
-                fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-                fill={pal.muted}
-              >
-                PRINT AT 100% / ACTUAL SIZE
-              </text>
-            </g>
-
-            {/* Header bottom rule */}
-            <line
-              x1={hdr.x}
-              y1={hdr.y + hdr.height}
-              x2={hdr.x + hdr.width}
-              y2={hdr.y + hdr.height}
-              stroke={pal.ink}
-              strokeWidth={0.017}
-            />
+            {/* HEADER — one shared draw-op stream, preview-interpreted */}
+            {headerOps.map((op, i) => renderDrawOp(op, i))}
 
             {/* INSTRUCTION BANNER */}
             <rect
@@ -470,26 +376,8 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
               </g>
             )}
 
-            {/* BOTTOM NOTES LINE */}
-            <text
-              x={nl.x}
-              y={nl.y + 0.14}
-              fontSize={0.095}
-              fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-              fill={pal.muted}
-            >
-              DATE: _______________   AMMO / LOT: _________________________   NOTES: _______________________________
-            </text>
-            <text
-              x={nl.x + nl.width}
-              y={nl.y + 0.25}
-              textAnchor="end"
-              fontSize={0.082}
-              fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-              fill={pal.muted}
-            >
-              * = Zero Distance | 1:1 Scale Vector PDF
-            </text>
+            {/* BOTTOM NOTES LINE — shared draw-op stream */}
+            {notesOps.map((op, i) => renderDrawOp(op, i))}
           </svg>
         </div>
       </div>
