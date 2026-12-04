@@ -1,20 +1,17 @@
-import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { execFile } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { PDFDocument } from 'pdf-lib';
 
-export const RASTER_DPI = 150;
+const execFileAsync = promisify(execFile);
+
+const RASTER_DPI = 150;
 export const DEFAULT_BASELINES_DIR = resolve('fidelity/baselines');
 export const DEFAULT_DIFFS_DIR = resolve('fidelity/test-results/pdf-diffs');
 
@@ -88,17 +85,15 @@ export async function rasterizeSinglePagePdf(
   assertLinuxArm64();
   await assertSinglePagePdf(pdfBytes, id);
 
-  const workDir = mkdtempSync(join(tmpdir(), `zerosheet-ppm-${id}-`));
+  const workDir = await mkdtemp(join(tmpdir(), `zerosheet-ppm-${id}-`));
   try {
     const pdfPath = join(workDir, `${id}.pdf`);
     const outPrefix = join(workDir, 'page');
-    writeFileSync(pdfPath, pdfBytes);
+    await writeFile(pdfPath, pdfBytes);
 
-    execFileSync('pdftoppm', ['-png', '-r', String(dpi), pdfPath, outPrefix], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    await execFileAsync('pdftoppm', ['-png', '-r', String(dpi), pdfPath, outPrefix]);
 
-    const pngFiles = readdirSync(workDir)
+    const pngFiles = (await readdir(workDir))
       .filter((name) => name.startsWith('page-') && name.endsWith('.png'))
       .sort();
 
@@ -108,26 +103,21 @@ export async function rasterizeSinglePagePdf(
       );
     }
 
-    return readFileSync(join(workDir, pngFiles[0]));
+    return await readFile(join(workDir, pngFiles[0]));
   } finally {
-    rmSync(workDir, { recursive: true, force: true });
+    await rm(workDir, { recursive: true, force: true });
   }
 }
 
 function fillRgba(png: PNG, rgba: [number, number, number, number]): void {
-  for (let i = 0; i < png.data.length; i += 4) {
-    png.data[i] = rgba[0];
-    png.data[i + 1] = rgba[1];
-    png.data[i + 2] = rgba[2];
-    png.data[i + 3] = rgba[3];
-  }
+  png.data.fill(Buffer.from(rgba));
 }
 
 function blitPng(dst: PNG, src: PNG, offsetX: number, offsetY: number): void {
   PNG.bitblt(src, dst, 0, 0, src.width, src.height, offsetX, offsetY);
 }
 
-export function composeSideBySideDiff(expected: PNG, actual: PNG, diff: PNG): Buffer {
+function composeSideBySideDiff(expected: PNG, actual: PNG, diff: PNG): Buffer {
   const composite = new PNG({ width: expected.width * 3, height: expected.height });
   fillRgba(composite, PADDING_BG);
   blitPng(composite, expected, 0, 0);
@@ -136,7 +126,7 @@ export function composeSideBySideDiff(expected: PNG, actual: PNG, diff: PNG): Bu
   return PNG.sync.write(composite);
 }
 
-export function composeDimensionMismatch(expected: PNG, actual: PNG): Buffer {
+function composeDimensionMismatch(expected: PNG, actual: PNG): Buffer {
   const composite = new PNG({
     width: expected.width + actual.width,
     height: Math.max(expected.height, actual.height),
@@ -222,14 +212,19 @@ export function verifyPngAgainstBaselineFile(opts: {
 }): VerifyBaselineResult {
   const { id, actualPng, baselinePath, diffsDir } = opts;
 
-  if (!existsSync(baselinePath)) {
-    mkdirSync(diffsDir, { recursive: true });
-    const artifactPath = join(diffsDir, `${id}.actual.png`);
-    writeFileSync(artifactPath, actualPng, { mode: 0o644 });
-    return { status: 'missing_baseline', artifactPath, artifactPng: actualPng };
+  let expectedPng: Buffer;
+  try {
+    expectedPng = readFileSync(baselinePath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      mkdirSync(diffsDir, { recursive: true });
+      const artifactPath = join(diffsDir, `${id}.actual.png`);
+      writeFileSync(artifactPath, actualPng, { mode: 0o644 });
+      return { status: 'missing_baseline', artifactPath, artifactPng: actualPng };
+    }
+    throw err;
   }
 
-  const expectedPng = readFileSync(baselinePath);
   const cmp = comparePngBuffers(expectedPng, actualPng);
 
   if (cmp.status === 'match') {
@@ -263,9 +258,17 @@ export function verifyPngAgainstBaselineFile(opts: {
 }
 
 export function findOrphanBaselines(baselinesDir: string, validIds: readonly string[]): string[] {
-  if (!existsSync(baselinesDir)) return [];
+  let files: string[];
+  try {
+    files = readdirSync(baselinesDir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      return [];
+    }
+    throw err;
+  }
   const valid = new Set(validIds);
-  return readdirSync(baselinesDir)
+  return files
     .filter((file) => file.endsWith('.png') && !valid.has(file.slice(0, -4)))
     .sort();
 }

@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GOLDEN_FIXTURES, solutionFor } from '../src/lib/goldens/matrix';
@@ -6,6 +6,7 @@ import { generateTargetPdf } from '../src/lib/pdfGenerator';
 import {
   assertLinuxArm64,
   DEFAULT_BASELINES_DIR,
+  findOrphanBaselines,
   rasterizeSinglePagePdf,
 } from './rasterEngine';
 
@@ -26,16 +27,13 @@ export function writeBaselineSet(opts: {
   const { entries, targetDir } = opts;
   mkdirSync(targetDir, { recursive: true });
 
-  const validFiles = new Set(entries.map((entry) => `${entry.id}.png`));
-  const pruned: string[] = [];
-
-  for (const file of readdirSync(targetDir)) {
-    if (file.endsWith('.png') && !validFiles.has(file)) {
-      rmSync(join(targetDir, file));
-      pruned.push(file);
-    }
+  const pruned = findOrphanBaselines(
+    targetDir,
+    entries.map((entry) => entry.id),
+  );
+  for (const file of pruned) {
+    rmSync(join(targetDir, file));
   }
-  pruned.sort();
 
   const written: string[] = [];
   for (const entry of entries) {
@@ -47,18 +45,19 @@ export function writeBaselineSet(opts: {
   return { written, pruned };
 }
 
-export async function updateAllBaselines(
+async function updateAllBaselines(
   targetDir: string = DEFAULT_BASELINES_DIR,
 ): Promise<WriteBaselineSummary> {
   assertLinuxArm64();
 
-  const entries: BaselineEntry[] = [];
-  for (const fixture of GOLDEN_FIXTURES) {
-    const solution = solutionFor(fixture);
-    const pdfBytes = await generateTargetPdf(fixture.config, solution);
-    const png = await rasterizeSinglePagePdf(pdfBytes, fixture.id);
-    entries.push({ id: fixture.id, png });
-  }
+  const entries = await Promise.all(
+    GOLDEN_FIXTURES.map(async (fixture) => {
+      const solution = solutionFor(fixture);
+      const pdfBytes = await generateTargetPdf(fixture.config, solution);
+      const png = await rasterizeSinglePagePdf(pdfBytes, fixture.id);
+      return { id: fixture.id, png };
+    }),
+  );
 
   return writeBaselineSet({ entries, targetDir });
 }

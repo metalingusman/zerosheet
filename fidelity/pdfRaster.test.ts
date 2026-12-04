@@ -27,7 +27,7 @@ afterAll(() => {
 });
 
 describe('PDF raster fidelity reftests (pinned linux/arm64)', () => {
-  it.each(GOLDEN_FIXTURES)(
+  it.concurrent.each(GOLDEN_FIXTURES)(
     'matches committed raster baseline for $id ($description)',
     async (fixture) => {
       const solution = solutionFor(fixture);
