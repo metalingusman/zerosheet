@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   emitCellOps,
   emitTargetOps,
+  pickSided,
   tripletToPreviewHex,
   type BadgeOp,
   type CircleOp,
@@ -19,7 +20,7 @@ import { drawOpsToPdf } from './pdfGenerator';
 import { renderDrawOp } from '../components/TargetPreview';
 import { serializePreview } from './goldens/previewSerializer';
 import { snapshotPdf } from './goldens/pdfStream';
-import { GOLDEN_FIXTURES, solutionFor } from './goldens/matrix';
+import { ALL_RASTER_FIXTURES, GOLDEN_FIXTURES, TEMPLATE_RASTER_FIXTURES, solutionFor } from './goldens/matrix';
 import { DEFAULT_CONFIG } from '../data/presets';
 import { solveBallistics } from './ballistics';
 import { BADGE_WIDTH_COEFFICIENTS } from './divergenceRegistry';
@@ -524,6 +525,63 @@ describe('draw-op vocabulary: emitted sections', () => {
       }
       const { instructionLines } = await renderPdf(ops);
       expect(instructionLines.length).toBeGreaterThan(20);
+    }
+  });
+
+  it('keeps grid-span lines ahead of white mask rects and click labels across all raster fixtures (painter Z-order)', () => {
+    const isCellSpanLine = (op: DrawOp, cell: { x: number; y: number; width: number; height: number }) => {
+      if (op.kind !== 'line') return false;
+      const x1 = pickSided(op.x1, 'preview');
+      const x2 = pickSided(op.x2, 'preview');
+      const y1 = pickSided(op.y1, 'preview');
+      const y2 = pickSided(op.y2, 'preview');
+      const eps = 1e-6;
+      const spansX = Math.abs(x1 - cell.x) < eps && Math.abs(x2 - (cell.x + cell.width)) < eps;
+      const spansY = Math.abs(y1 - cell.y) < eps && Math.abs(y2 - (cell.y + cell.height)) < eps;
+      return spansX || spansY;
+    };
+
+    for (const fixture of ALL_RASTER_FIXTURES) {
+      const solution = solutionFor(fixture);
+      const layout = computeTargetLayout(fixture.config, solution);
+      for (const cell of layout.cells) {
+        const cellOps = emitCellOps({ config: fixture.config, solution, layout }, cell);
+        let lastGridSpanLineIdx = -1;
+        let firstMaskRectIdx = cellOps.length;
+        cellOps.forEach((op, idx) => {
+          if (isCellSpanLine(op, cell)) lastGridSpanLineIdx = idx;
+          if (op.kind === 'rect' && op.fill !== undefined && op.stroke === undefined && idx < firstMaskRectIdx) {
+            firstMaskRectIdx = idx;
+          }
+        });
+        if (firstMaskRectIdx < cellOps.length) {
+          expect(
+            lastGridSpanLineIdx,
+            `${fixture.id} (${cell.id}): grid line emitted after mask rect`,
+          ).toBeLessThan(firstMaskRectIdx);
+        }
+      }
+    }
+
+    for (const fixture of TEMPLATE_RASTER_FIXTURES) {
+      const solution = solutionFor(fixture);
+      const layout = computeTargetLayout(fixture.config, solution);
+      const gridStartIdx = fixture.config.layoutMode !== 'single' ? 1 : 0;
+      for (const cell of layout.cells) {
+        const cellOps = emitCellOps({ config: fixture.config, solution, layout }, cell);
+        const borderIdx = cellOps.findIndex((op) => op.kind === 'rect' && op.stroke !== undefined);
+        const gridRegionOps = cellOps.slice(gridStartIdx, borderIdx);
+        let lastGridLineIdx = -1;
+        let firstMaskOrTextIdx = gridRegionOps.length;
+        gridRegionOps.forEach((op, idx) => {
+          if (op.kind === 'line') lastGridLineIdx = idx;
+          if ((op.kind === 'rect' || op.kind === 'text') && idx < firstMaskOrTextIdx) {
+            firstMaskOrTextIdx = idx;
+          }
+        });
+        expect(lastGridLineIdx, `${fixture.id} (${cell.id})`).toBeGreaterThan(-1);
+        expect(lastGridLineIdx, `${fixture.id} (${cell.id})`).toBeLessThan(firstMaskOrTextIdx);
+      }
     }
   });
 });

@@ -23,6 +23,7 @@ For full context before making non-trivial changes, read:
 ├── AGENTS.md                       # Authoritative agent instructions (this file)
 ├── CLAUDE.md                       # Thin pointer to AGENTS.md
 ├── README.md                       # User-facing quick start & docs index
+├── CONCEPTS.md                     # Shared domain vocabulary (entities, named processes, status concepts) — relevant when orienting to the codebase or discussing domain concepts
 ├── Dockerfile                      # Multi-stage build (node:22-alpine -> nginx:1.27-alpine)
 ├── Dockerfile.fidelity             # Pinned linux/arm64 Playwright + Poppler + URW fonts container
 ├── docker-compose.yml              # Local container service (zerosheet, port ${PORT:-8080}:80)

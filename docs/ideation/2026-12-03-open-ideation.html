@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ideation: ZeroSheet open-ended directions</title>
+<style>
+  :root { --ink:#1c2228; --muted:#5b6672; --line:#d8dee5; --bg:#fbfcfd; --card:#ffffff; --accent:#155e63; --accent-tint:#e3f0f0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 Georgia, 'Times New Roman', serif; }
+  header.page, main, footer.composition-signal { max-width: 760px; margin: 0 auto; padding: 0 1.25rem; }
+  header.page { padding-top:2.5rem; }
+  h1 { font-size:1.9rem; line-height:1.25; margin:0 0 .25rem; }
+  .dateline { color:var(--muted); font-size:.95rem; margin-bottom:1.5rem; }
+  h2 { font-size:1.35rem; border-bottom:2px solid var(--line); padding-bottom:.3rem; margin-top:2.5rem; }
+  h3 { font-size:1.1rem; margin:0; }
+  details.meta { margin:0 0 1.5rem; color:var(--muted); font:14px/1.5 system-ui, sans-serif; }
+  details.meta summary { cursor:pointer; }
+  details.meta dt { font-weight:600; margin-top:.5rem; }
+  details.meta dd { margin:0 0 .25rem 0; }
+  section > p, section li { max-width: 72ch; }
+  .jump { font:14px/1.9 system-ui, sans-serif; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:.75rem 1rem; }
+  .jump a { color:var(--accent); text-decoration:none; }
+  article.idea { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:1.1rem 1.25rem; margin:1.25rem 0; }
+  article.idea h3 { color:var(--ink); }
+  .chips { margin:.4rem 0 .8rem; font:12px/1 system-ui, sans-serif; }
+  .chip { display:inline-block; background:var(--accent-tint); color:var(--accent); border-radius:999px; padding:.3em .8em; margin-right:.4rem; font-weight:600; }
+  .chip.neutral { background:#eef1f4; color:#41505e; }
+  dl.fields dt { font:600 12px/1 system-ui, sans-serif; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-top:.9rem; }
+  dl.fields dd { margin:.25rem 0 0 0; }
+  .basis-direct { color:#1c2228; }
+  code { font:13px/1.4 ui-monospace, Menlo, monospace; background:#f0f3f6; padding:.05em .35em; border-radius:4px; }
+  figure { margin:1rem 0; text-align:center; }
+  figcaption { font:13px/1.5 system-ui, sans-serif; color:var(--muted); margin-top:.35rem; }
+  table { border-collapse:collapse; width:100%; font:14px/1.5 system-ui, sans-serif; display:block; overflow-x:auto; }
+  th, td { border:1px solid var(--line); padding:.45rem .6rem; text-align:left; vertical-align:top; }
+  th { background:#f2f5f8; }
+  footer.composition-signal { color:var(--muted); font:13px/1.6 system-ui, sans-serif; border-top:1px solid var(--line); margin-top:3rem; padding-bottom:2.5rem; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Ideation: ZeroSheet open-ended directions</h1>
+  <p class="dateline">December 3, 2026 · Surprise-me run — no subject specified; candidate directions were discovered from the codebase and market.</p>
+  <details class="meta">
+    <summary>Document metadata</summary>
+    <dl>
+      <dt>date</dt><dd>2026-12-03</dd>
+      <dt>topic</dt><dd>zerosheet-open</dd>
+      <dt>mode</dt><dd>repo-grounded</dd>
+    </dl>
+  </details>
+</header>
+
+<main>
+<section id="grounding-context">
+<h2>Grounding Context</h2>
+<p>ZeroSheet is a ~6,600-line, client-only Vite/React/TypeScript app that prints exact 1:1-scale vector PDF pistol zeroing targets (72 pt/in) and computes holdovers with an RK4 G1 drag solver. The layering is clean and the conventions are documented: <code>src/lib/targetLayout.ts</code> is the single source of truth for sheet geometry, the PDF generator is lazy-loaded, and state stays in canonical units. The repo was authored in a single pass (four commits), has zero TODOs, and carries strong defensive clamping.</p>
+<p>The strain is where claims outrun verification. Test coverage exists for the pure libs but not for <code>targetLayout.ts</code>, <code>units.ts</code>, or any component; the PDF test is 53 lines covering page dimensions, not content. There is no CI and no linter. Preview and PDF are two renderers kept in lockstep by discipline, not by construction. The external picture matches: printable-target sites are commodity SEO pages that all print a scale-check box, because silent printer shrinkage is the niche's dominant failure — and none of them combines parametric targets with a real ballistic solver, which is where ZeroSheet's offset-zero POI placement sits alone.</p>
+<p>The recorded roadmap (requirements.md) already blesses a pocket DOPE card, more target templates, and an opt-in Rifle/PCC mode. Market signal cuts against feature creep: ballistic-app users have review-bombed updates that complicated a simple tool, and every shared no-account link is the only distribution channel this architecture permits.</p>
+</section>
+
+<section id="topic-axes">
+<h2>Topic Axes</h2>
+<p>Decomposition skipped — surprise-me mode. Frames chose their own subjects; cross-subject divergence is the point.</p>
+</section>
+
+<section id="ranked-ideas">
+<h2>Ranked Ideas</h2>
+<p class="jump">
+  <a href="#idea-1">1. One-drawing architecture</a> ·
+  <a href="#idea-2">2. The Print Trust Protocol</a> ·
+  <a href="#idea-3">3. Solver-driven aiming geometry</a> ·
+  <a href="#idea-4">4. Report-your-impact zeroing coach</a> ·
+  <a href="#idea-5">5. DOPE card as calibration instrument</a> ·
+  <a href="#idea-6">6. The scannable sheet</a> ·
+  <a href="#idea-7">7. Make any lane any distance</a>
+</p>
+
+<article class="idea" id="idea-1">
+<h3>1. One-drawing architecture: make the sheet one program both surfaces interpret</h3>
+<div class="chips"><span class="chip">Confidence 90%</span><span class="chip neutral">Complexity High</span></div>
+<dl class="fields">
+<dt>Description</dt>
+<dd><code>computeTargetLayout()</code> stops returning geometry and starts returning an ordered list of typed draw operations (lines, circles, text runs in inches). The SVG preview and the pdf-lib renderer become thin interpreters of that one list. Template modules later plug into the same stream, so roadmap targets (dot torture, chevron, 6-up, DOPE card) each become one file that automatically looks identical in preview and PDF.</dd>
+<dt>Basis</dt>
+<dd><span class="basis-direct"><code>direct:</code></span> The drift already exists at the constant level: <code>0.38 * s</code> for the POA diamond appears at <code>src/components/TargetPreview.tsx:534</code> and again at <code>src/lib/pdfGenerator.ts:563</code>; the <code>0.30/0.26</code> offset-ring radii are duplicated at <code>TargetPreview.tsx:576,603</code> and <code>pdfGenerator.ts:598-599</code>. AGENTS.md invariant 1 declares preview/PDF lockstep sacred but enforces it only through review and manual visual QA. An independent verifier confirmed every duplicated constant by reading both files.</dd>
+<dt>Rationale</dt>
+<dd>Six of six ideation frames proposed this independently — the strongest convergence signal the run produced. Every later idea in this document (new templates, printed calibration marks, the DOPE card) is half-price on a shared draw-ops stream and double-cost under two hand-drawn renderers. It converts the repo's most important invariant, and its heaviest standing QA ritual (manual PDF eyeballing), into structure and a test run.</dd>
+<dt>Downsides</dt>
+<dd>The largest refactor in the repo and a genuine architectural pivot; touches the ~700-line PDF generator and 678-line preview. Deserves its own ADR and a stepwise migration (new primitives first, wholesale conversion later) rather than one big-bang commit.</dd>
+</dl>
+<figure>
+<svg viewBox="0 0 640 210" width="640" role="img" aria-label="Before: layout feeds two independent renderers that duplicate draw code. After: layout emits one draw-ops list that both the SVG preview and PDF interpreter read.">
+  <text x="320" y="18" text-anchor="middle" font-family="system-ui" font-size="13" fill="#5b6672">Before — two hand-drawn renderers drift by convention</text>
+  <rect x="30" y="35" width="150" height="34" rx="6" fill="none" stroke="#5b6672"/>
+  <text x="105" y="57" text-anchor="middle" font-family="system-ui" font-size="13">layout engine</text>
+  <rect x="330" y="25" width="150" height="34" rx="6" fill="none" stroke="#5b6672"/>
+  <text x="405" y="47" text-anchor="middle" font-family="system-ui" font-size="13">SVG preview (hand-drawn)</text>
+  <rect x="330" y="75" width="150" height="34" rx="6" fill="none" stroke="#5b6672"/>
+  <text x="405" y="97" text-anchor="middle" font-family="system-ui" font-size="13">PDF (hand-drawn again)</text>
+  <path d="M180 52 H270 V42 H330" fill="none" stroke="#5b6672"/><path d="M270 62 V92 H330" fill="none" stroke="#5b6672"/>
+  <text x="285" y="130" font-family="system-ui" font-size="12" fill="#b3392f">duplicated constants ×N</text>
+  <line x1="20" y1="150" x2="620" y2="150" stroke="#d8dee5"/>
+  <text x="320" y="172" text-anchor="middle" font-family="system-ui" font-size="13" fill="#5b6672">After — one draw-ops list, two interpreters</text>
+  <rect x="30" y="182" width="150" height="22" rx="6" fill="none" stroke="#155e63"/>
+  <text x="105" y="197" text-anchor="middle" font-family="system-ui" font-size="12">layout → draw-ops</text>
+  <rect x="330" y="172" width="120" height="20" rx="6" fill="#e3f0f0" stroke="#155e63"/>
+  <text x="390" y="186" text-anchor="middle" font-family="system-ui" font-size="12">SVG interpreter</text>
+  <rect x="330" y="196" width="120" height="20" rx="6" fill="#e3f0f0" stroke="#155e63"/>
+  <text x="390" y="210" text-anchor="middle" font-family="system-ui" font-size="12">PDF interpreter</text>
+  <path d="M180 193 H270 V182 H330" fill="none" stroke="#155e63"/><path d="M270 193 V206 H330" fill="none" stroke="#155e63"/>
+</svg>
+<figcaption>Parity by construction: one description of the picture, two dumb executors.</figcaption>
+</figure>
+</article>
+
+<article class="idea" id="idea-2">
+<h3>2. The Print Trust Protocol: measure once, compensate, guarantee scale</h3>
+<div class="chips"><span class="chip">Confidence 85%</span><span class="chip neutral">Complexity Medium</span></div>
+<dl class="fields">
+<dt>Description</dt>
+<dd>Turn the scale-check box from a passive warning into a closed loop. The user prints, measures the box with any ruler, and types the measured size once. ZeroSheet diagnoses the cause ("printed at 94% — your browser used Fit-to-Page") and/or stores a per-printer correction multiplier that pre-bakes the inverse into every future export, so that printer now prints true 1:1 forever. A small PDF <code>ViewerPreferences</code> flag (<code>PrintScaling=/None</code>) makes the default print dialog start at Actual Size instead of silently shrinking.</dd>
+<dt>Basis</dt>
+<dd><span class="basis-direct"><code>direct:</code></span> The gauge already exists as a pure output: <code>src/lib/targetLayout.ts:114</code> computes <code>scaleBoxWidthIn</code> at exactly 1.00"/25 mm, and <code>pdfGenerator.ts:232</code> prints "PRINT AT 100% / ACTUAL SIZE" as plain text — with no diagnosis or repair path. <code>external:</code> LoadDevelopment.com maintains a FAQ entry specifically for "why did my target print smaller" (the niche's top failure mode), and the sewing-pattern ecosystem has converged on measure-once calibration squares as standard practice. <code>external:</code> The pdf-lib viewer-preferences API (<code>pdfDoc.catalog.getOrCreateViewerPreferences()</code>) was verified via ctx7; note Chrome and Preview sometimes ignore <code>PrintScaling</code>, so the flag is a cheap partial win, not the fix — the measured loop is.</dd>
+<dt>Rationale</dt>
+<dd>The product's entire promise is exact 1:1 scale, and the one thing that breaks it — printer scaling — is the one thing the app can't observe. A measured multiplier is the only remedy that survives browser and driver behavior you don't control. Every competitor answers this problem with instructions; none closes the loop, and a wrong-size print turns every POI offset on the sheet into a lie.</dd>
+<dt>Downsides</dt>
+<dd>Asks a one-time measurement task of users; needs careful copy so the step reads as "calibrate your printer," not homework. Per-printer storage adds a small schema concern (localStorage, not backup). The correction must never touch the verification box itself, which stays exact.</dd>
+</dl>
+<figure>
+<svg viewBox="0 0 640 120" width="640" role="img" aria-label="Loop: print sheet, measure the scale box with a ruler, enter the measurement, app stores the per-printer correction, future sheets are pre-compensated.">
+  <rect x="15" y="40" width="100" height="36" rx="6" fill="none" stroke="#155e63"/><text x="65" y="63" text-anchor="middle" font-family="system-ui" font-size="12">print sheet</text>
+  <rect x="145" y="40" width="110" height="36" rx="6" fill="none" stroke="#155e63"/><text x="200" y="56" text-anchor="middle" font-family="system-ui" font-size="12">measure box</text><text x="200" y="70" text-anchor="middle" font-family="system-ui" font-size="12">with a ruler</text>
+  <rect x="285" y="40" width="105" height="36" rx="6" fill="none" stroke="#155e63"/><text x="337" y="63" text-anchor="middle" font-family="system-ui" font-size="12">enter value</text>
+  <rect x="420" y="40" width="115" height="36" rx="6" fill="#e3f0f0" stroke="#155e63"/><text x="477" y="56" text-anchor="middle" font-family="system-ui" font-size="12">store per-printer</text><text x="477" y="70" text-anchor="middle" font-family="system-ui" font-size="12">correction</text>
+  <rect x="560" y="40" width="70" height="36" rx="6" fill="#e3f0f0" stroke="#155e63"/><text x="595" y="63" text-anchor="middle" font-family="system-ui" font-size="12">true 1:1</text>
+  <path d="M115 58 H145" stroke="#155e63" marker-end="none"/><path d="M255 58 H285" stroke="#155e63"/><path d="M390 58 H420" stroke="#155e63"/><path d="M535 58 H560" stroke="#155e63"/>
+</svg>
+<figcaption>Detection exists today; this adds diagnosis and permanent compensation.</figcaption>
+</figure>
+</article>
+
+<article class="idea" id="idea-3">
+<h3>3. Solver-driven aiming geometry: rings that encode your ballistics</h3>
+<div class="chips"><span class="chip">Confidence 70%</span><span class="chip neutral">Complexity Medium</span></div>
+<dl class="fields">
+<dt>Description</dt>
+<dd>Move the holdover table onto the aiming point as geometry: concentric aim-off rings around the POA labeled "HOLD HERE @ 50 yd" from the computed hold; a polar click ruler graduated in clicks for the user's exact load so measure-to-correct arithmetic disappears; and Snellen-style scoring rings whose radii correspond to a fixed angular group size, letting the shooter read their true MOA off the paper. All three draw from the same existing <code>BallisticSolution</code> through <code>computeTargetLayout()</code>.</dd>
+<dt>Basis</dt>
+<dd><span class="basis-direct"><code>direct:</code></span> The data is already computed and printed as prose: <code>targetLayout.ts:149</code> prints "1 grid square = X clicks @ Y yds" as banner text the shooter does the math on mentally, and <code>src/types/target.ts:125</code> carries <code>holdovers: HoldoverRow[]</code> — per-distance values a ring mode consumes directly. <code>reasoned:</code> Ring radius is <code>distance × tan(θ)</code> with both inputs already canonical in state; converting hold rows into labeled radii is a layout expression of data that exists, with zero new physics.</dd>
+<dt>Rationale</dt>
+<dd>Competitors make targets; none can make a target whose geometry is computed from your actual trajectory, because none has a solver. This matures the offset-zero idea into a visibly new target class — and the diagnostic-ring variant answers the roadmap's shot-group-analysis non-goal with a paper-native alternative that keeps the zero-backend identity.</dd>
+<dt>Downsides</dt>
+<dd>Ring clutter fights the red-dot-contrast and ink-restraint invariants; needs careful visual design (hollow centers, restrained callouts). Adds layout modes, so it ideally lands after idea 1 to avoid multiplying dual-renderer surface.</dd>
+</dl>
+</article>
+
+<article class="idea" id="idea-4">
+<h3>4. Report-your-impact: finish the zero, don't just print it</h3>
+<div class="chips"><span class="chip">Confidence 60%</span><span class="chip neutral">Complexity Medium</span></div>
+<dl class="fields">
+<dt>Description</dt>
+<dd>The sheet already instructs the shooter to measure their group and comes back — and the app has nowhere to receive that measurement. Add a report step: enter the observed impact in grid squares (the sheet prints the key), and the app returns exact clicks and dial-up/dial-down guidance for your actual shots. A stretch variant fits MV/BC from two measured impacts at known distances; treat that as exploratory given conditioning risk (see downsides).</dd>
+<dt>Basis</dt>
+<dd><span class="basis-direct"><code>direct:</code></span> <code>targetLayout.ts:150</code> prints "Measure group center from target center to verify zero" — the instruction ends in nothing; <code>ballistics.ts:363</code> already computes <code>clicksToZero</code> forward from solved POI, and <code>ballistics.ts:390</code> converts grid squares to clicks, so the reverse direction is nearly one line of arithmetic.</dd>
+<dt>Rationale</dt>
+<dd>This turns a target generator into a zeroing coach on the user's own shots — the conversation the app's own banner invites but never completes. No competitor closes it, and it exploits the click/grid math the repo already owns.</dd>
+<dt>Downsides</dt>
+<dd>Needs a clear trust story (observed inputs are the user's, so guidance is only as good as their measurement). The MV/BC-fitting variant is mathematically ill-conditioned at pistol ranges — MV and BC are heavily collinear, and realistic impact noise likely defeats a usable fit; keep it as a stretch behind the simple reverse-calc, or drop it.</dd>
+</dl>
+</article>
+
+<article class="idea" id="idea-5">
+<h3>5. The DOPE card as the shooter's calibration instrument</h3>
+<div class="chips"><span class="chip">Confidence 80%</span><span class="chip neutral">Complexity Low</span></div>
+<dl class="fields">
+<dt>Description</dt>
+<dd>Build the roadmap's pocket DOPE card — a credit-card-sized holdover card from the existing solution — but design it E6B-style as a durable field instrument: its edge carries an exact 1.00"/25 mm rule that doubles as the range-side scale check for future prints, and it carries the idea-6 QR to reload the config. One new template module plus one <code>PAPER_SIZES</code> entry.</dd>
+<dt>Basis</dt>
+<dd><span class="basis-direct"><code>direct:</code></span> <code>requirements.md:83</code> lists the printable pocket DOPE card as a future idea; <code>ballistics.ts:244</code> exposes <code>solveBallistics(config)</code> as a pure config-in/solution-out entry with no rendering coupling; <code>presets.ts:249</code> keeps <code>PAPER_SIZES</code> as a plain data map a new size slots into. <code>external:</code> Pilot E6Bs and golf yardage books are two independent fields that converged on carrying precomputed firing data as a small physical object; the sewing ecosystem's standalone calibration PDFs show printed scale artifacts travel well.</dd>
+<dt>Rationale</dt>
+<dd>Cheapest new surface on the board, and it lives in the range bag where no competitor PDF does — the recurring brand touchpoint a disposable target sheet never becomes. Pairing it with the calibration edge makes idea 2's loop verifiable at the range instead of the desk.</dd>
+<dt>Downsides</dt>
+<dd>Small scope means it reads as a convenience unless the calibration pairing gives it a reason to exist. Print-and-cut ergonomics (trim marks, card-stock guidance) need polish for a first-class artifact.</dd>
+</dl>
+</article>
+
+<article class="idea" id="idea-6">
+<h3>6. The scannable sheet: QR config links as zero certificates</h3>
+<div class="chips"><span class="chip">Confidence 55%</span><span class="chip neutral">Complexity Medium</span></div>
+<dl class="fields">
+<dt>Description</dt>
+<dd>Print a small QR on each sheet encoding the existing share-link URL, so a shooter or lane neighbor can scan the target they're holding and reopen the exact load, zero, and click values on a phone. Extend the link schema (bump <code>schemaVersion</code>, keep the v1 importer per invariant 8) so links can carry certified results — "zeroed 25 yd, 2026-11-30, 1.8 in group" — turning a shared link into transferable load knowledge.</dd>
+<dt>Basis</dt>
+<dd><span class="basis-direct"><code>direct:</code></span> <code>storage.ts:173</code> (<code>encodeConfigToQuery</code>) and <code>:190</code> already round-trip the full config through a URL, and <code>:265</code> shows the versioned-payload discipline; AGENTS.md invariant 8 pre-clears the schema evolution path. <code>external:</code> Barcode industries verify printed output by module width, so the QR doubles as a second machine-checkable scale artifact; LoadDevelopment.com treats URL-share state as its headline feature, and link sharing is a top user-valued property in the research.</dd>
+<dt>Rationale</dt>
+<dd>The URL codec is the only network effect this no-backend architecture permits. Making every printed sheet a machine-readable bookmark back into the app — and links carry trustworthy results rather than raw inputs — gives ZeroSheet links a reason to travel through range chats and forums.</dd>
+<dt>Downsides</dt>
+<dd>Dense URLs can need QR error-correction balancing or shorter link forms. Carrying results introduces a trust claim in the schema (self-reported vs verified) that should be scoped honestly. Weaker stand-alone than ideas 1-2; pairs naturally with idea 5.</dd>
+</dl>
+</article>
+
+<article class="idea" id="idea-7">
+<h3>7. Make any lane any distance: subtension-scaled targets</h3>
+<div class="chips"><span class="chip">Confidence 65%</span><span class="chip neutral">Complexity Medium</span></div>
+<dl class="fields">
+<dt>Description</dt>
+<dd>For the very common short-lane case the docs already cite (zero for 25 yd while shooting a 10 yd indoor lane), offer a mode that scales aiming elements by angular subtension so the paper reproduces the accuracy demand of the longer distance — a 10-yd sheet that trains like 25 — with the solver placing the offset POI correctly on the scaled geometry.</dd>
+<dt>Basis</dt>
+<dd><span class="basis-direct"><code>direct:</code></span> <code>requirements.md:19</code> makes the 10-yd-lane/25-yd-zero case the motivating example for offset mode, and the layout engine works in pure physical inches throughout (<code>targetLayout.ts:114</code> and friends), so a per-target angular scale factor multiplies existing geometry. <code>external:</code> ShotDiagnostic's live "Calibrated Target Builder" explicitly does distance-aware geometry correction, proving real demand for the idea in the market.</dd>
+<dt>Rationale</dt>
+<dd>Nothing in the free-target wave combines subtension scaling with a ballistics solver that places the scaled POI correctly, so it is a physics-backed feature competitors cannot clone — and it reframes the pitch from paper to capability. It also cleanly absorbs the failed on-screen dry-fire concept: what dry fire actually needs is true subtended angle, not true size, which is exactly this idea's math.</dd>
+<dt>Downsides</dt>
+<dd>Conceptually subtle; the UI must make "this paper is scaled to feel like 25 yd at your 10 yd lane" unmistakable, or users will trust the wrong scale. Sits close to the pistol-only boundary — keep distances in pistol range.</dd>
+</dl>
+</article>
+</section>
+
+<section id="rejection-summary">
+<h2>Rejection Summary</h2>
+<table>
+<thead><tr><th>#</th><th>Idea</th><th>Reason Rejected</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Printer-safe content inset mode</td><td>Premise refuted in verification: the existing 0.4" inset already exceeds typical hardware margins (~0.16–0.25"); clipping risk largely imagined. Below meeting floor.</td></tr>
+<tr><td>2</td><td>Progressive-disclosure DOM budget test</td><td>Its load-bearing external datapoint (a $9.99 ballistic app's "v2 review-bomb") could not be verified and is likely fabricated; the test shape is brittle. The simplicity lesson survives inside idea 3's restraint, not as its own idea.</td></tr>
+<tr><td>3</td><td>True-size on-screen dry-fire mode</td><td>Physics wrong as stated: a 1:1-size target at arm's length subtends the wrong angle for a 25-yd zero. The salvageable half (true subtended angle) was absorbed into idea 7.</td></tr>
+<tr><td>4</td><td>MV/BC inversion from two measured impacts</td><td>Reasoned basis overreaches: MV and BC are heavily collinear at pistol ranges and real impact noise likely defeats a usable fit. Retained only as a caveat inside idea 4.</td></tr>
+<tr><td>5</td><td>Range session journal in localStorage</td><td>Below meeting floor: manual journaling is adjacent to the shot-group-analysis category in the non-goals and adds little beyond what profiles already do.</td></tr>
+<tr><td>6</td><td>Tiled multi-sheet wall targets</td><td>Below meeting floor: cited exact-inch basis doesn't support tiling logic that doesn't exist, and wall targets lean rifle, brushing the pistol-only invariant.</td></tr>
+<tr><td>7</td><td>BeerXML-style load interchange schema</td><td>Below meeting floor: no analogous consumer ecosystem for handload data and no identified adopter; the analogy is thin.</td></tr>
+<tr><td>8</td><td>Self-healing layout on offset overflow</td><td>Real friction, but FR-3 in requirements.md mandates the current warn-and-clamp behavior — this needs a spec amendment before it can be an idea the basis supports.</td></tr>
+<tr><td>9</td><td>Multi-page diagnostic ladder export</td><td>The "sidestep" of the multi-page non-goal is illusory — the ladder is exactly the excluded packet content; requires an explicit non-goal change to be legitimate.</td></tr>
+<tr><td>10</td><td>Drill-first framing of templates</td><td>Real direction, but a brainstorm-stage variant of idea 3 rather than a standalone product improvement.</td></tr>
+<tr><td>11</td><td>Print-the-squad instructor batch export</td><td>Real underserved segment, but weakest survivor-adjacent candidate and tangled with the same multi-page non-goal.</td></tr>
+<tr><td>12</td><td>Live side-by-side zero/load comparison</td><td>Sound basis and cheap at &lt;5 ms per solve, but it competes for the same UI budget as stronger moat ideas; cut for survivor count, not validity.</td></tr>
+<tr><td>13</td><td>Native browser @page print path</td><td>Merged into idea 2's scope with a caveat: browser print dialogs rescale and add headers/footers, so @page cannot carry the 1:1 guarantee on its own.</td></tr>
+<tr><td>14</td><td>CI, lint, golden-raster PDF tests, invariant sweeps</td><td>Sound and near-unanimous across frames, but folded into idea 1 as its verification leg rather than listed separately.</td></tr>
+<tr><td>15</td><td>Data/presentation seam in layout output</td><td>Small but real; folded into idea 1's display-list design rather than surviving alone.</td></tr>
+<tr><td>16</td><td>Template registry</td><td>Verifier correctly notes the current layout struct is not registry-ready as claimed; survives only as the downstream step of idea 1.</td></tr>
+</tbody>
+</table>
+</section>
+</main>
+
+<footer class="composition-signal">Composed 2026-12-03 by ce-ideate (surprise-me mode, repo-grounded) from the ZeroSheet codebase, docs/requirements.md, AGENTS.md, and web research on the printable-target and ballistics-app market.</footer>
+</body>
+</html>
