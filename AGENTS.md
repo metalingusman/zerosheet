@@ -11,7 +11,7 @@ The app runs with zero backend, persists user data in `localStorage` (with porta
 
 For full context before making non-trivial changes, read:
 - `docs/requirements.md` — Functional/non-functional requirements, v1 non-goals, and future roadmap.
-- `docs/decisions.md` — Architecture & Product Decision Records (ADR-001 through ADR-011).
+- `docs/decisions.md` — Architecture & Product Decision Records (ADR-001 through ADR-013).
 - `docs/architecture.md` — Ballistics equations, sign conventions, `72 pt/in` layout engine, and persistence/URL/backup schemas.
 
 ---
@@ -24,8 +24,12 @@ For full context before making non-trivial changes, read:
 ├── CLAUDE.md                       # Thin pointer to AGENTS.md
 ├── README.md                       # User-facing quick start & docs index
 ├── Dockerfile                      # Multi-stage build (node:22-alpine -> nginx:1.27-alpine)
+├── Dockerfile.fidelity             # Pinned linux/arm64 Playwright + Poppler + URW fonts container
 ├── docker-compose.yml              # Local container service (zerosheet, port ${PORT:-8080}:80)
 ├── nginx.conf                      # Static SPA server config, gzip, security headers
+├── scripts/
+│   └── run-fidelity-container.sh   # Local/CI container runner for raster reftests & smoke
+├── fidelity/                       # Isolated print-fidelity harness, PNG baselines & Playwright smoke
 ├── docs/
 │   ├── requirements.md             # Product requirements, v1 non-goals, future ideas
 │   ├── decisions.md                # ADR log (why things are built the way they are)
@@ -79,6 +83,17 @@ npm test
 
 # Type-check + production static build
 npm run build
+
+# Type-check print-fidelity harness
+npm run fidelity:typecheck
+
+# Run pinned-container PDF raster reftests, browser smoke, or both
+npm run fidelity:raster
+npm run fidelity:smoke
+npm run fidelity:all
+
+# Refresh committed PDF raster baselines after an intentional visual change
+npm run fidelity:update
 
 # Build and start local Docker container (http://localhost:8080)
 docker compose up -d --build
@@ -136,12 +151,11 @@ Every code change must complete the applicable checks below before declaring wor
 1. **Automated Tests & Production Build (Always Required)**:
    - Run `npm test` — all unit tests must pass. Add or update Vitest coverage whenever changing physics (`ballistics.ts`), estimation (`ammoEstimator.ts`), layout/PDF (`pdfGenerator.ts`), or persistence/backup (`storage.ts`).
    - Run `npm run build` — `tsc -b` and `vite build` must succeed with zero TypeScript errors and zero unexpected bundle regressions.
-2. **Visual PDF Verification (Required for Any Layout, Typography, Color, or PDF Drawing Change)**:
-   - Whenever modifying `src/lib/targetLayout.ts`, `src/lib/pdfGenerator.ts`, or `src/components/TargetPreview.tsx`, render sample PDFs covering the affected modes (e.g., Direct B&W Single, Offset Color 2-Up or 4-Up, and/or Custom Load header) to a temporary/scratch directory and **visually inspect the rendered PDF pages** to confirm:
-     - No overlapping labels, corner border collisions, or truncated header text.
-     - Crisp POA/POI separation and readable callout tags.
-     - Aligned grid lines, scale verification box, and holdover footer table.
-   - Never commit scratch PDF files into the repository.
+2. **Automated Print-Fidelity & Browser Smoke Verification (Required for Any Layout, Typography, Color, Draw-Op, or Export Change)**:
+   - Manual scratch-PDF eyeballing is retired. Whenever modifying `src/lib/targetLayout.ts`, `src/lib/drawOps.ts`, `src/lib/pdfGenerator.ts`, `src/components/TargetPreview.tsx`, or upstream formatting/presets that affect sheet output, run `npm run fidelity:all` (or `npm run fidelity:raster` + `npm run fidelity:smoke`) inside the pinned `linux/arm64` container.
+   - If an intentional visual change fails raster comparison, inspect the generated `[expected | actual | diff]` PNGs and `summary.png` in `fidelity/test-results/pdf-diffs/`, refresh PNG baselines via the update-only command `npm run fidelity:update`, visually review the updated PNGs, and run `npm run fidelity:raster` separately to confirm `0` differing pixels.
+   - Never reuse `UPDATE_GOLDENS=1` for raster baselines, and never mutate frozen structural references (`src/lib/goldens/references/*.pdf.txt`) unless explicitly amending the structural golden policy.
+   - Never commit `fidelity/test-results/` or scratch PDFs into the repository.
 3. **Docker Container Verification (Required Before Wrapping Up User-Facing Changes)**:
    - Rebuild and start the container with `docker compose up -d --build`.
    - Confirm container health (`docker ps --filter name=zerosheet` shows `healthy`) and `curl -sI http://localhost:8080/` returns `HTTP/1.1 200 OK`.

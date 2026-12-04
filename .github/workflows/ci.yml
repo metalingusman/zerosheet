@@ -1,0 +1,77 @@
+name: CI Print-Fidelity
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fidelity:
+    name: Test, Build & Print Fidelity
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install host dependencies
+        run: npm ci
+
+      - name: Run unit, structural golden & guard tests
+        run: npm test
+
+      - name: Type-check fidelity harness
+        run: npm run fidelity:typecheck
+
+      - name: Type-check & build production bundle
+        run: npm run build
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build pinned linux/arm64 fidelity container
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.fidelity
+          platforms: linux/arm64
+          load: true
+          tags: zerosheet-fidelity:local
+          cache-from: type=gha
+          cache-to: type=gha,mode=min
+
+      - name: Log container rasterizer & font versions
+        run: |
+          docker run --rm --platform linux/arm64 zerosheet-fidelity:local bash -lc \
+            'uname -m && pdftoppm -v 2>&1 && dpkg-query -W -f="${Package} ${Version}\n" poppler-utils fonts-urw-base35'
+
+      - name: Run PDF raster reftests and browser smoke
+        env:
+          FIDELITY_SKIP_BUILD: '1'
+        run: ./scripts/run-fidelity-container.sh all
+
+      - name: Upload composite PDF diff summary (viewable directly)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          path: fidelity/test-results/pdf-diffs/summary.png
+          archive: false
+          if-no-files-found: ignore
+
+      - name: Upload full fidelity test results (diffs & Playwright traces)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fidelity-test-results
+          path: fidelity/test-results/
+          archive: true
+          if-no-files-found: ignore

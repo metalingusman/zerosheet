@@ -32,11 +32,12 @@ npm install
 npm run dev
 ```
 
-Run tests and production typecheck/build:
+Run tests, production typecheck/build, and pinned-container print-fidelity checks:
 
 ```bash
 npm test
 npm run build
+npm run fidelity:all
 ```
 
 ## Documentation
