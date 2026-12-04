@@ -427,7 +427,11 @@ function TargetCellSvg({
         </text>
       )}
 
-      {/* Vertical grid lines */}
+      {/* Grid passes — emitted in the PDF's grouped order (all vertical
+          lines, all horizontal lines, then the half-grid tick passes, the
+          center-vertical-axis ticks before the center-horizontal-axis ones),
+          per the U1 draw-order audit's sanctioned reorder signoff
+          (U4 commit 1). */}
       {cols.map((i) => {
         const gx = cell.gridCenterX + i * cell.gridStepIn;
         const isAxis = i === 0;
@@ -436,7 +440,6 @@ function TargetCellSvg({
           config.units === 'metric'
             ? `${i > 0 ? '+' : ''}${(i * 2.5).toFixed(1)}`
             : `${i > 0 ? '+' : ''}${i}"`;
-        const midX = gx + cell.gridStepIn / 2;
         return (
           <g key={`v-${i}`}>
             {!isOnBorder && (
@@ -463,21 +466,10 @@ function TargetCellSvg({
                 )}
               </>
             )}
-            {midX > cell.x + 0.05 && midX < cell.x + cell.width - 0.05 && (
-              <line
-                x1={midX}
-                y1={cell.gridCenterY - 0.05}
-                x2={midX}
-                y2={cell.gridCenterY + 0.05}
-                stroke={pal.gridAxis}
-                strokeWidth={0.008}
-              />
-            )}
           </g>
         );
       })}
 
-      {/* Horizontal grid lines */}
       {rows.map((j) => {
         // j > 0 is UP (smaller Y in SVG)
         const gy = cell.gridCenterY - j * cell.gridStepIn;
@@ -487,7 +479,6 @@ function TargetCellSvg({
           config.units === 'metric'
             ? `${j > 0 ? '+' : ''}${(j * 2.5).toFixed(1)}`
             : `${j > 0 ? '+' : ''}${j}"`;
-        const midY = gy - cell.gridStepIn / 2;
         return (
           <g key={`h-${j}`}>
             {!isOnBorder && (
@@ -513,18 +504,40 @@ function TargetCellSvg({
                 )}
               </>
             )}
-            {midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05 && (
-              <line
-                x1={cell.gridCenterX - 0.05}
-                y1={midY}
-                x2={cell.gridCenterX + 0.05}
-                y2={midY}
-                stroke={pal.gridAxis}
-                strokeWidth={0.008}
-              />
-            )}
           </g>
         );
+      })}
+
+      {rows.map((j) => {
+        const gy = cell.gridCenterY - j * cell.gridStepIn;
+        const midY = gy - cell.gridStepIn / 2;
+        return midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05 ? (
+          <line
+            key={`tm-${j}`}
+            x1={cell.gridCenterX - 0.05}
+            y1={midY}
+            x2={cell.gridCenterX + 0.05}
+            y2={midY}
+            stroke={pal.gridAxis}
+            strokeWidth={0.008}
+          />
+        ) : null;
+      })}
+
+      {cols.map((i) => {
+        const gx = cell.gridCenterX + i * cell.gridStepIn;
+        const midX = gx + cell.gridStepIn / 2;
+        return midX > cell.x + 0.05 && midX < cell.x + cell.width - 0.05 ? (
+          <line
+            key={`tmx-${i}`}
+            x1={midX}
+            y1={cell.gridCenterY - 0.05}
+            x2={midX}
+            y2={cell.gridCenterY + 0.05}
+            stroke={pal.gridAxis}
+            strokeWidth={0.008}
+          />
+        ) : null;
       })}
 
       {/* Grid outer border */}
@@ -660,15 +673,8 @@ function TargetCellSvg({
             strokeWidth={0.012}
           />
 
-          {/* Callout tags */}
-          <line
-            x1={cell.poaX + 0.68 * s}
-            y1={cell.poaY}
-            x2={cell.poaX + 0.72 * s}
-            y2={cell.poaY}
-            stroke={pal.poaStroke}
-            strokeWidth={0.009}
-          />
+          {/* Callout tags — tag texts first, then both leader lines, in the
+              PDF's order per the sanctioned reorder signoff (U4 commit 1). */}
           <text
             x={cell.poaX + 0.75 * s}
             y={cell.poaY + 0.032}
@@ -679,15 +685,6 @@ function TargetCellSvg({
           >
             POA (AIM)
           </text>
-
-          <line
-            x1={cell.poiX + 0.31 * s}
-            y1={cell.poiY}
-            x2={cell.poaX + 0.72 * s}
-            y2={cell.poiY}
-            stroke={pal.poiStroke}
-            strokeWidth={0.009}
-          />
           <text
             x={cell.poaX + 0.75 * s}
             y={cell.poiY + 0.032}
@@ -700,6 +697,23 @@ function TargetCellSvg({
               solution.targetOffsetIn < 0 ? 'LOW' : 'HIGH'
             })`}
           </text>
+
+          <line
+            x1={cell.poaX + 0.68 * s}
+            y1={cell.poaY}
+            x2={cell.poaX + 0.72 * s}
+            y2={cell.poaY}
+            stroke={pal.poaStroke}
+            strokeWidth={0.009}
+          />
+          <line
+            x1={cell.poiX + 0.31 * s}
+            y1={cell.poiY}
+            x2={cell.poaX + 0.72 * s}
+            y2={cell.poiY}
+            stroke={pal.poiStroke}
+            strokeWidth={0.009}
+          />
         </g>
       )}
     </g>

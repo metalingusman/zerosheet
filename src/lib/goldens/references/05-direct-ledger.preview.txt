@@ -17,66 +17,66 @@ line stroke=#0d0d0d stroke-width=0.017 x1=0.4 x2=10.6 y1=1.22 y2=1.22
 rect fill=#f2f2f2 height=0.44 stroke=#b8b8b8 stroke-width=0.011 width=10.2 x=0.4 y=1.32
 text fill=#0d0d0d font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.108 font-weight=700 x=0.51 y=1.5 | "DIRECT ZERO: Place target at 15 yd. Aim at center diamond; impacts should print dead-on (POA = POI)."
 text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=0.098 x=0.51 y=1.67 | "Grid = 1.00" squares • 1 grid square = 6.4 clicks @ 15 yd • Hitting LOW? Dial UP • Hitting LEFT? Dial RIGHT"
-line stroke=#6b6b6b stroke-width=0.008 x1=1 x2=1 y1=8.319999999999999 y2=8.42
 line stroke=#c7c7c7 stroke-width=0.0065 x1=1.5 x2=1.5 y1=2.3699999999999997 y2=14.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=1.5 y=14.319999999999999 | "-4""
-line stroke=#6b6b6b stroke-width=0.008 x1=2 x2=2 y1=8.319999999999999 y2=8.42
 line stroke=#c7c7c7 stroke-width=0.0065 x1=2.5 x2=2.5 y1=2.3699999999999997 y2=14.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=2.5 y=14.319999999999999 | "-3""
-line stroke=#6b6b6b stroke-width=0.008 x1=3 x2=3 y1=8.319999999999999 y2=8.42
 line stroke=#c7c7c7 stroke-width=0.0065 x1=3.5 x2=3.5 y1=2.3699999999999997 y2=14.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=3.5 y=14.319999999999999 | "-2""
-line stroke=#6b6b6b stroke-width=0.008 x1=4 x2=4 y1=8.319999999999999 y2=8.42
 line stroke=#c7c7c7 stroke-width=0.0065 x1=4.5 x2=4.5 y1=2.3699999999999997 y2=14.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=4.5 y=14.319999999999999 | "-1""
-line stroke=#6b6b6b stroke-width=0.008 x1=5 x2=5 y1=8.319999999999999 y2=8.42
 line stroke=#6b6b6b stroke-width=0.013 x1=5.5 x2=5.5 y1=2.3699999999999997 y2=14.37
-line stroke=#6b6b6b stroke-width=0.008 x1=6 x2=6 y1=8.319999999999999 y2=8.42
 line stroke=#c7c7c7 stroke-width=0.0065 x1=6.5 x2=6.5 y1=2.3699999999999997 y2=14.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=6.5 y=14.319999999999999 | "+1""
-line stroke=#6b6b6b stroke-width=0.008 x1=7 x2=7 y1=8.319999999999999 y2=8.42
 line stroke=#c7c7c7 stroke-width=0.0065 x1=7.5 x2=7.5 y1=2.3699999999999997 y2=14.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=7.5 y=14.319999999999999 | "+2""
-line stroke=#6b6b6b stroke-width=0.008 x1=8 x2=8 y1=8.319999999999999 y2=8.42
 line stroke=#c7c7c7 stroke-width=0.0065 x1=8.5 x2=8.5 y1=2.3699999999999997 y2=14.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=8.5 y=14.319999999999999 | "+3""
-line stroke=#6b6b6b stroke-width=0.008 x1=9 x2=9 y1=8.319999999999999 y2=8.42
 line stroke=#c7c7c7 stroke-width=0.0065 x1=9.5 x2=9.5 y1=2.3699999999999997 y2=14.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 text-anchor=middle x=9.5 y=14.319999999999999 | "+4""
-line stroke=#6b6b6b stroke-width=0.008 x1=10 x2=10 y1=8.319999999999999 y2=8.42
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=13.87 y2=13.87
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=13.37 y2=13.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=13.395 | "-5""
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=12.87 y2=12.87
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=12.37 y2=12.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=12.395 | "-4""
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=11.87 y2=11.87
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=11.37 y2=11.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=11.395 | "-3""
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=10.87 y2=10.87
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=10.37 y2=10.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=10.395 | "-2""
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=9.87 y2=9.87
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=9.37 y2=9.37
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=9.395 | "-1""
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=8.87 y2=8.87
 line stroke=#6b6b6b stroke-width=0.013 x1=0.49999999999999967 x2=10.5 y1=8.37 y2=8.37
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=7.869999999999999 y2=7.869999999999999
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=7.369999999999999 y2=7.369999999999999
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=7.395 | "+1""
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=6.869999999999999 y2=6.869999999999999
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=6.369999999999999 y2=6.369999999999999
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=6.395 | "+2""
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=5.869999999999999 y2=5.869999999999999
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=5.369999999999999 y2=5.369999999999999
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=5.395 | "+3""
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=4.869999999999999 y2=4.869999999999999
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=4.369999999999999 y2=4.369999999999999
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=4.395 | "+4""
-line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=3.869999999999999 y2=3.869999999999999
 line stroke=#c7c7c7 stroke-width=0.0065 x1=0.49999999999999967 x2=10.5 y1=3.369999999999999 y2=3.369999999999999
 text fill=#595959 font-family=ui-monospace, SFMono-Regular, Menlo, monospace font-size=0.075 x=0.5499999999999997 y=3.394999999999999 | "+5""
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=13.87 y2=13.87
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=12.87 y2=12.87
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=11.87 y2=11.87
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=10.87 y2=10.87
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=9.87 y2=9.87
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=8.87 y2=8.87
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=7.869999999999999 y2=7.869999999999999
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=6.869999999999999 y2=6.869999999999999
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=5.869999999999999 y2=5.869999999999999
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=4.869999999999999 y2=4.869999999999999
+line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=3.869999999999999 y2=3.869999999999999
 line stroke=#6b6b6b stroke-width=0.008 x1=5.45 x2=5.55 y1=2.869999999999999 y2=2.869999999999999
+line stroke=#6b6b6b stroke-width=0.008 x1=1 x2=1 y1=8.319999999999999 y2=8.42
+line stroke=#6b6b6b stroke-width=0.008 x1=2 x2=2 y1=8.319999999999999 y2=8.42
+line stroke=#6b6b6b stroke-width=0.008 x1=3 x2=3 y1=8.319999999999999 y2=8.42
+line stroke=#6b6b6b stroke-width=0.008 x1=4 x2=4 y1=8.319999999999999 y2=8.42
+line stroke=#6b6b6b stroke-width=0.008 x1=5 x2=5 y1=8.319999999999999 y2=8.42
+line stroke=#6b6b6b stroke-width=0.008 x1=6 x2=6 y1=8.319999999999999 y2=8.42
+line stroke=#6b6b6b stroke-width=0.008 x1=7 x2=7 y1=8.319999999999999 y2=8.42
+line stroke=#6b6b6b stroke-width=0.008 x1=8 x2=8 y1=8.319999999999999 y2=8.42
+line stroke=#6b6b6b stroke-width=0.008 x1=9 x2=9 y1=8.319999999999999 y2=8.42
+line stroke=#6b6b6b stroke-width=0.008 x1=10 x2=10 y1=8.319999999999999 y2=8.42
 rect fill=none height=12 stroke=#1f1f1f stroke-width=0.016 width=10 x=0.49999999999999967 y=2.3699999999999997
 circle cx=5.5 cy=8.37 fill=none r=1 stroke=#6b6b6b stroke-width=0.011
 circle cx=5.5 cy=8.37 fill=none r=0.5 stroke=#0f0f0f stroke-width=0.014
