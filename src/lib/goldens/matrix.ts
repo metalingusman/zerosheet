@@ -1,0 +1,147 @@
+import type { BallisticSolution, TargetConfig } from '../../types/target';
+import { DEFAULT_CONFIG } from '../../data/presets';
+import { solveBallistics } from '../ballistics';
+
+/**
+ * The frozen configuration matrix for the golden reference captures.
+ *
+ * These captures pin both rendering surfaces' current output across every
+ * branch the sheet renderers take: direct and offset zeroing, B&W and high-vis
+ * color, single/two-up/four-up layouts, Imperial and metric units, Letter/A4/
+ * Ledger paper, the no-clicks footer variant, the wide-holdover smaller-font
+ * branch, WinAnsi-encodable and genuinely non-WinAnsi header glyphs, a
+ * custom-load header, the grid-overflow warning banner, and a table-disabled
+ * sheet. Both zero modes appear in every migrated region because direct and
+ * offset draw different primitives.
+ */
+export interface GoldenFixture {
+  id: string;
+  description: string;
+  config: TargetConfig;
+}
+
+const WIDE_HOLDOVER_DISTANCES_YDS = [3, 5, 7, 10, 15, 25, 50, 75, 100, 125];
+
+export const GOLDEN_FIXTURES: GoldenFixture[] = [
+  {
+    id: '01-direct-imperial-letter-single-bw',
+    description: 'Baseline: direct zero, Imperial, Letter, single, B&W',
+    config: { ...DEFAULT_CONFIG },
+  },
+  {
+    id: '02-direct-color',
+    description: 'Direct zero with high-vis color mode',
+    config: { ...DEFAULT_CONFIG, colorMode: 'color' },
+  },
+  {
+    id: '03-direct-metric',
+    description: 'Direct zero in metric units',
+    config: { ...DEFAULT_CONFIG, units: 'metric' },
+  },
+  {
+    id: '04-direct-a4',
+    description: 'Direct zero on A4 paper',
+    config: { ...DEFAULT_CONFIG, paperSize: 'a4' },
+  },
+  {
+    id: '05-direct-ledger',
+    description: 'Direct zero on 11x17 Ledger paper',
+    config: { ...DEFAULT_CONFIG, paperSize: 'ledger' },
+  },
+  {
+    id: '06-direct-two-up',
+    description: 'Direct zero, two-up layout',
+    config: { ...DEFAULT_CONFIG, layoutMode: 'two-up' },
+  },
+  {
+    id: '07-direct-four-up',
+    description: 'Direct zero, four-up layout',
+    config: { ...DEFAULT_CONFIG, layoutMode: 'four-up' },
+  },
+  {
+    id: '08-direct-no-clicks',
+    description: 'Direct zero with clicks hidden (three-row footer variant)',
+    config: { ...DEFAULT_CONFIG, clickValueId: 'none' },
+  },
+  {
+    id: '09-direct-wide-holdovers',
+    description: 'Direct zero with more than seven holdover columns (smaller HOLD font branch)',
+    config: { ...DEFAULT_CONFIG, holdoverDistancesYds: [...WIDE_HOLDOVER_DISTANCES_YDS] },
+  },
+  {
+    id: '10-direct-glyph-title',
+    description: 'Direct zero with WinAnsi-encodable special glyphs in the custom title',
+    config: { ...DEFAULT_CONFIG, title: 'Range Day × — 15 Yards' },
+  },
+  {
+    id: '11-direct-nonlatin-title',
+    description: 'Direct zero with a genuinely non-WinAnsi CJK glyph in the custom title',
+    config: { ...DEFAULT_CONFIG, title: '中 TARGET' },
+  },
+  {
+    id: '12-direct-custom-load-header',
+    description: 'Direct zero with a custom-load header (non-default velocity, BC, weight, descriptor)',
+    config: {
+      ...DEFAULT_CONFIG,
+      ammoPresetId: 'custom-9mm-match-147',
+      caliberLabel: '9mm Luger',
+      bulletWeightGr: 147,
+      muzzleVelocityFps: 1185,
+      bcG1: 0.151,
+      loadDescriptor: 'MATCH FMJ',
+    },
+  },
+  {
+    id: '13-offset-grid-overflow-warning',
+    description:
+      'Offset zero whose impact offset exceeds the snapped cell height (four-up cells are short enough that the 75 yd drop overflows), triggering the grid-overflow warning (the warning banner is preview-only and the PDF stays silent)',
+    config: {
+      ...DEFAULT_CONFIG,
+      layoutMode: 'four-up',
+      zeroMode: 'offset',
+      zeroDistanceYds: 15,
+      targetDistanceYds: 75,
+      sightPresetId: 'custom',
+      sightHeightIn: 2.4,
+      clickValueId: '0.5-moa',
+    },
+  },
+  {
+    id: '14-offset-imperial-letter-single-bw',
+    description: 'Offset zero, Imperial, Letter, single, B&W',
+    config: {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'offset',
+      zeroDistanceYds: 25,
+      targetDistanceYds: 10,
+    },
+  },
+  {
+    id: '15-offset-color-four-up',
+    description: 'Offset zero, color, four-up layout (drives the badge-width clamp)',
+    config: {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'offset',
+      zeroDistanceYds: 25,
+      targetDistanceYds: 10,
+      colorMode: 'color',
+      layoutMode: 'four-up',
+    },
+  },
+  {
+    id: '16-offset-metric-no-table',
+    description: 'Offset zero, metric, holdover table disabled',
+    config: {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'offset',
+      zeroDistanceYds: 25,
+      targetDistanceYds: 10,
+      units: 'metric',
+      includeHoldoverTable: false,
+    },
+  },
+];
+
+export function solutionFor(fixture: GoldenFixture): BallisticSolution {
+  return solveBallistics(fixture.config);
+}
