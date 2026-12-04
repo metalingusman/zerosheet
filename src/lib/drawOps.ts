@@ -549,6 +549,7 @@ function emitClickCalibratedGridOps(opts: {
   })();
   const vLabelStride = hasVerticalStrideMatch ? clickGrid.labelStepSquares : 1;
 
+  // Pass 1: all vertical and horizontal grid lines (no labels yet so lines never strike through masks)
   for (let i = iMin; i <= iMax; i += 1) {
     const gx = cell.gridCenterX + i * step;
     const isZero = i === 0;
@@ -562,30 +563,6 @@ function emitClickCalibratedGridOps(opts: {
       stroke: isMajor ? colors.gridAxis : colors.gridLine,
       width: isMajor ? majorWidth : minorWidth,
     });
-    if (i !== 0 && i % vLabelStride === 0 && gx >= left + 0.22 && gx <= right - 0.22) {
-      const label = formatClickLabel(i * clickGrid.clicksPerSquare);
-      const maskW = label.length * 0.046 + 0.04;
-      ops.push(
-        {
-          kind: 'rect',
-          x: gx - maskW / 2,
-          y: bottom - 0.115,
-          width: maskW,
-          height: 0.085,
-          fill: colors.white,
-        },
-        {
-          kind: 'text',
-          text: label,
-          x: gx,
-          baselineY: bottom - 0.05,
-          anchor: 'middle',
-          size: labelSize,
-          font: 'mono',
-          fill: colors.muted,
-        },
-      );
-    }
   }
 
   // Horizontal grid lines radiating from POI (in Offset mode) or cell center (in Direct mode)
@@ -615,6 +592,40 @@ function emitClickCalibratedGridOps(opts: {
       stroke: isMajor ? colors.gridAxis : colors.gridLine,
       width: isMajor ? majorWidth : minorWidth,
     });
+  }
+
+  // Pass 2: masked click-count labels on top of all grid lines
+  for (let i = iMin; i <= iMax; i += 1) {
+    const gx = cell.gridCenterX + i * step;
+    if (i !== 0 && i % vLabelStride === 0 && gx >= left + 0.22 && gx <= right - 0.22) {
+      const label = formatClickLabel(i * clickGrid.clicksPerSquare);
+      const maskW = label.length * 0.046 + 0.04;
+      ops.push(
+        {
+          kind: 'rect',
+          x: gx - maskW / 2,
+          y: bottom - 0.115,
+          width: maskW,
+          height: 0.085,
+          fill: colors.white,
+        },
+        {
+          kind: 'text',
+          text: label,
+          x: gx,
+          baselineY: bottom - 0.05,
+          anchor: 'middle',
+          size: labelSize,
+          font: 'mono',
+          fill: colors.muted,
+        },
+      );
+    }
+  }
+
+  for (let j = jMin; j <= jMax; j += 1) {
+    const gy = originY - j * step;
+    const isZero = j === 0;
     const shouldLabel =
       ((isOffsetZero && isZero) || (j !== 0 && j % hLabelStride === 0)) &&
       gy >= top + 0.14 &&

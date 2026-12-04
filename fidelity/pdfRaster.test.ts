@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { GOLDEN_FIXTURES, solutionFor } from '../src/lib/goldens/matrix';
+import { ALL_RASTER_FIXTURES, solutionFor } from '../src/lib/goldens/matrix';
 import { generateTargetPdf } from '../src/lib/pdfGenerator';
 import {
   composeSummaryContactSheet,
@@ -27,7 +27,7 @@ afterAll(() => {
 });
 
 describe('PDF raster fidelity reftests (pinned linux/arm64)', () => {
-  it.concurrent.each(GOLDEN_FIXTURES)(
+  it.concurrent.each(ALL_RASTER_FIXTURES)(
     'matches committed raster baseline for $id ($description)',
     async (fixture) => {
       const solution = solutionFor(fixture);
@@ -68,10 +68,10 @@ describe('PDF raster fidelity reftests (pinned linux/arm64)', () => {
     },
   );
 
-  it('has no orphan baseline PNGs outside GOLDEN_FIXTURES', () => {
+  it('has no orphan baseline PNGs outside ALL_RASTER_FIXTURES', () => {
     const orphans = findOrphanBaselines(
       DEFAULT_BASELINES_DIR,
-      GOLDEN_FIXTURES.map((f) => f.id),
+      ALL_RASTER_FIXTURES.map((f) => f.id),
     );
     expect(orphans).toEqual([]);
   });

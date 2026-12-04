@@ -141,4 +141,63 @@ test.describe('ZeroSheet built app smoke', () => {
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test('supports Click-Calibrated Grid, bidirectional Iron Sights guard, and exact PDF download', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors, assetJsUrls, readAssetJsBodies } = attachTrackers(page);
+
+    await page.goto('/');
+
+    const previewSvg = page.locator('svg[role="img"][aria-label^="Live 1-to-1 preview of"]');
+    await expect(previewSvg).toBeVisible();
+
+    const initialBodies = await readAssetJsBodies();
+    const initialAssets = new Set(initialBodies.keys());
+    for (const [, body] of initialBodies) {
+      expect(body).not.toMatch(PDF_LIB_BUNDLE_MARKERS);
+    }
+
+    // Select Click-Calibrated Grid from the top-level Target Template selector
+    await page.getByRole('radio', { name: /Click-Calibrated Grid/i }).check();
+
+    const topClickSelect = page.locator('#template-click-value');
+    await expect(topClickSelect).toBeVisible();
+    await expect(topClickSelect).toHaveValue('1-moa');
+    await expect(previewSvg).toContainText('+10c');
+    await expect(previewSvg).toContainText('-10c');
+    await expect(previewSvg).toContainText('Click grid: 1 sq = 2 clicks');
+
+    // Open Fine-Tuning and switch to Iron Sights -> guards back to Classic Diamond Grid
+    await page.locator('details.disclosure-panel summary').click();
+    await page.getByRole('radio', { name: /Iron Sights/i }).check();
+
+    await expect(page.getByRole('radio', { name: /Classic Diamond Grid/i })).toBeChecked();
+    await expect(topClickSelect).toBeHidden();
+    await expect(page.getByText(/Switched back to Classic Diamond Grid/i)).toBeVisible();
+
+    // Selecting Click-Calibrated Grid while on Iron Sights auto-switches to 1 MOA preserving HOB
+    await page.getByRole('radio', { name: /Click-Calibrated Grid/i }).check();
+    await expect(topClickSelect).toBeVisible();
+    await expect(topClickSelect).toHaveValue('1-moa');
+    await expect(page.getByText(/switched from Iron Sights to 1 MOA/i)).toBeVisible();
+
+    expect(assetJsUrls.size).toBe(initialAssets.size);
+
+    const preClickAssets = new Set(assetJsUrls);
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('banner').getByRole('button', { name: 'Download PDF' }).click();
+    const download = await downloadPromise;
+
+    const postClickBodies = await readAssetJsBodies();
+    const newlyLoadedEntries = [...postClickBodies.entries()].filter(
+      ([url]) => !preClickAssets.has(url),
+    );
+    expect(newlyLoadedEntries.some(([, body]) => PDF_LIB_BUNDLE_MARKERS.test(body))).toBe(true);
+
+    await expectDownloadedPdfDimensions(download, 612, 792);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });

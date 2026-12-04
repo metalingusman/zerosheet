@@ -142,6 +142,90 @@ export const GOLDEN_FIXTURES: GoldenFixture[] = [
   },
 ];
 
+export const TEMPLATE_RASTER_FIXTURES: GoldenFixture[] = [
+  {
+    id: '17-click-direct-25yd-1moa',
+    description: 'Click-Calibrated Grid: direct zero, 25 yd, 1 MOA, Imperial, Letter, single, B&W',
+    config: {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated',
+      zeroMode: 'direct',
+      zeroDistanceYds: 25,
+      clickValueId: '1-moa',
+      units: 'imperial',
+      paperSize: 'letter',
+      layoutMode: 'single',
+      colorMode: 'bw',
+    },
+  },
+  {
+    id: '18-click-direct-10yd-1moa',
+    description: 'Click-Calibrated Grid: direct zero, 10 yd, 1 MOA (5c/sq), Imperial, Letter, single, B&W',
+    config: {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated',
+      zeroMode: 'direct',
+      zeroDistanceYds: 10,
+      clickValueId: '1-moa',
+      units: 'imperial',
+      paperSize: 'letter',
+      layoutMode: 'single',
+      colorMode: 'bw',
+    },
+  },
+  {
+    id: '19-click-offset-25at10-1moa',
+    description: 'Click-Calibrated Grid: offset zero, 25 yd @ 10 yd, 1 MOA, Imperial, Letter, single, B&W',
+    config: {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated',
+      zeroMode: 'offset',
+      zeroDistanceYds: 25,
+      targetDistanceYds: 10,
+      clickValueId: '1-moa',
+      units: 'imperial',
+      paperSize: 'letter',
+      layoutMode: 'single',
+      colorMode: 'bw',
+    },
+  },
+  {
+    id: '20-click-metric-25m-01mrad',
+    description: 'Click-Calibrated Grid: direct zero, 25 m, 0.1 MRAD, Metric, A4, single, B&W',
+    config: {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated',
+      zeroMode: 'direct',
+      zeroDistanceYds: 25 / 0.9144,
+      clickValueId: '0.1-mrad',
+      units: 'metric',
+      paperSize: 'a4',
+      layoutMode: 'single',
+      colorMode: 'bw',
+    },
+  },
+  {
+    id: '21-click-color-four-up',
+    description: 'Click-Calibrated Grid: direct zero, 15 yd, 1 MOA, Imperial, Letter, four-up, high-vis color',
+    config: {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated',
+      zeroMode: 'direct',
+      zeroDistanceYds: 15,
+      clickValueId: '1-moa',
+      units: 'imperial',
+      paperSize: 'letter',
+      layoutMode: 'four-up',
+      colorMode: 'color',
+    },
+  },
+];
+
+export const ALL_RASTER_FIXTURES: GoldenFixture[] = [
+  ...GOLDEN_FIXTURES,
+  ...TEMPLATE_RASTER_FIXTURES,
+];
+
 export function solutionFor(fixture: GoldenFixture): BallisticSolution {
   return solveBallistics(fixture.config);
 }
