@@ -4,6 +4,7 @@ import type { BallisticSolution, TargetConfig } from '../types/target';
 import { computeTargetLayout } from '../lib/targetLayout';
 import {
   emitCellOps,
+  emitFooterOps,
   emitHeaderOps,
   emitNotesOps,
   pickSided,
@@ -110,7 +111,9 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
           x={pickSided(op.x, 'preview')}
           y={pickSided(op.baselineY, 'preview')}
           fontSize={pickSided(op.size, 'preview')}
-          fontWeight={font.weight === 400 ? undefined : font.weight}
+          fontWeight={
+            font.weight === 400 && !op.explicitWeight ? undefined : font.weight
+          }
           fontFamily={font.family}
           textAnchor={op.anchor === 'start' ? undefined : op.anchor}
           fill={tripletToPreviewHex(op.fill)}
@@ -209,7 +212,7 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
   const layout = useMemo(() => computeTargetLayout(config, solution), [config, solution]);
   const pal = useMemo(() => getSvgPalette(config.colorMode), [config.colorMode]);
 
-  const { header: hdr, instructionBanner: ban, footerTable: ft } = layout;
+  const { header: hdr, instructionBanner: ban } = layout;
   const headerOps = emitHeaderOps({ config, solution, layout });
   const notesOps = emitNotesOps({ config, solution, layout });
 
@@ -278,99 +281,9 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
               ),
             )}
 
-            {/* FOOTER HOLDOVER TABLE */}
-            {ft.visible && ft.columns.length > 0 && (
-              <g>
-                <text
-                  x={ft.x}
-                  y={ft.y + 0.09}
-                  fontSize={0.1}
-                  fontWeight={700}
-                  fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-                  fill={pal.ink}
-                >
-                  HOLDOVER &amp; TRAJECTORY REFERENCE
-                </text>
-                {(() => {
-                  const labelColW = 0.88;
-                  const dataColW = (ft.width - labelColW) / ft.columns.length;
-                  const rowHeaders = ft.hasClicks
-                    ? ['DISTANCE', 'POI OFFSET', 'HOLD', 'DIAL (U/D)']
-                    : ['DISTANCE', 'POI OFFSET', 'HOLD'];
-                  const headerRowH = 0.22;
-                  const dataRowH = (ft.height - 0.16 - headerRowH) / (rowHeaders.length - 1);
-                  const topY = ft.y + 0.14;
-
-                  return rowHeaders.map((rowLabel, r) => {
-                    const rh = r === 0 ? headerRowH : dataRowH;
-                    const ry = r === 0 ? topY : topY + headerRowH + (r - 1) * dataRowH;
-                    return (
-                      <g key={rowLabel}>
-                        <rect
-                          x={ft.x}
-                          y={ry}
-                          width={labelColW}
-                          height={rh}
-                          fill={r === 0 ? pal.tableHeaderBg : pal.bannerBg}
-                          stroke={pal.gridBorder}
-                          strokeWidth={0.009}
-                        />
-                        <text
-                          x={ft.x + 0.07}
-                          y={ry + rh / 2 + 0.032}
-                          fontSize={0.09}
-                          fontWeight={700}
-                          fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-                          fill={r === 0 ? '#ffffff' : pal.ink}
-                        >
-                          {rowLabel}
-                        </text>
-                        {ft.columns.map((col, c) => {
-                          const cx = ft.x + labelColW + c * dataColW;
-                          const bg =
-                            r === 0
-                              ? pal.tableHeaderBg
-                              : col.isZero
-                                ? pal.tableZeroBg
-                                : '#ffffff';
-                          let val = '';
-                          if (r === 0) val = col.isZero ? `${col.distanceLabel}*` : col.distanceLabel;
-                          else if (r === 1) val = col.poiLabel;
-                          else if (r === 2) val = col.holdLabel;
-                          else val = col.clicksLabel ?? '-';
-
-                          const fSize = r === 2 && ft.columns.length > 7 ? 0.078 : r === 0 ? 0.096 : 0.088;
-
-                          return (
-                            <g key={`${rowLabel}-${c}`}>
-                              <rect
-                                x={cx}
-                                y={ry}
-                                width={dataColW}
-                                height={rh}
-                                fill={bg}
-                                stroke={pal.gridBorder}
-                                strokeWidth={0.009}
-                              />
-                              <text
-                                x={cx + dataColW / 2}
-                                y={ry + rh / 2 + fSize * 0.34}
-                                textAnchor="middle"
-                                fontSize={fSize}
-                                fontWeight={r === 0 || col.isZero ? 700 : 400}
-                                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                                fill={r === 0 ? '#ffffff' : pal.ink}
-                              >
-                                {val}
-                              </text>
-                            </g>
-                          );
-                        })}
-                      </g>
-                    );
-                  });
-                })()}
-              </g>
+            {/* FOOTER HOLDOVER TABLE — shared draw-op stream */}
+            {emitFooterOps({ config, solution, layout }).map((op, i) =>
+              renderDrawOp(op, `ft-${i}`),
             )}
 
             {/* BOTTOM NOTES LINE — shared draw-op stream */}

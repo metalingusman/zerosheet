@@ -572,6 +572,44 @@ export const DIVERGENCES = {
     pdf: 6.6 * PT_TO_IN,
     source: 'src/components/TargetPreview.tsx:298 vs src/lib/pdfGenerator.ts:365',
   },
+  footerHeaderCellSize: {
+    id: 'footer-header-cell-size',
+    description: 'Footer header row data-cell font size: preview 0.096 in vs PDF 7.2 pt',
+    preview: 0.096,
+    pdf: 7.2 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:298 vs src/lib/pdfGenerator.ts:365',
+  },
+  footerSmallHoldSize: {
+    id: 'footer-small-hold-size',
+    description:
+      'Footer HOLD row font size on wide (>7-column) tables: preview 0.078 in vs PDF 5.8 pt',
+    preview: 0.078,
+    pdf: 5.8 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:298 vs src/lib/pdfGenerator.ts:365',
+  },
+  footerTitleBaseline: {
+    id: 'footer-title-baseline',
+    description:
+      'Footer title baseline offset from table anchor y: preview +0.09 in vs PDF table-top(+0.14 in) - 4 pt',
+    preview: 0.09,
+    pdf: 0.14 - 4 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:242 vs src/lib/pdfGenerator.ts:179',
+  },
+  footerDataRowSlack: {
+    id: 'footer-data-row-slack',
+    description:
+      'Footer data-row height divisor slack (table height minus header minus this): preview 0.16 in vs PDF 16+12 = 28 pt',
+    preview: 0.16,
+    pdf: 28 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:257 vs src/lib/pdfGenerator.ts:174',
+  },
+  footerRowLabelInset: {
+    id: 'footer-row-label-inset',
+    description: 'Footer row-label x inset from table left: preview 0.07 in vs PDF 5 pt',
+    preview: 0.07,
+    pdf: 5 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:275 vs src/lib/pdfGenerator.ts:208',
+  },
 } as const satisfies Record<string, DivergenceEntry>;
 
 export type DivergenceKey = keyof typeof DIVERGENCES;

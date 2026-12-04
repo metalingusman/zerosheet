@@ -4,9 +4,9 @@
  * `emitTargetOps()` produces one ordered list of these operations for a
  * sheet; `TargetPreview.tsx` and `pdfGenerator.ts` are thin interpreters that
  * translate each op to their native calls and nothing else. The header,
- * notes, and cell sections are migrated (U3/U4); the instruction banner and
- * footer table still run their legacy drawing code, and each later migration
- * step appends its section's ops here and deletes the matching legacy code.
+ * notes, cell, and footer-table sections are migrated (U3–U5); only the
+ * instruction banner still runs legacy drawing code, and the last migration
+ * step appends its ops here and deletes the matching legacy code.
  *
  * Coordinate frame (R2/KTD5): all op numbers are physical inches in the
  * layout's top-left origin, y-down space — the same numbers the preview SVG
@@ -109,6 +109,18 @@ export interface RectOp {
   /** Dash pattern: preview inches, PDF points. */
   dash?: Sided<readonly number[]>;
   opacity?: number;
+  /**
+   * Escape hatch for sections whose pre-refactor PDF code computed geometry
+   * directly in absolute points (the footer table did: `py(top) - 16 - r·dh`).
+   * That float grouping is frozen in the PDF goldens and exceeds the 4-ULP
+   * inch-first drift bound when recomputed inch-first, so the PDF interpreter
+   * uses these verbatim (like BadgeOp's `padPt`) instead of converting.
+   * The preview ignores them and uses `x`/`y`/`width`/`height` as usual.
+   */
+  pdfX?: number;
+  pdfBottomPt?: number;
+  pdfHeightPt?: number;
+  pdfWidthPt?: number;
 }
 
 export interface CircleOp {
@@ -167,8 +179,20 @@ export interface TextOp {
    * multiplied by 72 by the PDF interpreter (KTD5). */
   size: Sided<number>;
   font: FontRole;
+  /** True when the pre-refactor markup wrote font-weight explicitly even
+   * for a regular weight (the footer table did); the preview then emits
+   * `font-weight=400` instead of omitting the SVG default. Ignored by the
+   * PDF, which gets the weight from the font role. */
+  explicitWeight?: boolean;
   fill: RgbTriplet;
   opacity?: number;
+  /**
+   * Point-space escape hatch for the footer table (see RectOp's fields):
+   * absolute PDF-point anchor x / baseline y used verbatim by the PDF
+   * interpreter; the preview ignores them and uses `x`/`baselineY`.
+   */
+  pdfX?: number;
+  pdfBaselinePt?: number;
 }
 
 /**
@@ -225,7 +249,9 @@ export const SHEET_COLORS: Record<
     poaStroke: RgbTriplet;
     poaFill: RgbTriplet;
     poiStroke: RgbTriplet;
+    bannerBg: RgbTriplet;
     tableHeaderBg: RgbTriplet;
+    tableZeroBg: RgbTriplet;
     white: RgbTriplet;
   }
 > = {
@@ -238,7 +264,9 @@ export const SHEET_COLORS: Record<
     poaStroke: [0.06, 0.06, 0.06],
     poaFill: [0.08, 0.08, 0.08],
     poiStroke: [0.18, 0.18, 0.18],
+    bannerBg: [0.95, 0.95, 0.95],
     tableHeaderBg: [0.12, 0.12, 0.12],
+    tableZeroBg: [0.9, 0.9, 0.9],
     white: [1, 1, 1],
   },
   color: {
@@ -250,7 +278,9 @@ export const SHEET_COLORS: Record<
     poaStroke: [0.03, 0.48, 0.62],
     poaFill: [0.05, 0.58, 0.72],
     poiStroke: [0.82, 0.42, 0.04],
+    bannerBg: [0.95, 0.97, 0.99],
     tableHeaderBg: [0.11, 0.15, 0.22],
+    tableZeroBg: [0.89, 0.96, 0.98],
     white: [1, 1, 1],
   },
 };
@@ -960,6 +990,199 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
 }
 
 /**
+ * The footer holdover table: title, then per row the label cell and its
+ * text, then each data cell. The U1 draw-order audit verified both legacy
+ * renderers already emit this order — no reorder signoff was needed.
+ */
+export function emitFooterOps(input: EmitInput): DrawOp[] {
+  const { config } = input;
+  const ft = input.layout.footerTable;
+  if (!ft.visible || ft.columns.length === 0) return [];
+  const colors = SHEET_COLORS[config.colorMode];
+  const D = DIVERGENCES;
+
+  const topY = ft.y + 0.14;
+  const rowCount = ft.hasClicks ? 4 : 3;
+  const headerRowHPt = 16;
+  // Pre-refactor PDF footer geometry, in absolute points, kept verbatim
+  // (KD2): the frozen goldens pin these float groupings, and recomputing
+  // them inch-first drifts past the sanctioned 4-ULP bound. They travel on
+  // the ops via the pdf*Pt escape hatch (see RectOp); the preview ignores
+  // them and uses the inch values below.
+  const PT = 72;
+  const toPt = (inches: number) => inches * PT;
+  const pageHPt = input.layout.pageHeightIn * PT;
+  const pyPt = (inches: number) => pageHPt - toPt(inches);
+  const labelColWPt = toPt(0.88);
+  const dataColWPt = (toPt(ft.width) - labelColWPt) / ft.columns.length;
+  const dataRowHPt = (toPt(ft.height) - headerRowHPt - 12) / (rowCount - 1);
+  const tableTopYPt = pyPt(ft.y + 0.14);
+
+  const ops: DrawOp[] = [
+    {
+      kind: 'text',
+      text: 'HOLDOVER & TRAJECTORY REFERENCE',
+      x: ft.x,
+      baselineY: {
+        preview: ft.y + num(D.footerTitleBaseline.preview),
+        pdf: ft.y + num(D.footerTitleBaseline.pdf),
+      },
+      anchor: 'start',
+      size: { preview: num(D.footerTitleSize.preview), pdf: num(D.footerTitleSize.pdf) },
+      font: 'sansBold',
+      fill: colors.ink,
+      pdfX: toPt(ft.x),
+      pdfBaselinePt: tableTopYPt + 4,
+    },
+  ];
+
+  const labelColW = 0.88;
+  const dataColW = (ft.width - labelColW) / ft.columns.length;
+  const rowHeaders = ft.hasClicks
+    ? ['DISTANCE', 'POI OFFSET', 'HOLD', 'DIAL (U/D)']
+    : ['DISTANCE', 'POI OFFSET', 'HOLD'];
+  const headerRowH = {
+    preview: num(D.footerHeaderRowHeight.preview),
+    pdf: num(D.footerHeaderRowHeight.pdf),
+  };
+  // Data-row height = (table height - slack) / (rows - 1). The slack entries
+  // are total non-data slack: preview 0.16 in on top of the preview header
+  // (legacy subtracted header separately there), and PDF 28 pt folding the
+  // legacy header (16 pt) + 12 pt trailing slack together (legacy computed
+  // `toPt(ft.height) - 16 - 12`). The header heights still diverge per
+  // surface for the header row itself.
+  const dataRowH = {
+    preview:
+      (ft.height - num(D.footerDataRowSlack.preview) - headerRowH.preview) / (rowCount - 1),
+    pdf: (ft.height - num(D.footerDataRowSlack.pdf)) / (rowCount - 1),
+  };
+  const cellStroke = {
+    preview: num(D.footerCellStrokeWidth.preview),
+    pdf: num(D.footerCellStrokeWidth.pdf),
+  };
+  const labelInset = {
+    preview: num(D.footerRowLabelInset.preview),
+    pdf: num(D.footerRowLabelInset.pdf),
+  };
+  // The registry stores the row-label centering delta in the PDF's
+  // bottom-left frame; top-down it flips sign.
+  const labelBaseline = {
+    preview: num(D.footerRowLabelBaseline.preview),
+    pdf: -num(D.footerRowLabelBaseline.pdf),
+  };
+
+  for (let r = 0; r < rowCount; r += 1) {
+    const rowH = r === 0 ? headerRowH : dataRowH;
+    const rhPt = r === 0 ? headerRowHPt : dataRowHPt;
+    const rowBottomPt =
+      r === 0 ? tableTopYPt - headerRowHPt : tableTopYPt - headerRowHPt - r * dataRowHPt;
+    const rowTop = {
+      preview: r === 0 ? topY : topY + headerRowH.preview + (r - 1) * dataRowH.preview,
+      pdf: r === 0 ? topY : topY + headerRowH.pdf + (r - 1) * dataRowH.pdf,
+    };
+    const rowCenter = {
+      preview: rowTop.preview + rowH.preview / 2,
+      pdf: rowTop.pdf + rowH.pdf / 2,
+    };
+
+    // Label column cell
+    ops.push({
+      kind: 'rect',
+      x: ft.x,
+      y: rowTop,
+      width: labelColW,
+      height: rowH,
+      fill: r === 0 ? colors.tableHeaderBg : colors.bannerBg,
+      stroke: colors.gridBorder,
+      strokeWidth: cellStroke,
+      pdfX: toPt(ft.x),
+      pdfBottomPt: rowBottomPt,
+      pdfHeightPt: rhPt,
+      pdfWidthPt: labelColWPt,
+    });
+    ops.push({
+      kind: 'text',
+      text: rowHeaders[r],
+      x: { preview: ft.x + labelInset.preview, pdf: ft.x + labelInset.pdf },
+      pdfX: toPt(ft.x) + 5,
+      pdfBaselinePt: rowBottomPt + rhPt / 2 - 2.8,
+      baselineY: {
+        preview: rowCenter.preview + labelBaseline.preview,
+        pdf: rowCenter.pdf + labelBaseline.pdf,
+      },
+      anchor: 'start',
+      size: {
+        preview: num(D.footerRowLabelSize.preview),
+        pdf: num(D.footerRowLabelSize.pdf),
+      },
+      font: 'sansBold',
+      fill: r === 0 ? colors.white : colors.ink,
+    });
+
+    // Data columns
+    for (let c = 0; c < ft.columns.length; c += 1) {
+      const col = ft.columns[c];
+      const cellX = ft.x + labelColW + c * dataColW;
+      ops.push({
+        kind: 'rect',
+        x: cellX,
+        y: rowTop,
+        width: dataColW,
+        height: rowH,
+        fill:
+          r === 0 ? colors.tableHeaderBg : col.isZero ? colors.tableZeroBg : colors.white,
+        stroke: colors.gridBorder,
+        strokeWidth: cellStroke,
+        pdfX: toPt(ft.x) + labelColWPt + c * dataColWPt,
+        pdfBottomPt: rowBottomPt,
+        pdfHeightPt: rhPt,
+        pdfWidthPt: dataColWPt,
+      });
+
+      let val = '';
+      if (r === 0) val = col.isZero ? `${col.distanceLabel}*` : col.distanceLabel;
+      else if (r === 1) val = col.poiLabel;
+      else if (r === 2) val = col.holdLabel;
+      else val = col.clicksLabel ?? '-';
+
+      const size =
+        r === 2 && ft.columns.length > 7
+          ? { preview: num(D.footerSmallHoldSize.preview), pdf: num(D.footerSmallHoldSize.pdf) }
+          : r === 0
+            ? {
+                preview: num(D.footerHeaderCellSize.preview),
+                pdf: num(D.footerHeaderCellSize.pdf),
+              }
+            : {
+                preview: num(D.footerDataFontSizes.preview),
+                pdf: num(D.footerDataFontSizes.pdf),
+              };
+
+      ops.push({
+        kind: 'text',
+        text: val,
+        x: cellX + dataColW / 2,
+        baselineY: {
+          preview: rowCenter.preview + size.preview * 0.34,
+          pdf: rowCenter.pdf + size.pdf * 0.34,
+        },
+        anchor: 'middle',
+        size,
+        font: r === 0 || col.isZero ? 'monoBold' : 'mono',
+        // The legacy footer wrote font-weight even on regular cells.
+        explicitWeight: true,
+        fill: r === 0 ? colors.white : colors.ink,
+        pdfX: toPt(ft.x) + labelColWPt + c * dataColWPt + dataColWPt / 2,
+        pdfBaselinePt:
+          rowBottomPt + rhPt / 2 - size.pdf * PT * 0.34,
+      });
+    }
+  }
+
+  return ops;
+}
+
+/**
  * The single emit entry point. Sections append their ops in the PDF's
  * grouped draw order (KTD3); a section whose preview order differed got its
  * sanctioned reorder signoff before migrating. The order below is fixed:
@@ -970,5 +1193,6 @@ export function emitTargetOps(input: EmitInput): DrawOp[] {
     ...emitHeaderOps(input),
     ...emitNotesOps(input),
     ...input.layout.cells.flatMap((cell) => emitCellOps(input, cell)),
+    ...emitFooterOps(input),
   ];
 }
