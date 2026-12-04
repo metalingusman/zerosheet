@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   AMMO_PRESETS,
   CLICK_VALUE_OPTIONS,
@@ -15,9 +15,14 @@ import type {
   PaperSizeId,
   TargetConfig,
   TargetLayoutMode,
+  TargetTemplateId,
   UnitSystem,
   ZeroMode,
 } from '../types/target';
+import {
+  TARGET_TEMPLATES,
+  defaultCalibratedClickId,
+} from '../lib/targetTemplates';
 import {
   formatAbsOffset,
   formatDistance,
@@ -33,6 +38,8 @@ interface TargetFormProps {
   config: TargetConfig;
   solution: BallisticSolution;
   customLoads: AmmoPreset[];
+  templateNotice?: string | null;
+  onDismissTemplateNotice?: () => void;
   onChange: (patch: Partial<TargetConfig>) => void;
   onAddCustomLoad: () => void;
   onEditCustomLoad: (load: AmmoPreset) => void;
@@ -45,6 +52,8 @@ export function TargetForm({
   config,
   solution,
   customLoads,
+  templateNotice,
+  onDismissTemplateNotice,
   onChange,
   onAddCustomLoad,
   onEditCustomLoad,
@@ -115,10 +124,15 @@ export function TargetForm({
     if (sight.id === 'iron-sights' && config.clickValueId !== 'none') {
       patch.clickValueId = 'none';
     } else if (sight.id !== 'iron-sights' && config.clickValueId === 'none') {
-      patch.clickValueId = '1-moa';
+      patch.clickValueId = defaultCalibratedClickId(config.units);
     }
     onChange(patch);
   };
+
+  const calibratedClickOptions = useMemo(
+    () => CLICK_VALUE_OPTIONS.filter((opt) => opt.id !== 'none'),
+    []
+  );
 
   const handleUnitsChange = (units: UnitSystem) => {
     if (units === config.units) return;
@@ -369,6 +383,85 @@ export function TargetForm({
       {/* SECTION 2: PRINTED TARGET SHEET */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
         <h2 className="mb-3 text-sm font-semibold text-slate-900">2. Target Sheet &amp; Print</h2>
+
+        {/* Target Template */}
+        <fieldset className="mb-3.5">
+          <legend className="mb-1.5 text-xs font-semibold text-slate-700">Target Template</legend>
+          <div className="grid grid-cols-1 gap-2">
+            {TARGET_TEMPLATES.map((tpl) => {
+              const checked = config.templateId === tpl.id;
+              return (
+                <label
+                  key={tpl.id}
+                  className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                    checked
+                      ? 'border-cyan-600 bg-cyan-50/70 text-slate-950'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="targetTemplate"
+                    value={tpl.id}
+                    checked={checked}
+                    onChange={() => onChange({ templateId: tpl.id as TargetTemplateId })}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span className="flex flex-col">
+                    <span className="text-xs font-semibold leading-tight">{tpl.label}</span>
+                    <span className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                      {tpl.description}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {config.templateId === 'click-calibrated' && (
+          <div className="mb-3.5 rounded-lg border border-cyan-200 bg-cyan-50/50 p-2.5">
+            <label
+              htmlFor="template-click-value"
+              className="mb-1 block text-xs font-semibold text-slate-800"
+            >
+              Optic Click Value
+            </label>
+            <select
+              id="template-click-value"
+              name="templateClickValue"
+              value={config.clickValueId}
+              onChange={(e) => onChange({ clickValueId: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
+            >
+              {calibratedClickOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {templateNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-3.5 flex items-start justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-950"
+          >
+            <span>{templateNotice}</span>
+            {onDismissTemplateNotice && (
+              <button
+                type="button"
+                onClick={onDismissTemplateNotice}
+                aria-label="Dismiss template notice"
+                className="shrink-0 rounded p-0.5 text-amber-800 hover:bg-amber-100"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Units */}
         <fieldset className="mb-3.5">

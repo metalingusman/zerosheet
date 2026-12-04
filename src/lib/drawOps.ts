@@ -520,7 +520,7 @@ function emitClickCalibratedGridOps(opts: {
   cell: TargetCell;
   isOffsetZero: boolean;
   clickGrid: ClickGridSpec;
-  colors: SheetPalette;
+  colors: (typeof SHEET_COLORS)[ColorMode];
 }): void {
   const { ops, cell, isOffsetZero, clickGrid, colors } = opts;
   const top = cell.y;

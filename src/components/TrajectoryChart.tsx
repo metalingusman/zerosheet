@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { BallisticSolution, TargetConfig, TrajectoryPoint } from '../types/target';
+import { computeClickGridSpec, resolveEffectiveTemplateId } from '../lib/targetTemplates';
 import {
   formatDistance,
   formatDistanceShort,
@@ -121,6 +122,22 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
   const offsetX = chartData.xOf(config.targetDistanceYds);
   const offsetY = chartData.yOf(offsetTargetVal);
   const unitSuffix = config.units === 'metric' ? 'cm' : '"';
+
+  const effectiveTemplateId = resolveEffectiveTemplateId(config);
+  const activeShootingDistYds =
+    config.zeroMode === 'offset' ? config.targetDistanceYds : config.zeroDistanceYds;
+  const clickGrid =
+    effectiveTemplateId === 'click-calibrated'
+      ? computeClickGridSpec({
+          shootingDistYds: activeShootingDistYds,
+          clickValueId: config.clickValueId,
+        })
+      : null;
+  const clickGridSizeLabel = clickGrid
+    ? config.units === 'metric'
+      ? `${(clickGrid.gridStepIn * 25.4).toFixed(1)} mm`
+      : `${clickGrid.gridStepIn.toFixed(2)}"`
+    : null;
 
   return (
     <section
@@ -333,13 +350,23 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
               : 'Single peak'}
           </span>
         </div>
-        {solution.clicksPerGridSquare !== null && (
+        {clickGrid && clickGridSizeLabel ? (
           <div className="col-span-2 sm:col-span-1">
             <span className="text-slate-500">1 Grid Sq: </span>
             <span className="font-mono font-semibold text-slate-800">
-              {solution.clicksPerGridSquare.toFixed(1)} clicks
+              {clickGrid.clicksPerSquare} {clickGrid.clicksPerSquare === 1 ? 'click' : 'clicks'} (
+              {clickGridSizeLabel})
             </span>
           </div>
+        ) : (
+          solution.clicksPerGridSquare !== null && (
+            <div className="col-span-2 sm:col-span-1">
+              <span className="text-slate-500">1 Grid Sq: </span>
+              <span className="font-mono font-semibold text-slate-800">
+                {solution.clicksPerGridSquare.toFixed(1)} clicks
+              </span>
+            </div>
+          )
         )}
       </div>
     </section>
