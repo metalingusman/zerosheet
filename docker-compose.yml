@@ -1,0 +1,10 @@
+services:
+  zerosheet:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zerosheet-pistol-targets:latest
+    container_name: zerosheet
+    ports:
+      - "${PORT:-8080}:80"
+    restart: unless-stopped

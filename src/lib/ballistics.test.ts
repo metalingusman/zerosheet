@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG } from '../data/presets';
+import { solveBallistics } from './ballistics';
+
+describe('G1 Pistol External Ballistics Engine', () => {
+  it('zeroes accurately at the specified zero distance (direct mode)', () => {
+    const sol = solveBallistics({
+      ...DEFAULT_CONFIG,
+      zeroMode: 'direct',
+      zeroDistanceYds: 15,
+      holdoverDistancesYds: [3, 5, 7, 10, 15, 25, 50],
+    });
+
+    expect(sol.targetOffsetIn).toBe(0);
+    const at15 = sol.holdovers.find((r) => r.distanceYds === 15);
+    expect(at15).toBeDefined();
+    expect(Math.abs(at15!.poiOffsetIn)).toBeLessThan(0.005);
+  });
+
+  it('matches published 9mm 124gr velocity retention & drop within realistic bounds', () => {
+    // 9mm 124gr @ 1150 fps, BC 0.145, 25-yd zero, 0.75" HOB
+    const sol = solveBallistics({
+      ...DEFAULT_CONFIG,
+      zeroMode: 'direct',
+      zeroDistanceYds: 25,
+      muzzleVelocityFps: 1150,
+      bcG1: 0.145,
+      bulletWeightGr: 124,
+      sightHeightIn: 0.75,
+      holdoverDistancesYds: [3, 10, 25, 50, 100],
+    });
+
+    const at3 = sol.holdovers.find((r) => r.distanceYds === 3)!;
+    const at25 = sol.holdovers.find((r) => r.distanceYds === 25)!;
+    const at50 = sol.holdovers.find((r) => r.distanceYds === 50)!;
+    const at100 = sol.holdovers.find((r) => r.distanceYds === 100)!;
+
+    // Close range mechanical offset: at 3 yds bullet should still be well below LOS (~ -0.5" to -0.7")
+    expect(at3.poiOffsetIn).toBeLessThan(-0.45);
+    expect(at3.poiOffsetIn).toBeGreaterThan(-0.75);
+
+    // Dead-on at 25 yds
+    expect(Math.abs(at25.poiOffsetIn)).toBeLessThan(0.005);
+
+    // 50 yds velocity ~1010-1070 fps, drop with 0.75" HOB ~ -0.9" to -1.5"
+    expect(at50.velocityFps).toBeGreaterThan(1000);
+    expect(at50.velocityFps).toBeLessThan(1080);
+    expect(at50.poiOffsetIn).toBeLessThan(-0.9);
+    expect(at50.poiOffsetIn).toBeGreaterThan(-1.6);
+
+    // 100 yds velocity ~915-990 fps, drop ~ -9.0" to -12.5"
+    expect(at100.velocityFps).toBeGreaterThan(900);
+    expect(at100.velocityFps).toBeLessThan(1000);
+    expect(at100.poiOffsetIn).toBeLessThan(-8.5);
+    expect(at100.poiOffsetIn).toBeGreaterThan(-12.5);
+
+    // Verify iron sights (0.50" HOB) drop ~0.25" lower at 50 yds than 0.75" optic HOB
+    const solIron = solveBallistics({
+      ...DEFAULT_CONFIG,
+      zeroMode: 'direct',
+      zeroDistanceYds: 25,
+      muzzleVelocityFps: 1150,
+      bcG1: 0.145,
+      bulletWeightGr: 124,
+      sightHeightIn: 0.5,
+      holdoverDistancesYds: [50],
+    });
+    expect(solIron.holdovers[0].poiOffsetIn).toBeCloseTo(at50.poiOffsetIn - 0.25, 1);
+  });
+
+  it('calculates physically accurate offset zeroing (25-yd zero shot at 10 yds)', () => {
+    // 9mm 124gr @ 1150 fps, 0.95" MOS optic, 25-yd zero, shooting at 10 yds
+    const sol = solveBallistics({
+      ...DEFAULT_CONFIG,
+      zeroMode: 'offset',
+      zeroDistanceYds: 25,
+      targetDistanceYds: 10,
+      muzzleVelocityFps: 1150,
+      bcG1: 0.145,
+      sightHeightIn: 0.95,
+      holdoverDistancesYds: [10, 25],
+    });
+
+    // At 10 yds with a 0.95" optic zeroed at 25 yds, bullet is still rising and impacts ~0.15" to 0.45" low
+    expect(sol.targetOffsetIn).toBeLessThan(-0.1);
+    expect(sol.targetOffsetIn).toBeGreaterThan(-0.55);
+
+    // Offset must match holdover table at 10 yds
+    const at10 = sol.holdovers.find((r) => r.distanceYds === 10)!;
+    expect(Math.abs(sol.targetOffsetIn - at10.poiOffsetIn)).toBeLessThan(0.001);
+  });
+
+  it('calculates clicks per 1-inch grid square accurately', () => {
+    // At 25 yds, 1 MOA = 0.2618", so 1" = ~3.82 MOA -> ~3.8 clicks for a 1 MOA optic
+    const sol = solveBallistics({
+      ...DEFAULT_CONFIG,
+      units: 'imperial',
+      zeroMode: 'direct',
+      zeroDistanceYds: 25,
+      clickValueId: '1-moa',
+    });
+
+    expect(sol.clicksPerGridSquare).toBeCloseTo(3.8, 1);
+
+    // At 10 yds, 1 MOA = 0.1047", so 1" = ~9.55 clicks for a 1 MOA optic
+    const sol10 = solveBallistics({
+      ...DEFAULT_CONFIG,
+      units: 'imperial',
+      zeroMode: 'direct',
+      zeroDistanceYds: 10,
+      clickValueId: '1-moa',
+    });
+    expect(sol10.clicksPerGridSquare).toBeCloseTo(9.5, 0);
+  });
+
+  it('handles heavy slow .45 ACP 230gr with greater drop at 50 yds than 9mm 124gr', () => {
+    const sol9 = solveBallistics({
+      ...DEFAULT_CONFIG,
+      zeroDistanceYds: 25,
+      muzzleVelocityFps: 1150,
+      bcG1: 0.145,
+      sightHeightIn: 0.8,
+      holdoverDistancesYds: [50],
+    });
+    const sol45 = solveBallistics({
+      ...DEFAULT_CONFIG,
+      zeroDistanceYds: 25,
+      muzzleVelocityFps: 850,
+      bcG1: 0.195,
+      bulletWeightGr: 230,
+      sightHeightIn: 0.8,
+      holdoverDistancesYds: [50],
+    });
+
+    expect(sol45.holdovers[0].poiOffsetIn).toBeLessThan(sol9.holdovers[0].poiOffsetIn);
+  });
+});

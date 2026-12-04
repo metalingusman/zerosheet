@@ -1,0 +1,145 @@
+export type UnitSystem = 'imperial' | 'metric';
+
+export type PaperSizeId = 'letter' | 'a4' | 'ledger';
+
+export type TargetLayoutMode = 'single' | 'two-up' | 'four-up';
+
+export type ColorMode = 'bw' | 'color';
+
+export type ZeroMode = 'direct' | 'offset';
+
+export type ClickUnit = 'moa' | 'mrad';
+
+export interface AmmoPreset {
+  id: string;
+  caliber: string;
+  label: string;
+  grain: number;
+  muzzleVelocityFps: number;
+  bcG1: number;
+  notes?: string;
+  /** Compact token for PDF header subtitle (e.g. "FN CSJ", "FMJ", "JHP") */
+  compactDescriptor?: string;
+  /** True for user-created custom loads persisted in localStorage */
+  isCustom?: boolean;
+  /** Structured profile metadata for custom loads */
+  bulletProfileId?: string;
+  bulletProfileLabel?: string;
+  jacketTypeId?: string;
+  jacketTypeLabel?: string;
+  brandNote?: string;
+  isEstimatedVelocity?: boolean;
+  isEstimatedBc?: boolean;
+}
+
+export interface SightPreset {
+  id: string;
+  label: string;
+  description: string;
+  heightOverBoreIn: number;
+}
+
+export interface ClickValueOption {
+  id: string;
+  label: string;
+  valuePerClick: number;
+  unit: ClickUnit;
+}
+
+export interface TargetConfig {
+  /** Custom title printed on the target header (optional) */
+  title: string;
+  /** Unit system for UI display and PDF labels */
+  units: UnitSystem;
+  /** Direct zeroing (targetDistance === zeroDistance) or offset zeroing */
+  zeroMode: ZeroMode;
+  /** Desired zero distance in yards (always stored internally in yards) */
+  zeroDistanceYds: number;
+  /** Distance target is placed at in yards (used when zeroMode === 'offset') */
+  targetDistanceYds: number;
+  /** Selected ammo preset ID (built-in or custom) */
+  ammoPresetId: string;
+  /** Effective muzzle velocity in fps */
+  muzzleVelocityFps: number;
+  /** Effective G1 ballistic coefficient */
+  bcG1: number;
+  /** Bullet weight in grains (for display on target sheet) */
+  bulletWeightGr: number;
+  /** Caliber display label */
+  caliberLabel: string;
+  /** Compact bullet descriptor printed on PDF header (e.g. "FN CSJ") */
+  loadDescriptor: string;
+  /** Selected sight height preset ID (or 'custom') */
+  sightPresetId: string;
+  /** Sight height over bore in inches */
+  sightHeightIn: number;
+  /** Selected optic click value ID ('none' for iron sights / hide clicks) */
+  clickValueId: string;
+  /** Paper size */
+  paperSize: PaperSizeId;
+  /** Number of target zones on the sheet */
+  layoutMode: TargetLayoutMode;
+  /** B&W printer-friendly or high-vis non-red accent colors */
+  colorMode: ColorMode;
+  /** Whether to include the footer holdover table on the PDF */
+  includeHoldoverTable: boolean;
+  /** Distances (in yards internally) for the holdover table */
+  holdoverDistancesYds: number[];
+}
+
+export interface TrajectoryPoint {
+  distanceYds: number;
+  /** Bullet height relative to line of sight in inches (+ = hits high, - = hits low) */
+  poiOffsetIn: number;
+  /** Velocity in fps at this distance */
+  velocityFps: number;
+  /** Time of flight in seconds */
+  timeSec: number;
+  /** Energy in ft-lbs */
+  energyFtLbs: number;
+  /** Angular offset in MOA (+ = hits high, - = hits low) */
+  moa: number;
+  /** Angular offset in MRAD (+ = hits high, - = hits low) */
+  mrad: number;
+}
+
+export interface HoldoverRow extends TrajectoryPoint {
+  isZeroDistance: boolean;
+  isTargetDistance: boolean;
+  /** Clicks needed to zero at this distance (null if clickValueId === 'none') */
+  clicksToZero: number | null;
+}
+
+export interface BallisticSolution {
+  boreAngleRad: number;
+  /** Offset at the shooting target distance in inches (0 for direct zeroing) */
+  targetOffsetIn: number;
+  /** Max rise above line of sight between 0 and max distance */
+  maxOrdinateIn: number;
+  maxOrdinateDistYds: number;
+  /** Far/near second zero crossing distance in yards, if distinct from primary zero */
+  secondaryZeroYds: number | null;
+  /** Dense points for charting */
+  curve: TrajectoryPoint[];
+  /** Evaluated rows at user's chosen holdover distances */
+  holdovers: HoldoverRow[];
+  /** Clicks per grid square at the shooting distance (null if clicks disabled) */
+  clicksPerGridSquare: number | null;
+  /** Grid square physical size in inches (1.0 in imperial, 25mm = 0.98425 in metric) */
+  gridSquareSizeIn: number;
+}
+
+export interface SavedProfile {
+  id: string;
+  name: string;
+  updatedAt: number;
+  config: TargetConfig;
+}
+
+export interface BackupPayload {
+  schemaVersion: 1;
+  app: 'ZeroSheet';
+  exportedAt: string;
+  customLoads: AmmoPreset[];
+  profiles: SavedProfile[];
+}
