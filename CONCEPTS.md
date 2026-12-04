@@ -23,3 +23,6 @@ The frozen fixture set and reference outputs that pin both surface renderings, s
 
 ### Frozen reference
 A golden output, once captured, that must never be regenerated afterwards — the PDF references in particular, whose capture point is the pre-refactor baseline every later change is proved against. Re-recording one silently would destroy the proof the matrix exists to provide.
+
+### Raster baseline
+A committed PNG image of a fixture PDF rasterized inside the pinned `linux/arm64` container, compared at zero pixel tolerance to catch rendered visual regressions. Sits beside the **Frozen reference** text snapshots in the **Golden matrix**; unlike frozen structural references, raster baselines use a dedicated update-only refresh workflow for intentional visual changes.
