@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import type { BallisticSolution, TargetConfig } from '../types/target';
 import { computeTargetLayout } from '../lib/targetLayout';
 import {
+  emitBannerOps,
   emitCellOps,
   emitFooterOps,
   emitHeaderOps,
@@ -160,59 +161,10 @@ interface TargetPreviewProps {
   solution: BallisticSolution;
 }
 
-interface SvgPalette {
-  ink: string;
-  muted: string;
-  gridLine: string;
-  gridAxis: string;
-  gridBorder: string;
-  bannerBg: string;
-  bannerBorder: string;
-  poaStroke: string;
-  poaFill: string;
-  poiStroke: string;
-  tableHeaderBg: string;
-  tableZeroBg: string;
-}
-
-function getSvgPalette(colorMode: TargetConfig['colorMode']): SvgPalette {
-  if (colorMode === 'color') {
-    return {
-      ink: '#141a24',
-      muted: '#596375',
-      gridLine: '#c2ccdb',
-      gridAxis: '#738094',
-      gridBorder: '#2e3847',
-      bannerBg: '#f2f7fc',
-      bannerBorder: '#bfcfe0',
-      poaStroke: '#087a9e',
-      poaFill: '#0d94b8',
-      poiStroke: '#d16b0a',
-      tableHeaderBg: '#1c2638',
-      tableZeroBg: '#e3f5fa',
-    };
-  }
-  return {
-    ink: '#0d0d0d',
-    muted: '#595959',
-    gridLine: '#c7c7c7',
-    gridAxis: '#6b6b6b',
-    gridBorder: '#1f1f1f',
-    bannerBg: '#f2f2f2',
-    bannerBorder: '#b8b8b8',
-    poaStroke: '#0f0f0f',
-    poaFill: '#141414',
-    poiStroke: '#2e2e2e',
-    tableHeaderBg: '#1f1f1f',
-    tableZeroBg: '#e6e6e6',
-  };
-}
-
 export function TargetPreview({ config, solution }: TargetPreviewProps) {
   const layout = useMemo(() => computeTargetLayout(config, solution), [config, solution]);
-  const pal = useMemo(() => getSvgPalette(config.colorMode), [config.colorMode]);
 
-  const { header: hdr, instructionBanner: ban } = layout;
+  const { header: hdr } = layout;
   const headerOps = emitHeaderOps({ config, solution, layout });
   const notesOps = emitNotesOps({ config, solution, layout });
 
@@ -244,35 +196,10 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
             {/* HEADER — one shared draw-op stream, preview-interpreted */}
             {headerOps.map((op, i) => renderDrawOp(op, i))}
 
-            {/* INSTRUCTION BANNER */}
-            <rect
-              x={ban.x}
-              y={ban.y}
-              width={ban.width}
-              height={ban.height}
-              fill={pal.bannerBg}
-              stroke={pal.bannerBorder}
-              strokeWidth={0.011}
-            />
-            <text
-              x={ban.x + 0.11}
-              y={ban.y + 0.18}
-              fontSize={0.108}
-              fontWeight={700}
-              fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-              fill={pal.ink}
-            >
-              {ban.primaryText}
-            </text>
-            <text
-              x={ban.x + 0.11}
-              y={ban.y + 0.35}
-              fontSize={0.098}
-              fontFamily="system-ui, -apple-system, Helvetica, Arial, sans-serif"
-              fill={pal.muted}
-            >
-              {ban.secondaryText}
-            </text>
+            {/* INSTRUCTION BANNER — shared draw-op stream */}
+            {emitBannerOps({ config, solution, layout }).map((op, i) =>
+              renderDrawOp(op, `ban-${i}`),
+            )}
 
             {/* TARGET CELLS — shared draw-op stream */}
             {layout.cells.flatMap((cell) =>

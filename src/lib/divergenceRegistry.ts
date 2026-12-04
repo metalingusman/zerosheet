@@ -610,6 +610,20 @@ export const DIVERGENCES = {
     pdf: 5 * PT_TO_IN,
     source: 'src/components/TargetPreview.tsx:275 vs src/lib/pdfGenerator.ts:208',
   },
+  bannerSecondarySize: {
+    id: 'banner-secondary-size',
+    description: 'Instruction banner secondary text size: preview 0.098 in vs PDF 7.4 pt',
+    preview: 0.098,
+    pdf: 7.4 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:270 vs src/lib/pdfGenerator.ts:144',
+  },
+  bannerBorderWidth: {
+    id: 'banner-border-width',
+    description: 'Instruction banner border width: preview 0.011 in vs PDF 0.75 pt',
+    preview: 0.011,
+    pdf: 0.75 * PT_TO_IN,
+    source: 'src/components/TargetPreview.tsx:255 vs src/lib/pdfGenerator.ts:130',
+  },
 } as const satisfies Record<string, DivergenceEntry>;
 
 export type DivergenceKey = keyof typeof DIVERGENCES;

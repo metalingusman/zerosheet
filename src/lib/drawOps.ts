@@ -250,6 +250,7 @@ export const SHEET_COLORS: Record<
     poaFill: RgbTriplet;
     poiStroke: RgbTriplet;
     bannerBg: RgbTriplet;
+    bannerBorder: RgbTriplet;
     tableHeaderBg: RgbTriplet;
     tableZeroBg: RgbTriplet;
     white: RgbTriplet;
@@ -265,6 +266,7 @@ export const SHEET_COLORS: Record<
     poaFill: [0.08, 0.08, 0.08],
     poiStroke: [0.18, 0.18, 0.18],
     bannerBg: [0.95, 0.95, 0.95],
+    bannerBorder: [0.72, 0.72, 0.72],
     tableHeaderBg: [0.12, 0.12, 0.12],
     tableZeroBg: [0.9, 0.9, 0.9],
     white: [1, 1, 1],
@@ -279,6 +281,7 @@ export const SHEET_COLORS: Record<
     poaFill: [0.05, 0.58, 0.72],
     poiStroke: [0.82, 0.42, 0.04],
     bannerBg: [0.95, 0.97, 0.99],
+    bannerBorder: [0.75, 0.81, 0.88],
     tableHeaderBg: [0.11, 0.15, 0.22],
     tableZeroBg: [0.89, 0.96, 0.98],
     white: [1, 1, 1],
@@ -987,6 +990,65 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
   }
 
   return ops;
+}
+
+/**
+ * The instruction banner: background box, primary bold line, secondary
+ * muted line. Both legacy renderers emitted it in this order right after
+ * the header — no reorder signoff needed.
+ */
+export function emitBannerOps(input: EmitInput): DrawOp[] {
+  const { config } = input;
+  const ban = input.layout.instructionBanner;
+  const colors = SHEET_COLORS[config.colorMode];
+  const D = DIVERGENCES;
+  // The legacy PDF anchored banner text at `px(ban.x) + 8`, a point-space
+  // sum; carry it verbatim (see the RectOp/TextOp pdf* escape hatch) rather
+  // than inch-first through px().
+  const textXPt = ban.x * 72 + 8;
+  return [
+    {
+      kind: 'rect',
+      x: ban.x,
+      y: ban.y,
+      width: ban.width,
+      height: ban.height,
+      fill: colors.bannerBg,
+      stroke: colors.bannerBorder,
+      strokeWidth: {
+        preview: num(D.bannerBorderWidth.preview),
+        pdf: num(D.bannerBorderWidth.pdf),
+      },
+    },
+    {
+      kind: 'text',
+      text: ban.primaryText,
+      x: ban.x + num(D.bannerTextInset.preview),
+      baselineY: ban.y + 0.18,
+      anchor: 'start',
+      size: {
+        preview: num(D.bannerPrimarySize.preview),
+        pdf: num(D.bannerPrimarySize.pdf),
+      },
+      font: 'sansBold',
+      fill: colors.ink,
+      pdfX: textXPt,
+    },
+    {
+      kind: 'text',
+      text: ban.secondaryText,
+      x: ban.x + num(D.bannerTextInset.preview),
+      baselineY: ban.y + 0.35,
+      anchor: 'start',
+      size: {
+        preview: num(D.bannerSecondarySize.preview),
+        pdf: num(D.bannerSecondarySize.pdf),
+      },
+      font: 'sans',
+      fill: colors.muted,
+      pdfX: textXPt,
+    },
+  ];
 }
 
 /**

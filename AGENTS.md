@@ -42,14 +42,18 @@ For full context before making non-trivial changes, read:
     │   ├── ammoEstimator.ts        # Custom load MV/BC interpolation & compact PDF descriptor builder
     │   ├── ammoEstimator.test.ts   # Custom load estimation & formatting tests
     │   ├── targetLayout.ts         # Single source of truth for 1:1 physical-inch sheet geometry
-    │   ├── pdfGenerator.ts         # Exact 72 pt/in vector PDF renderer (pdf-lib, lazy-loaded)
+    │   ├── divergenceRegistry.ts   # Sole per-surface decision point for every preview/PDF difference
+    │   ├── drawOps.ts              # Emit layer: layout -> ordered typed draw-op stream (inches)
+    │   ├── drawOps.conformance.test.ts # Interpreters conform to the op vocabulary (synthetic fixtures)
+    │   ├── goldens/                # Frozen pre-refactor outputs: PDF streams + preview markup (16 fixtures)
+    │   ├── pdfGenerator.ts         # Exact 72 pt/in vector PDF interpreter of the draw-op stream (pdf-lib, lazy-loaded)
     │   ├── pdfGenerator.test.ts    # Vector PDF page dimensions & multi-mode generation tests
     │   ├── storage.ts              # localStorage persistence, URL query codec, JSON backup v1
     │   ├── storage.test.ts         # URL round-trip & backup merge/replace/validation tests
     │   └── units.ts                # Imperial/metric conversions & unambiguous holdover formatters
     └── components/
         ├── TargetForm.tsx          # Progressive-disclosure sidebar controls
-        ├── TargetPreview.tsx       # Live 1:1 SVG sheet preview (consumes targetLayout.ts)
+        ├── TargetPreview.tsx       # Live 1:1 SVG interpreter of the draw-op stream
         ├── TrajectoryChart.tsx     # Interactive SVG bullet path chart with pointer inspection
         ├── HoldoverTable.tsx       # Container-responsive accessible table + custom distance editor
         ├── ProfileBar.tsx          # Saved pistol profiles, Share Link, Backup/Restore triggers
@@ -93,9 +97,11 @@ docker compose down
 
 Never violate these invariants without an explicit user request and an updated ADR in `docs/decisions.md`:
 
-1. **1:1 SVG Preview & Vector PDF Lockstep**:
+1. **One Drawing Architecture (emit-once / interpret-twice)**:
    - `src/lib/targetLayout.ts` is the **single source of truth** for all physical sheet geometry (in inches, top-left origin).
-   - Both `src/components/TargetPreview.tsx` and `src/lib/pdfGenerator.ts` must consume `computeTargetLayout()` directly. Never duplicate layout math or let preview and PDF diverge.
+   - `src/lib/drawOps.ts` turns layout + config into one ordered typed draw-op stream per section (`emitHeaderOps`, `emitBannerOps`, `emitCellOps`, `emitFooterOps`, `emitNotesOps`). Both `src/components/TargetPreview.tsx` (SVG) and `src/lib/pdfGenerator.ts` are **thin interpreters**: they map op vocabulary to SVG/pdf-lib calls and must own **no drawing values** (the one exception is the embedded-font width measurement used for anchors/badge widths).
+   - Every legitimate preview/PDF difference is a labeled `preview`/`pdf` pair in `src/lib/divergenceRegistry.ts` — the **sole per-surface decision point**. Values both surfaces share appear once on the op. PDF point-space escape hatches (`pdf*Pt` fields) exist only where the frozen goldens pin pre-refactor point arithmetic.
+   - Output is frozen by the golden matrix (`src/lib/goldens/`) under its sanctioned comparison rules; the **PDF reference files must never be re-recorded** after capture (restore with `git checkout -- src/lib/goldens/references/*.pdf.txt` if `UPDATE_GOLDENS` ran). Preview references are re-recordable only for a sanctioned draw-order signoff.
 2. **Exact Physical Scale (`72 pt/in`)**:
    - All PDF coordinates must remain exact physical inches converted via `PT_PER_IN = 72`.
    - Grid squares must stay true `1.00"` (Imperial) or `25 mm` (`25 / 25.4"`) (Metric), and the top-right scale verification box must remain exact `1.00"` / `25 mm`.

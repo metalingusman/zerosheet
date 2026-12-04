@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFFont, type RGB }
 import type { BallisticSolution, TargetConfig } from '../types/target';
 import { computeTargetLayout } from './targetLayout';
 import {
+  emitBannerOps,
   emitCellOps,
   emitFooterOps,
   emitHeaderOps,
@@ -15,63 +16,6 @@ const PT_PER_IN = 72;
 
 function toPt(inches: number): number {
   return inches * PT_PER_IN;
-}
-
-interface Palette {
-  ink: RGB;
-  muted: RGB;
-  gridLine: RGB;
-  gridAxis: RGB;
-  gridBorder: RGB;
-  bannerBg: RGB;
-  bannerBorder: RGB;
-  poaStroke: RGB;
-  poaFill: RGB;
-  poiStroke: RGB;
-  poiFill: RGB;
-  tableHeaderBg: RGB;
-  tableZeroBg: RGB;
-  white: RGB;
-}
-
-function getPalette(colorMode: TargetConfig['colorMode']): Palette {
-  if (colorMode === 'color') {
-    return {
-      ink: rgb(0.08, 0.1, 0.14),
-      muted: rgb(0.35, 0.39, 0.46),
-      gridLine: rgb(0.76, 0.8, 0.86),
-      gridAxis: rgb(0.45, 0.5, 0.58),
-      gridBorder: rgb(0.18, 0.22, 0.28),
-      bannerBg: rgb(0.95, 0.97, 0.99),
-      bannerBorder: rgb(0.75, 0.81, 0.88),
-      // Cyan/Teal for POA — contrasts sharply against a red or green optic dot
-      poaStroke: rgb(0.03, 0.48, 0.62),
-      poaFill: rgb(0.05, 0.58, 0.72),
-      // Warm Amber/Orange for POI — unmistakably distinct from POA
-      poiStroke: rgb(0.82, 0.42, 0.04),
-      poiFill: rgb(0.96, 0.62, 0.05),
-      tableHeaderBg: rgb(0.11, 0.15, 0.22),
-      tableZeroBg: rgb(0.89, 0.96, 0.98),
-      white: rgb(1, 1, 1),
-    };
-  }
-
-  return {
-    ink: rgb(0.05, 0.05, 0.05),
-    muted: rgb(0.35, 0.35, 0.35),
-    gridLine: rgb(0.78, 0.78, 0.78),
-    gridAxis: rgb(0.42, 0.42, 0.42),
-    gridBorder: rgb(0.12, 0.12, 0.12),
-    bannerBg: rgb(0.95, 0.95, 0.95),
-    bannerBorder: rgb(0.72, 0.72, 0.72),
-    poaStroke: rgb(0.06, 0.06, 0.06),
-    poaFill: rgb(0.08, 0.08, 0.08),
-    poiStroke: rgb(0.18, 0.18, 0.18),
-    poiFill: rgb(0.32, 0.32, 0.32),
-    tableHeaderBg: rgb(0.12, 0.12, 0.12),
-    tableZeroBg: rgb(0.9, 0.9, 0.9),
-    white: rgb(1, 1, 1),
-  };
 }
 
 function sanitizePdfText(str: string): string {
@@ -89,7 +33,6 @@ export async function generateTargetPdf(
   solution: BallisticSolution
 ): Promise<Uint8Array> {
   const layout = computeTargetLayout(config, solution);
-  const pal = getPalette(config.colorMode);
 
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(sanitizePdfText(`${layout.header.title} - ${layout.header.modeBadge}`));
@@ -118,33 +61,8 @@ export async function generateTargetPdf(
   };
   drawOpsToPdf(emitHeaderOps({ config, solution, layout }), opCtx);
 
-  // ---------------- INSTRUCTION BANNER ----------------
-  const ban = layout.instructionBanner;
-  page.drawRectangle({
-    x: px(ban.x),
-    y: py(ban.y + ban.height),
-    width: toPt(ban.width),
-    height: toPt(ban.height),
-    color: pal.bannerBg,
-    borderColor: pal.bannerBorder,
-    borderWidth: 0.75,
-  });
-
-  page.drawText(sanitizePdfText(ban.primaryText), {
-    x: px(ban.x) + 8,
-    y: py(ban.y + 0.18),
-    size: 8.2,
-    font: fontBold,
-    color: pal.ink,
-  });
-
-  page.drawText(sanitizePdfText(ban.secondaryText), {
-    x: px(ban.x) + 8,
-    y: py(ban.y + 0.35),
-    size: 7.4,
-    font: fontRegular,
-    color: pal.muted,
-  });
+  // ---------------- INSTRUCTION BANNER — shared draw-op stream ----------------
+  drawOpsToPdf(emitBannerOps({ config, solution, layout }), opCtx);
 
   // ---------------- TARGET CELLS — shared draw-op stream ----------------
   for (const cell of layout.cells) {
