@@ -84,12 +84,10 @@ describe('Storage, URL Codec, and Backup Export/Import', () => {
   });
 
   it('persists templateId across URL query and schemaVersion 1 backups cleanly', () => {
-    // Default Classic Diamond omits tpl parameter from share URLs
     const classicQs = encodeConfigToQuery(DEFAULT_CONFIG);
     expect(classicQs).not.toContain('tpl=');
     expect(decodeConfigFromQuery(`?${classicQs}`)?.templateId).toBe('classic-diamond');
 
-    // Click-Calibrated Grid round-trips through URL query and v1 JSON backups
     const clickCfg = {
       ...DEFAULT_CONFIG,
       templateId: 'click-calibrated' as const,
@@ -116,11 +114,9 @@ describe('Storage, URL Codec, and Backup Export/Import', () => {
   });
 
   it('falls back safely to classic-diamond for legacy, unknown, or iron-sights click-calibrated configs', () => {
-    // Pre-registry URL without tpl or unknown tpl resolves to classic-diamond
     expect(decodeConfigFromQuery('?zd=15')?.templateId).toBe('classic-diamond');
     expect(decodeConfigFromQuery('?zd=15&tpl=unknown-template')?.templateId).toBe('classic-diamond');
 
-    // Legacy profile in schemaVersion 1 backup without templateId or with unknown templateId
     const legacyBackup = JSON.stringify({
       schemaVersion: 1,
       app: 'ZeroSheet',
@@ -148,19 +144,16 @@ describe('Storage, URL Codec, and Backup Export/Import', () => {
       expect(parsed.payload.profiles[1].config.templateId).toBe('classic-diamond');
     }
 
-    // Iron sights + click-calibrated falls back to classic-diamond without mutating clickValueId
     const ironUrl = decodeConfigFromQuery('?zd=15&tpl=click-calibrated&ck=none');
     expect(ironUrl).not.toBeNull();
     expect(ironUrl!.templateId).toBe('classic-diamond');
     expect(ironUrl!.clickValueId).toBe('none');
 
-    // Bogus clickValueId + click-calibrated falls back to classic-diamond AND resets bogus ck
     const bogusUrl = decodeConfigFromQuery('?zd=15&tpl=click-calibrated&ck=bogus');
     expect(bogusUrl).not.toBeNull();
     expect(bogusUrl!.templateId).toBe('classic-diamond');
     expect(bogusUrl!.clickValueId).toBe(DEFAULT_CONFIG.clickValueId);
 
-    // Direct sanitizeConfig call behaves identically
     const directSanitized = sanitizeConfig({ templateId: 'click-calibrated', clickValueId: 'none' });
     expect(directSanitized.templateId).toBe('classic-diamond');
     expect(directSanitized.clickValueId).toBe('none');

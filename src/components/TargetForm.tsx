@@ -384,7 +384,6 @@ export function TargetForm({
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
         <h2 className="mb-3 text-sm font-semibold text-slate-900">2. Target Sheet &amp; Print</h2>
 
-        {/* Target Template */}
         <fieldset className="mb-3.5">
           <legend className="mb-1.5 text-xs font-semibold text-slate-700">Target Template</legend>
           <div className="grid grid-cols-1 gap-2">

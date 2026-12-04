@@ -57,15 +57,9 @@ export default function App() {
   }, [config]);
 
   const updateConfig = (patch: Partial<TargetConfig>) => {
-    const affectsTemplateGuard =
-      'templateId' in patch || 'clickValueId' in patch || 'sightPresetId' in patch;
-    if (affectsTemplateGuard) {
-      const { nextConfig, notice } = resolveTemplateUiTransition(config, patch);
-      setConfig(nextConfig);
-      setTemplateNotice(notice);
-      return;
-    }
-    setConfig((prev) => ({ ...prev, ...patch }));
+    const { nextConfig, notice } = resolveTemplateUiTransition(config, patch, templateNotice);
+    setConfig(nextConfig);
+    setTemplateNotice(notice);
   };
 
   const announce = (msg: string, showToast = false) => {

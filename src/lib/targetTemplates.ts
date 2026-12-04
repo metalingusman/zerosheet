@@ -1,4 +1,4 @@
-import { CLICK_VALUE_OPTIONS, findClickOption } from '../data/presets';
+import { findClickOption, formatClickOptionShortLabel } from '../data/presets';
 import type {
   ClickGridSpec,
   ClickValueOption,
@@ -10,27 +10,25 @@ import type {
 export interface TargetTemplateMeta {
   id: TargetTemplateId;
   label: string;
-  shortLabel: string;
   description: string;
   requiresOpticClicks: boolean;
 }
 
 export const DEFAULT_TEMPLATE_ID: TargetTemplateId = 'classic-diamond';
 
-export const CLICK_GRID_LADDER = [1, 2, 5, 10, 20, 25, 50] as const;
+const INCHES_PER_YARD = 36;
+const CLICK_GRID_LADDER = [1, 2, 5, 10, 20, 25, 50] as const;
 
 export const TARGET_TEMPLATES: readonly TargetTemplateMeta[] = [
   {
     id: 'classic-diamond',
     label: 'Classic Diamond Grid',
-    shortLabel: 'Classic Diamond',
     description: '1.00" / 25 mm reference grid with hollow diamond aiming point',
     requiresOpticClicks: false,
   },
   {
     id: 'click-calibrated',
     label: 'Click-Calibrated Grid',
-    shortLabel: 'Click Grid',
     description: 'Squares sized directly to your optic clicks at shooting distance',
     requiresOpticClicks: true,
   },
@@ -44,13 +42,13 @@ export function getTargetTemplate(id: TargetTemplateId): TargetTemplateMeta {
   return TARGET_TEMPLATES.find((t) => t.id === id) ?? TARGET_TEMPLATES[0];
 }
 
-export function hasCalibratedClicks(clickValueId: string): boolean {
+function hasCalibratedClicks(clickValueId: string): boolean {
   const opt = findClickOption(clickValueId);
   return Boolean(opt && opt.valuePerClick > 0);
 }
 
 export function isValidClickValueId(clickValueId: unknown): clickValueId is string {
-  return typeof clickValueId === 'string' && CLICK_VALUE_OPTIONS.some((c) => c.id === clickValueId);
+  return typeof clickValueId === 'string' && findClickOption(clickValueId) !== undefined;
 }
 
 export function defaultCalibratedClickId(units: UnitSystem): string {
@@ -90,8 +88,7 @@ export function computeClickGridSpec(opts: {
     return null;
   }
 
-  // Exact trigonometric inverse of ballistics.ts Math.atan2(yIn / 12, distYds * 3)
-  const singleClickIn = shootingDistYds * 36 * Math.tan(clickAngleRad(clickOption));
+  const singleClickIn = shootingDistYds * INCHES_PER_YARD * Math.tan(clickAngleRad(clickOption));
   const clicksPerSquare =
     CLICK_GRID_LADDER.find((m) => m * singleClickIn >= 0.25) ??
     CLICK_GRID_LADDER[CLICK_GRID_LADDER.length - 1];
@@ -117,7 +114,31 @@ export function computeClickGridSpec(opts: {
     gridStepIn,
     majorStepSquares,
     labelStepSquares,
-    clickUnitLabel: clickOption.label.split(' (')[0],
+  };
+}
+
+/**
+ * Resolves the active template ID and, when Click-Calibrated Grid is active,
+ * computes its grid spec at the active shooting distance.
+ */
+export function resolveClickGridForConfig(
+  config: Pick<
+    TargetConfig,
+    'templateId' | 'clickValueId' | 'zeroMode' | 'targetDistanceYds' | 'zeroDistanceYds'
+  >,
+): { templateId: TargetTemplateId; clickGrid: ClickGridSpec | null } {
+  const templateId = resolveEffectiveTemplateId(config);
+  if (templateId !== 'click-calibrated') {
+    return { templateId, clickGrid: null };
+  }
+  const shootingDistYds =
+    config.zeroMode === 'offset' ? config.targetDistanceYds : config.zeroDistanceYds;
+  return {
+    templateId,
+    clickGrid: computeClickGridSpec({
+      shootingDistYds,
+      clickValueId: config.clickValueId,
+    }),
   };
 }
 
@@ -133,16 +154,23 @@ export interface TemplateTransitionResult {
 export function resolveTemplateUiTransition(
   prev: TargetConfig,
   patch: Partial<TargetConfig>,
+  currentNotice: string | null = null,
 ): TemplateTransitionResult {
   const candidate: TargetConfig = { ...prev, ...patch };
-  let notice: string | null = null;
+  const affectsGuard =
+    'templateId' in patch || 'clickValueId' in patch || 'sightPresetId' in patch;
+  if (!affectsGuard) {
+    return { nextConfig: candidate, notice: currentNotice };
+  }
 
+  let notice: string | null = null;
   const switchingToClickTemplate =
     patch.templateId === 'click-calibrated' && prev.templateId !== 'click-calibrated';
 
   if (switchingToClickTemplate && !hasCalibratedClicks(candidate.clickValueId)) {
     const nextClickId = defaultCalibratedClickId(candidate.units);
-    const nextClickLabel = findClickOption(nextClickId)?.label.split(' (')[0] ?? nextClickId;
+    const nextClickOpt = findClickOption(nextClickId);
+    const nextClickLabel = nextClickOpt ? formatClickOptionShortLabel(nextClickOpt) : nextClickId;
     candidate.clickValueId = nextClickId;
     if (candidate.sightPresetId === 'iron-sights') {
       candidate.sightPresetId = 'custom';

@@ -535,125 +535,120 @@ function emitClickCalibratedGridOps(opts: {
 
   const formatClickLabel = (clicks: number) =>
     clicks === 0 ? '0c' : `${clicks > 0 ? '+' : ''}${clicks}c`;
+  const inXBounds = (gx: number) => gx >= left + 0.22 && gx <= right - 0.22;
+  const inYBounds = (gy: number) => gy >= top + 0.14 && gy <= bottom - 0.16;
 
-  // Vertical grid lines radiating from gridCenterX
-  const iMin = -Math.floor((cell.gridCenterX - left - borderEps) / step);
-  const iMax = Math.floor((right - cell.gridCenterX - borderEps) / step);
-  const hasVerticalStrideMatch = (() => {
-    for (let i = iMin; i <= iMax; i += 1) {
-      if (i === 0 || i % clickGrid.labelStepSquares !== 0) continue;
-      const gx = cell.gridCenterX + i * step;
-      if (gx >= left + 0.22 && gx <= right - 0.22) return true;
+  const resolveLabelStride = (
+    minIdx: number,
+    maxIdx: number,
+    coordAt: (idx: number) => number,
+    inBounds: (coord: number) => boolean,
+  ): number => {
+    const stride = clickGrid.labelStepSquares;
+    const kMin = Math.ceil(minIdx / stride);
+    const kMax = Math.floor(maxIdx / stride);
+    for (let k = kMin; k <= kMax; k += 1) {
+      if (k !== 0 && inBounds(coordAt(k * stride))) {
+        return stride;
+      }
     }
-    return false;
-  })();
-  const vLabelStride = hasVerticalStrideMatch ? clickGrid.labelStepSquares : 1;
+    return 1;
+  };
 
-  // Pass 1: all vertical and horizontal grid lines (no labels yet so lines never strike through masks)
-  for (let i = iMin; i <= iMax; i += 1) {
-    const gx = cell.gridCenterX + i * step;
-    const isZero = i === 0;
-    const isMajor = isZero || i % clickGrid.majorStepSquares === 0;
+  const pushGridLine = (x1: number, y1: number, x2: number, y2: number, idx: number) => {
+    const isMajor = idx === 0 || idx % clickGrid.majorStepSquares === 0;
     ops.push({
       kind: 'line',
-      x1: gx,
-      y1: top,
-      x2: gx,
-      y2: bottom,
+      x1,
+      y1,
+      x2,
+      y2,
       stroke: isMajor ? colors.gridAxis : colors.gridLine,
       width: isMajor ? majorWidth : minorWidth,
     });
-  }
+  };
 
-  // Horizontal grid lines radiating from POI (in Offset mode) or cell center (in Direct mode)
+  const pushMaskedClickLabel = (params: {
+    clicks: number;
+    maskY: number;
+    textX: number;
+    baselineY: number;
+    anchor: 'start' | 'middle';
+    isZero: boolean;
+  }) => {
+    const label = formatClickLabel(params.clicks);
+    const maskW = label.length * 0.046 + 0.04;
+    const maskX = params.anchor === 'middle' ? params.textX - maskW / 2 : params.textX - 0.015;
+    ops.push(
+      {
+        kind: 'rect',
+        x: maskX,
+        y: params.maskY,
+        width: maskW,
+        height: 0.085,
+        fill: colors.white,
+      },
+      {
+        kind: 'text',
+        text: label,
+        x: params.textX,
+        baselineY: params.baselineY,
+        anchor: params.anchor,
+        size: labelSize,
+        font: params.isZero ? 'monoBold' : 'mono',
+        fill: params.isZero ? colors.poiStroke : colors.muted,
+      },
+    );
+  };
+
+  const iMin = -Math.floor((cell.gridCenterX - left - borderEps) / step);
+  const iMax = Math.floor((right - cell.gridCenterX - borderEps) / step);
   const originY = isOffsetZero ? cell.poiY : cell.gridCenterY;
   const jMin = -Math.floor((bottom - originY - borderEps) / step);
   const jMax = Math.floor((originY - top - borderEps) / step);
-  const hasHorizontalStrideMatch = (() => {
-    for (let j = jMin; j <= jMax; j += 1) {
-      if (j === 0 || j % clickGrid.labelStepSquares !== 0) continue;
-      const gy = originY - j * step;
-      if (gy >= top + 0.14 && gy <= bottom - 0.16) return true;
-    }
-    return false;
-  })();
-  const hLabelStride = hasHorizontalStrideMatch ? clickGrid.labelStepSquares : 1;
 
-  for (let j = jMin; j <= jMax; j += 1) {
-    const gy = originY - j * step;
-    const isZero = j === 0;
-    const isMajor = isZero || j % clickGrid.majorStepSquares === 0;
-    ops.push({
-      kind: 'line',
-      x1: left,
-      y1: gy,
-      x2: right,
-      y2: gy,
-      stroke: isMajor ? colors.gridAxis : colors.gridLine,
-      width: isMajor ? majorWidth : minorWidth,
-    });
-  }
+  const vCoord = (i: number) => cell.gridCenterX + i * step;
+  const hCoord = (j: number) => originY - j * step;
+  const vLabelStride = resolveLabelStride(iMin, iMax, vCoord, inXBounds);
+  const hLabelStride = resolveLabelStride(jMin, jMax, hCoord, inYBounds);
 
-  // Pass 2: masked click-count labels on top of all grid lines
   for (let i = iMin; i <= iMax; i += 1) {
-    const gx = cell.gridCenterX + i * step;
-    if (i !== 0 && i % vLabelStride === 0 && gx >= left + 0.22 && gx <= right - 0.22) {
-      const label = formatClickLabel(i * clickGrid.clicksPerSquare);
-      const maskW = label.length * 0.046 + 0.04;
-      ops.push(
-        {
-          kind: 'rect',
-          x: gx - maskW / 2,
-          y: bottom - 0.115,
-          width: maskW,
-          height: 0.085,
-          fill: colors.white,
-        },
-        {
-          kind: 'text',
-          text: label,
-          x: gx,
-          baselineY: bottom - 0.05,
-          anchor: 'middle',
-          size: labelSize,
-          font: 'mono',
-          fill: colors.muted,
-        },
-      );
+    const gx = vCoord(i);
+    pushGridLine(gx, top, gx, bottom, i);
+  }
+  for (let j = jMin; j <= jMax; j += 1) {
+    const gy = hCoord(j);
+    pushGridLine(left, gy, right, gy, j);
+  }
+
+  for (let i = Math.ceil(iMin / vLabelStride) * vLabelStride; i <= iMax; i += vLabelStride) {
+    const gx = vCoord(i);
+    if (i !== 0 && inXBounds(gx)) {
+      pushMaskedClickLabel({
+        clicks: i * clickGrid.clicksPerSquare,
+        maskY: bottom - 0.115,
+        textX: gx,
+        baselineY: bottom - 0.05,
+        anchor: 'middle',
+        isZero: false,
+      });
     }
   }
 
   for (let j = jMin; j <= jMax; j += 1) {
-    const gy = originY - j * step;
+    const gy = hCoord(j);
     const isZero = j === 0;
     const shouldLabel =
-      ((isOffsetZero && isZero) || (j !== 0 && j % hLabelStride === 0)) &&
-      gy >= top + 0.14 &&
-      gy <= bottom - 0.16;
+      ((isOffsetZero && isZero) || (j !== 0 && j % hLabelStride === 0)) && inYBounds(gy);
     if (shouldLabel) {
-      const label = formatClickLabel(j * clickGrid.clicksPerSquare);
-      const labelX = left + 0.05;
-      const maskW = label.length * 0.046 + 0.04;
-      ops.push(
-        {
-          kind: 'rect',
-          x: labelX - 0.015,
-          y: gy - 0.04,
-          width: maskW,
-          height: 0.085,
-          fill: colors.white,
-        },
-        {
-          kind: 'text',
-          text: label,
-          x: labelX,
-          baselineY: gy + 0.025,
-          anchor: 'start',
-          size: labelSize,
-          font: isZero ? 'monoBold' : 'mono',
-          fill: isZero ? colors.poiStroke : colors.muted,
-        },
-      );
+      pushMaskedClickLabel({
+        clicks: j * clickGrid.clicksPerSquare,
+        maskY: gy - 0.04,
+        textX: left + 0.05,
+        baselineY: gy + 0.025,
+        anchor: 'start',
+        isZero,
+      });
     }
   }
 }

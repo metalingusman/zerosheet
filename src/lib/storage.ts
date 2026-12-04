@@ -139,10 +139,13 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
     merged.colorMode = 'bw';
   }
 
-  // Resolve effective template before defaulting invalid clickValueId so unknown click values
-  // paired with click-calibrated safely fall back to classic-diamond instead of silently switching.
-  merged.templateId = resolveEffectiveTemplateId(merged);
-  if (!isValidClickValueId(merged.clickValueId)) {
+  // Resolve effective template before defaulting invalid clickValueId
+  const rawClickValueId = merged.clickValueId;
+  merged.templateId = resolveEffectiveTemplateId({
+    templateId: merged.templateId,
+    clickValueId: rawClickValueId,
+  });
+  if (!isValidClickValueId(rawClickValueId)) {
     merged.clickValueId = DEFAULT_CONFIG.clickValueId;
   }
 

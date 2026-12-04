@@ -1,15 +1,16 @@
-import { findClickOption, PAPER_SIZES } from '../data/presets';
+import { findClickOption, formatClickOptionShortLabel, PAPER_SIZES } from '../data/presets';
 import type {
   BallisticSolution,
   ClickGridSpec,
   TargetConfig,
   TargetTemplateId,
 } from '../types/target';
-import { computeClickGridSpec, resolveEffectiveTemplateId } from './targetTemplates';
+import { resolveClickGridForConfig } from './targetTemplates';
 import {
   formatAbsOffset,
   formatDistance,
   formatDistanceShort,
+  formatExactLength,
   formatHoldInstruction,
   formatSightHeight,
   formatSignedOffset,
@@ -116,11 +117,7 @@ export function computeTargetLayout(
   const shootingDistYds =
     config.zeroMode === 'offset' ? config.targetDistanceYds : config.zeroDistanceYds;
 
-  const templateId = resolveEffectiveTemplateId(config);
-  const clickGrid =
-    templateId === 'click-calibrated'
-      ? computeClickGridSpec({ shootingDistYds, clickValueId: config.clickValueId })
-      : null;
+  const { templateId, clickGrid } = resolveClickGridForConfig(config);
 
   // Header geometry
   const headerY = marginIn;
@@ -140,7 +137,7 @@ export function computeTargetLayout(
 
   const clickOpt = findClickOption(config.clickValueId);
   const clickSummary =
-    clickOpt && clickOpt.valuePerClick > 0 ? clickOpt.label.split(' (')[0] : 'Iron Sights';
+    clickOpt && clickOpt.valuePerClick > 0 ? formatClickOptionShortLabel(clickOpt) : 'Iron Sights';
 
   const descriptorPart = config.loadDescriptor.trim() ? ` ${config.loadDescriptor.trim()}` : '';
   const subtitle = `${config.caliberLabel} ${config.bulletWeightGr}gr${descriptorPart}  •  ${formatVelocity(config.muzzleVelocityFps, config.units)}  •  HOB ${formatSightHeight(config.sightHeightIn, config.units)}  •  ${clickSummary}`;
@@ -160,10 +157,7 @@ export function computeTargetLayout(
   const gridLabel = config.units === 'metric' ? '25 mm' : '1.00"';
   let secondaryText: string;
   if (templateId === 'click-calibrated' && clickGrid) {
-    const stepSizeLabel =
-      config.units === 'metric'
-        ? `${(clickGrid.gridStepIn * 25.4).toFixed(1)} mm`
-        : `${clickGrid.gridStepIn.toFixed(2)}"`;
+    const stepSizeLabel = formatExactLength(clickGrid.gridStepIn, config.units);
     const clickNoun = clickGrid.clicksPerSquare === 1 ? 'click' : 'clicks';
     const detail = isOffsetZero
       ? '0c on POI'

@@ -307,3 +307,7 @@ export function findSightPreset(id: string): SightPreset | undefined {
 export function findClickOption(id: string): ClickValueOption | undefined {
   return CLICK_VALUE_OPTIONS.find((c) => c.id === id);
 }
+
+export function formatClickOptionShortLabel(option: Pick<ClickValueOption, 'label'>): string {
+  return option.label.split(' (')[0];
+}

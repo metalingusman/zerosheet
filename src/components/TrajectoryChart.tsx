@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { BallisticSolution, TargetConfig, TrajectoryPoint } from '../types/target';
-import { computeClickGridSpec, resolveEffectiveTemplateId } from '../lib/targetTemplates';
+import { resolveClickGridForConfig } from '../lib/targetTemplates';
 import {
   formatDistance,
   formatDistanceShort,
+  formatExactLength,
   formatHoldInstruction,
   formatSignedOffset,
   formatVelocity,
@@ -85,6 +86,21 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
     };
   }, [solution.curve, config.units]);
 
+  const { clickGrid, clickGridSizeLabel } = useMemo(() => {
+    const { clickGrid: grid } = resolveClickGridForConfig(config);
+    return {
+      clickGrid: grid,
+      clickGridSizeLabel: grid ? formatExactLength(grid.gridStepIn, config.units) : null,
+    };
+  }, [
+    config.templateId,
+    config.clickValueId,
+    config.zeroMode,
+    config.targetDistanceYds,
+    config.zeroDistanceYds,
+    config.units,
+  ]);
+
   if (!chartData) return null;
 
   const activePoint: TrajectoryPoint =
@@ -122,22 +138,6 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
   const offsetX = chartData.xOf(config.targetDistanceYds);
   const offsetY = chartData.yOf(offsetTargetVal);
   const unitSuffix = config.units === 'metric' ? 'cm' : '"';
-
-  const effectiveTemplateId = resolveEffectiveTemplateId(config);
-  const activeShootingDistYds =
-    config.zeroMode === 'offset' ? config.targetDistanceYds : config.zeroDistanceYds;
-  const clickGrid =
-    effectiveTemplateId === 'click-calibrated'
-      ? computeClickGridSpec({
-          shootingDistYds: activeShootingDistYds,
-          clickValueId: config.clickValueId,
-        })
-      : null;
-  const clickGridSizeLabel = clickGrid
-    ? config.units === 'metric'
-      ? `${(clickGrid.gridStepIn * 25.4).toFixed(1)} mm`
-      : `${clickGrid.gridStepIn.toFixed(2)}"`
-    : null;
 
   return (
     <section

@@ -3,8 +3,8 @@ import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { DEFAULT_CONFIG } from '../data/presets';
 import { solveBallistics } from './ballistics';
 import { snapshotPdf } from './goldens/pdfStream';
-import { generateTargetPdf } from './pdfGenerator';
-import { computeTargetLayout } from './targetLayout';
+import { generateTargetPdf, sanitizePdfText } from './pdfGenerator';
+import { computeTargetLayout, type TargetCell } from './targetLayout';
 import type { TargetConfig } from '../types/target';
 
 interface PdfSegment {
@@ -72,7 +72,6 @@ function extractScaleBoxWidthPt(instructions: string[], scaleBoxTopPt: number): 
     const cm = instructions[i].match(/^1 0 0 1 (-?[\d.]+) (-?[\d.]+) cm$/);
     if (!cm || (Number(cm[1]) === 0 && Number(cm[2]) === 0)) continue;
     const ty = Number(cm[2]);
-    // Scan past any identity 1 0 0 1 0 0 cm transforms inside the graphics block
     let j = i + 1;
     while (j < instructions.length && instructions[j] === '1 0 0 1 0 0 cm') {
       j += 1;
@@ -100,6 +99,20 @@ function sortedUnique(values: number[], eps = 1e-3): number[] {
     }
   }
   return out;
+}
+
+function extractVerticalGridXs(segs: PdfSegment[], cell: TargetCell): number[] {
+  return sortedUnique(
+    segs
+      .filter(
+        (s) =>
+          Math.abs(s.x1 - s.x2) < 0.01 &&
+          Math.abs(Math.abs(s.y2 - s.y1) - cell.height * 72) < 0.5 &&
+          s.x1 > cell.x * 72 + 1 &&
+          s.x1 < (cell.x + cell.width) * 72 - 1
+      )
+      .map((s) => s.x1)
+  );
 }
 
 describe('Vector PDF Target Generator', () => {
@@ -172,17 +185,7 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     const pageH = layout.pageHeightIn * 72;
     const cell = layout.cells[0];
 
-    const vGridXs = sortedUnique(
-      segs
-        .filter(
-          (s) =>
-            Math.abs(s.x1 - s.x2) < 0.01 &&
-            Math.abs(Math.abs(s.y2 - s.y1) - cell.height * 72) < 0.5 &&
-            s.x1 > cell.x * 72 + 1 &&
-            s.x1 < (cell.x + cell.width) * 72 - 1
-        )
-        .map((s) => s.x1)
-    );
+    const vGridXs = extractVerticalGridXs(segs, cell);
     expect(vGridXs.length).toBeGreaterThan(8);
     const expectedStepIn = 25 * 36 * Math.tan(Math.PI / (180 * 60));
     const measuredStepIn = (vGridXs[1] - vGridXs[0]) / 72;
@@ -213,17 +216,7 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     const segs = extractPdfSegments(instructions);
     const cell = layout.cells[0];
 
-    const vGridXs = sortedUnique(
-      segs
-        .filter(
-          (s) =>
-            Math.abs(s.x1 - s.x2) < 0.01 &&
-            Math.abs(Math.abs(s.y2 - s.y1) - cell.height * 72) < 0.5 &&
-            s.x1 > cell.x * 72 + 1 &&
-            s.x1 < (cell.x + cell.width) * 72 - 1
-        )
-        .map((s) => s.x1)
-    );
+    const vGridXs = extractVerticalGridXs(segs, cell);
     const expectedStepIn = 5 * 10 * 36 * Math.tan(Math.PI / (180 * 60));
     expect(Math.abs((vGridXs[1] - vGridXs[0]) / 72 - expectedStepIn)).toBeLessThan(0.001);
 
@@ -293,17 +286,7 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     const pageH = layout.pageHeightIn * 72;
     const cell = layout.cells[0];
 
-    const vGridXs = sortedUnique(
-      segs
-        .filter(
-          (s) =>
-            Math.abs(s.x1 - s.x2) < 0.01 &&
-            Math.abs(Math.abs(s.y2 - s.y1) - cell.height * 72) < 0.5 &&
-            s.x1 > cell.x * 72 + 1 &&
-            s.x1 < (cell.x + cell.width) * 72 - 1
-        )
-        .map((s) => s.x1)
-    );
+    const vGridXs = extractVerticalGridXs(segs, cell);
     const expectedStepIn = 12.5 / 25.4;
     expect(Math.abs((vGridXs[1] - vGridXs[0]) / 72 - expectedStepIn)).toBeLessThan(0.001);
 
@@ -366,10 +349,9 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     for (const cfg of cases) {
       const layout = computeTargetLayout(cfg, solveBallistics(cfg));
       const sec = layout.instructionBanner.secondaryText;
-      // Only allowed non-Latin1 character is the bullet separator intentionally mapped by sanitizePdfText
       const unsupportedOutsideBullet = sec.replace(/•/g, '').replace(/[\x20-\x7E\xA0-\xFF]/g, '');
       expect(unsupportedOutsideBullet).toBe('');
-      const sanitized = sec.replace(/×/g, 'x').replace(/•/g, '|').replace(/—|–/g, '-');
+      const sanitized = sanitizePdfText(sec);
       expect(font.widthOfTextAtSize(sanitized, 7.6)).toBeLessThan(layout.instructionBanner.width * 72 - 16);
     }
   });

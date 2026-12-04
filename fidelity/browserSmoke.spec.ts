@@ -158,7 +158,6 @@ test.describe('ZeroSheet built app smoke', () => {
       expect(body).not.toMatch(PDF_LIB_BUNDLE_MARKERS);
     }
 
-    // Select Click-Calibrated Grid from the top-level Target Template selector
     await page.getByRole('radio', { name: /Click-Calibrated Grid/i }).check();
 
     const topClickSelect = page.locator('#template-click-value');
@@ -168,7 +167,6 @@ test.describe('ZeroSheet built app smoke', () => {
     await expect(previewSvg).toContainText('-10c');
     await expect(previewSvg).toContainText('Click grid: 1 sq = 2 clicks');
 
-    // Open Fine-Tuning and switch to Iron Sights -> guards back to Classic Diamond Grid
     await page.locator('details.disclosure-panel summary').click();
     await page.getByRole('radio', { name: /Iron Sights/i }).check();
 
@@ -176,7 +174,6 @@ test.describe('ZeroSheet built app smoke', () => {
     await expect(topClickSelect).toBeHidden();
     await expect(page.getByText(/Switched back to Classic Diamond Grid/i)).toBeVisible();
 
-    // Selecting Click-Calibrated Grid while on Iron Sights auto-switches to 1 MOA preserving HOB
     await page.getByRole('radio', { name: /Click-Calibrated Grid/i }).check();
     await expect(topClickSelect).toBeVisible();
     await expect(topClickSelect).toHaveValue('1-moa');

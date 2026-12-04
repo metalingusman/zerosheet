@@ -23,8 +23,6 @@ export interface ClickGridSpec {
   majorStepSquares: number;
   /** Default axis click-count label stride measured in grid squares */
   labelStepSquares: number;
-  /** Short click value label (e.g. "1 MOA", "0.1 MRAD") */
-  clickUnitLabel: string;
 }
 
 export interface AmmoPreset {

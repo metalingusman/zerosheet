@@ -41,17 +41,22 @@ describe('Target Template Registry', () => {
 });
 
 describe('computeClickGridSpec', () => {
-  it('AE1: 25 yd + 1 MOA picks 1 click/sq (~0.2618") with major lines every 5 clicks', () => {
+  it('25 yd + 1 MOA picks 1 click/sq (~0.2618") with major lines every 5 clicks and inverse-consistent trig', () => {
     const spec = computeClickGridSpec({ shootingDistYds: 25, clickValueId: '1-moa' });
     expect(spec).not.toBeNull();
     expect(spec!.clicksPerSquare).toBe(1);
-    expect(spec!.singleClickIn).toBeCloseTo(25 * 36 * Math.tan(Math.PI / (180 * 60)), 6);
+    const clickAngleRad = Math.PI / (180 * 60);
+    expect(spec!.singleClickIn).toBeCloseTo(25 * 36 * Math.tan(clickAngleRad), 6);
+    expect(Math.atan2(spec!.gridStepIn / 12, 25 * 3)).toBeCloseTo(
+      spec!.clicksPerSquare * clickAngleRad,
+      10,
+    );
     expect(spec!.gridStepIn).toBeCloseTo(0.2618, 4);
     expect(spec!.majorStepSquares).toBe(5);
     expect(spec!.labelStepSquares).toBe(5);
   });
 
-  it('AE2: 10 yd + 1 MOA picks 5 clicks/sq (~0.5236") with major lines every 2 squares (10c)', () => {
+  it('10 yd + 1 MOA picks 5 clicks/sq (~0.5236") with major lines every 2 squares (10c)', () => {
     const spec = computeClickGridSpec({ shootingDistYds: 10, clickValueId: '1-moa' });
     expect(spec).not.toBeNull();
     expect(spec!.clicksPerSquare).toBe(5);
@@ -60,7 +65,7 @@ describe('computeClickGridSpec', () => {
     expect(spec!.labelStepSquares).toBe(1);
   });
 
-  it('AE4: 25 m + 0.1 MRAD picks 5 clicks/sq (12.5 mm ≈ 0.4921")', () => {
+  it('25 m + 0.1 MRAD picks 5 clicks/sq (12.5 mm ≈ 0.4921")', () => {
     const dist25mInYds = 25 / 0.9144;
     const spec = computeClickGridSpec({
       shootingDistYds: dist25mInYds,
@@ -99,7 +104,7 @@ describe('computeClickGridSpec', () => {
 });
 
 describe('resolveTemplateUiTransition (bidirectional Iron Sights guard)', () => {
-  it('AE5: selecting click-calibrated while on Iron Sights switches clicks and sightPresetId preserving HOB', () => {
+  it('selecting click-calibrated while on Iron Sights switches clicks and sightPresetId preserving HOB', () => {
     const prev = {
       ...DEFAULT_CONFIG,
       templateId: 'classic-diamond' as const,
@@ -122,7 +127,7 @@ describe('resolveTemplateUiTransition (bidirectional Iron Sights guard)', () => 
     expect(metricRes.notice).toContain('0.1 MRAD');
   });
 
-  it('AE5: changing clickValueId to none or Sight Type to iron-sights reverts to classic-diamond', () => {
+  it('changing clickValueId to none or Sight Type to iron-sights reverts to classic-diamond', () => {
     const active = {
       ...DEFAULT_CONFIG,
       templateId: 'click-calibrated' as const,
@@ -132,6 +137,12 @@ describe('resolveTemplateUiTransition (bidirectional Iron Sights guard)', () => 
     expect(viaClick.nextConfig.templateId).toBe('classic-diamond');
     expect(viaClick.nextConfig.clickValueId).toBe('none');
     expect(viaClick.notice).toContain('Classic Diamond');
+
+    const nonTemplatePatch = resolveTemplateUiTransition(viaClick.nextConfig, { zeroDistanceYds: 20 }, viaClick.notice);
+    expect(nonTemplatePatch.notice).toBe(viaClick.notice);
+
+    const nextTemplatePatch = resolveTemplateUiTransition(viaClick.nextConfig, { templateId: 'classic-diamond' }, viaClick.notice);
+    expect(nextTemplatePatch.notice).toBeNull();
 
     const viaSight = resolveTemplateUiTransition(active, {
       sightPresetId: 'iron-sights',
