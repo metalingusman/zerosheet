@@ -1,0 +1,142 @@
+# AGENTS.md — ZeroSheet Coding Agent Guide
+
+> **Authoritative agent instructions for the ZeroSheet repository.**
+> `CLAUDE.md` points here so all coding agents share a single source of truth.
+
+## 1. Project Overview
+
+**ZeroSheet** is a client-side web application (Vite + React + TypeScript + Tailwind CSS v4) that generates **exact 1:1 scale vector PDF** pistol zeroing targets (`72 pt/in`) and calculates external ballistic holdovers using a 4th-order Runge-Kutta (RK4) **G1 drag solver**.
+
+The app runs with zero backend, persists user data in `localStorage` (with portable JSON backup/restore and URL query sharing), and ships as a multi-stage Docker container (`node:22-alpine` -> `nginx:1.27-alpine`).
+
+For full context before making non-trivial changes, read:
+- `docs/requirements.md` — Functional/non-functional requirements, v1 non-goals, and future roadmap.
+- `docs/decisions.md` — Architecture & Product Decision Records (ADR-001 through ADR-011).
+- `docs/architecture.md` — Ballistics equations, sign conventions, `72 pt/in` layout engine, and persistence/URL/backup schemas.
+
+---
+
+## 2. Repository Map
+
+```text
+.
+├── AGENTS.md                       # Authoritative agent instructions (this file)
+├── CLAUDE.md                       # Thin pointer to AGENTS.md
+├── README.md                       # User-facing quick start & docs index
+├── Dockerfile                      # Multi-stage build (node:22-alpine -> nginx:1.27-alpine)
+├── docker-compose.yml              # Local container service (zerosheet, port ${PORT:-8080}:80)
+├── nginx.conf                      # Static SPA server config, gzip, security headers
+├── docs/
+│   ├── requirements.md             # Product requirements, v1 non-goals, future ideas
+│   ├── decisions.md                # ADR log (why things are built the way they are)
+│   └── architecture.md             # Physics math, layout transforms, storage/URL/JSON schemas
+└── src/
+    ├── App.tsx                     # Root state, lazy PDF export, profile/custom-load/backup wiring
+    ├── index.css                   # Tailwind v4 + native <details>/<dialog> + container-query table CSS
+    ├── types/target.ts             # Core domain, ballistic, profile, and backup types
+    ├── data/presets.ts             # 17 built-in pistol loads (9 calibers), sight HOB, click & bullet presets
+    ├── lib/
+    │   ├── ballistics.ts           # G1 Mach-Cd table, RK4 integrator, secant zero solver, holdovers
+    │   ├── ballistics.test.ts      # Ballistic accuracy tests vs published pistol tables
+    │   ├── ammoEstimator.ts        # Custom load MV/BC interpolation & compact PDF descriptor builder
+    │   ├── ammoEstimator.test.ts   # Custom load estimation & formatting tests
+    │   ├── targetLayout.ts         # Single source of truth for 1:1 physical-inch sheet geometry
+    │   ├── pdfGenerator.ts         # Exact 72 pt/in vector PDF renderer (pdf-lib, lazy-loaded)
+    │   ├── pdfGenerator.test.ts    # Vector PDF page dimensions & multi-mode generation tests
+    │   ├── storage.ts              # localStorage persistence, URL query codec, JSON backup v1
+    │   ├── storage.test.ts         # URL round-trip & backup merge/replace/validation tests
+    │   └── units.ts                # Imperial/metric conversions & unambiguous holdover formatters
+    └── components/
+        ├── TargetForm.tsx          # Progressive-disclosure sidebar controls
+        ├── TargetPreview.tsx       # Live 1:1 SVG sheet preview (consumes targetLayout.ts)
+        ├── TrajectoryChart.tsx     # Interactive SVG bullet path chart with pointer inspection
+        ├── HoldoverTable.tsx       # Container-responsive accessible table + custom distance editor
+        ├── ProfileBar.tsx          # Saved pistol profiles, Share Link, Backup/Restore triggers
+        ├── CustomLoadDialog.tsx    # Native <dialog> modal for adding/editing custom pistol loads
+        └── BackupDialog.tsx        # Native <dialog> modal for JSON export & Merge/Replace import
+```
+
+---
+
+## 3. Commands
+
+On macOS with Homebrew, ensure `/opt/homebrew/bin` is on `PATH` when invoking Node/npm/Docker from non-interactive shells.
+
+```bash
+# Install dependencies
+npm install
+
+# Local dev server (Vite HMR)
+npm run dev
+
+# Run full Vitest suite (ballistics, estimator, PDF geometry, storage/backup)
+npm test
+
+# Type-check + production static build
+npm run build
+
+# Build and start local Docker container (http://localhost:8080)
+docker compose up -d --build
+
+# Check container health & HTTP response
+docker ps --filter name=zerosheet
+curl -sI http://localhost:8080/
+
+# Stop Docker container
+docker compose down
+```
+
+---
+
+## 4. Critical Engineering & Domain Invariants
+
+Never violate these invariants without an explicit user request and an updated ADR in `docs/decisions.md`:
+
+1. **1:1 SVG Preview & Vector PDF Lockstep**:
+   - `src/lib/targetLayout.ts` is the **single source of truth** for all physical sheet geometry (in inches, top-left origin).
+   - Both `src/components/TargetPreview.tsx` and `src/lib/pdfGenerator.ts` must consume `computeTargetLayout()` directly. Never duplicate layout math or let preview and PDF diverge.
+2. **Exact Physical Scale (`72 pt/in`)**:
+   - All PDF coordinates must remain exact physical inches converted via `PT_PER_IN = 72`.
+   - Grid squares must stay true `1.00"` (Imperial) or `25 mm` (`25 / 25.4"`) (Metric), and the top-right scale verification box must remain exact `1.00"` / `25 mm`.
+   - Keep `pdf-lib` behind dynamic `import('./lib/pdfGenerator')` in `App.tsx` so the initial bundle stays lightweight.
+3. **Unambiguous Ballistic Sign Conventions**:
+   - `poiOffsetIn > 0` means bullet impacts **HIGH** (above line of sight) -> shooter must **HOLD LOW** (or dial **DOWN**).
+   - `poiOffsetIn < 0` means bullet impacts **LOW** (below line of sight) -> shooter must **HOLD HIGH** (or dial **UP**).
+   - On an **Offset Zero** target (shooting at distance `T` to establish a zero at distance `Z`), the printed **POI** circle sits at `y(T)` relative to **POA** (negative `poiOffsetIn` places POI physically **below** POA on the sheet).
+   - Internal state (`TargetConfig`) always stores distances in **yards**, offsets/heights in **inches**, velocity in **fps**, and weights in **grains**; unit conversion happens only at UI/PDF boundaries via `src/lib/units.ts`.
+4. **PDF Font Encoding Safety**:
+   - `pdfGenerator.ts` uses PDF `StandardFonts` (WinAnsi encoding). Always pass dynamic text through `sanitizePdfText()` so Unicode glyphs (`×`, `•`, `—`, etc.) never throw WinAnsi encoding errors.
+5. **Pistol-Only Progressive-Disclosure UX**:
+   - The app must work cleanly out of the box with only **Zero Distance** (plus Target Distance in offset mode) and **Caliber & Bullet Weight**.
+   - Keep optional ballistic inputs (`Sight Height`, `Click Value`, `Muzzle Velocity`, `G1 BC`) inside the collapsed `<details>` panel or optional auto-estimated fields in `CustomLoadDialog`. Do not add rifle-only clutter (wind drift, Coriolis, atmospheric density altitude, spin drift) to the v1 UI.
+6. **Red-Dot-Friendly Contrast & Ink Restraint**:
+   - Default print mode is printer-friendly **B&W**.
+   - High-Vis color mode uses **Cyan/Teal (`POA`)** and **Amber/Orange (`POI`)** — intentionally avoiding red so red-dot optics never wash out against the aiming point.
+   - Aiming diamonds keep a crisp hollow white center for clear dot/front-sight contrast in both B&W and color modes.
+7. **Modern Web Platform & Accessibility Standards**:
+   - Use native `<dialog>` with `showModal()`, `aria-labelledby` pointing to an `<h1>`, `closedby="any"` + Safari pointer-bounds fallback, and `overscroll-behavior: contain` on `dialog:modal` and `dialog::backdrop` (never add `role="dialog"`, `aria-modal`, or body scroll locks).
+   - Use native `<details>`/`<summary>` for disclosure (no headings inside `<summary>`).
+   - Keep semantic `<form>`, `<fieldset>`/`<legend>`, `<label htmlFor>`, `type="button"` on non-submit buttons, and container-responsive `<table>` markup (`tabIndex={0}`, `role="region"`, `aria-labelledby`).
+8. **Backward-Compatible Persistence & Backup Schemas**:
+   - Do not break existing `localStorage` keys (`pistol-zero-profiles-v1`, `pistol-zero-last-config-v1`, `pistol-zero-custom-loads-v1`), URL query parameters (`storage.ts`), or `BackupPayload` `schemaVersion: 1`. If a breaking backup schema change is ever needed, bump `schemaVersion` and keep a v1 importer.
+
+---
+
+## 5. Strict QA & Verification Workflow
+
+Every code change must complete the applicable checks below before declaring work done:
+
+1. **Automated Tests & Production Build (Always Required)**:
+   - Run `npm test` — all unit tests must pass. Add or update Vitest coverage whenever changing physics (`ballistics.ts`), estimation (`ammoEstimator.ts`), layout/PDF (`pdfGenerator.ts`), or persistence/backup (`storage.ts`).
+   - Run `npm run build` — `tsc -b` and `vite build` must succeed with zero TypeScript errors and zero unexpected bundle regressions.
+2. **Visual PDF Verification (Required for Any Layout, Typography, Color, or PDF Drawing Change)**:
+   - Whenever modifying `src/lib/targetLayout.ts`, `src/lib/pdfGenerator.ts`, or `src/components/TargetPreview.tsx`, render sample PDFs covering the affected modes (e.g., Direct B&W Single, Offset Color 2-Up or 4-Up, and/or Custom Load header) to a temporary/scratch directory and **visually inspect the rendered PDF pages** to confirm:
+     - No overlapping labels, corner border collisions, or truncated header text.
+     - Crisp POA/POI separation and readable callout tags.
+     - Aligned grid lines, scale verification box, and holdover footer table.
+   - Never commit scratch PDF files into the repository.
+3. **Docker Container Verification (Required Before Wrapping Up User-Facing Changes)**:
+   - Rebuild and start the container with `docker compose up -d --build`.
+   - Confirm container health (`docker ps --filter name=zerosheet` shows `healthy`) and `curl -sI http://localhost:8080/` returns `HTTP/1.1 200 OK`.
+4. **Documentation Hygiene**:
+   - If you add a new requirement, architectural change, schema field, or design trade-off, update `docs/requirements.md`, `docs/architecture.md`, and append a new ADR entry to `docs/decisions.md`.
