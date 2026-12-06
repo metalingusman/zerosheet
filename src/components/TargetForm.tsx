@@ -9,6 +9,7 @@ import {
   findSightPreset,
 } from '../data/presets';
 import type {
+  AimingMarkSize,
   AmmoPreset,
   BallisticSolution,
   ColorMode,
@@ -19,6 +20,7 @@ import type {
   UnitSystem,
   ZeroMode,
 } from '../types/target';
+import { isSheetOffsetZero } from '../lib/targetLayout';
 import {
   PISTOL_CANONICAL_BOUNDS,
   clampToBound,
@@ -57,6 +59,28 @@ interface TargetFormProps {
 
 const QUICK_DISTANCES = [7, 10, 15, 25];
 
+const AIMING_MARK_OPTIONS: ReadonlyArray<{
+  id: AimingMarkSize;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'standard',
+    label: 'Standard',
+    description: 'Default 0.76" diamond',
+  },
+  {
+    id: 'large',
+    label: 'Large',
+    description: '1.90" bold diamond · 2–3.25 MOA',
+  },
+  {
+    id: 'xl',
+    label: 'XL (25 yd+)',
+    description: '3.20" bold diamond · 3.25–6 MOA',
+  },
+];
+
 export function TargetForm({
   config,
   solution,
@@ -71,6 +95,7 @@ export function TargetForm({
   const isMetric = config.units === 'metric';
   const distUnit = isMetric ? 'm' : 'yd';
   const displayBounds = getDisplayBounds(config.units);
+  const isOffsetZero = isSheetOffsetZero(config, solution);
 
   // Group ammo presets by caliber for clean <optgroup> scanning
   const ammoByCaliber = useMemo(() => {
@@ -583,6 +608,57 @@ export function TargetForm({
               </label>
             ))}
           </div>
+        </fieldset>
+
+        {/* Aiming Mark Size */}
+        <fieldset
+          className="mb-3.5"
+          aria-describedby={isOffsetZero ? 'aiming-mark-size-note' : undefined}
+        >
+          <legend className="mb-1.5 text-xs font-semibold text-slate-700">Aiming Mark Size</legend>
+          <div className="grid grid-cols-1 gap-2">
+            {AIMING_MARK_OPTIONS.map((opt) => {
+              const checked = config.aimingMarkSize === opt.id;
+              return (
+                <label
+                  key={opt.id}
+                  className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                    isOffsetZero
+                      ? checked
+                        ? 'cursor-not-allowed border-slate-300 bg-slate-100 text-slate-600 opacity-75'
+                        : 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500 opacity-60'
+                      : checked
+                        ? 'cursor-pointer border-cyan-600 bg-cyan-50/70 text-slate-950'
+                        : 'cursor-pointer border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="aimingMarkSize"
+                    value={opt.id}
+                    checked={checked}
+                    disabled={isOffsetZero}
+                    onChange={() => onChange({ aimingMarkSize: opt.id })}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span className="flex flex-col">
+                    <span className="text-xs font-semibold leading-tight">{opt.label}</span>
+                    <span className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                      {opt.description}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          {isOffsetZero && (
+            <p
+              id="aiming-mark-size-note"
+              className="mt-1.5 text-[11px] leading-snug text-slate-600"
+            >
+              Offset Zero prints the Standard diamond at POA so the offset POI circle stays unobstructed. Your saved size stays preserved for Direct Zero.
+            </p>
+          )}
         </fieldset>
 
         {/* Color Mode */}
