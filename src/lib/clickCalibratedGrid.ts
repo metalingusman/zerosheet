@@ -1,19 +1,21 @@
 import type { ClickGridSpec, ColorMode } from '../types/target';
-import type { DrawOp, SHEET_COLORS } from './drawOps';
+import type { CellOpLayers, SHEET_COLORS } from './drawOps';
 import type { TargetCell } from './targetLayout';
+import { sanitizePdfText } from './winAnsi';
 
 /**
- * Emits Pass 1 grid lines and Pass 2 white-masked click labels for Click-Calibrated Grid,
- * keeping vertical lines centered horizontally and horizontal lines anchored to POI in Offset mode.
+ * Emits Pass 1 grid lines and Pass 2 white-masked click labels into explicit
+ * Z-pass buckets for Click-Calibrated Grid, keeping vertical lines centered
+ * horizontally and horizontal lines anchored to POI in Offset mode.
  */
 export function emitClickCalibratedGridOps(opts: {
-  ops: DrawOp[];
+  layers: Pick<CellOpLayers, 'gridLines' | 'gridMasks' | 'gridLabels'>;
   cell: TargetCell;
   isOffsetZero: boolean;
   clickGrid: ClickGridSpec;
   colors: (typeof SHEET_COLORS)[ColorMode];
 }): void {
-  const { ops, cell, isOffsetZero, clickGrid, colors } = opts;
+  const { layers, cell, isOffsetZero, clickGrid, colors } = opts;
   const top = cell.y;
   const bottom = cell.y + cell.height;
   const left = cell.x;
@@ -48,7 +50,7 @@ export function emitClickCalibratedGridOps(opts: {
 
   const pushGridLine = (x1: number, y1: number, x2: number, y2: number, idx: number) => {
     const isMajor = idx === 0 || idx % clickGrid.majorStepSquares === 0;
-    ops.push({
+    layers.gridLines.push({
       kind: 'line',
       x1,
       y1,
@@ -67,29 +69,27 @@ export function emitClickCalibratedGridOps(opts: {
     anchor: 'start' | 'middle';
     isZero: boolean;
   }) => {
-    const label = formatClickLabel(params.clicks);
+    const label = sanitizePdfText(formatClickLabel(params.clicks));
     const maskW = label.length * 0.046 + 0.04;
     const maskX = params.anchor === 'middle' ? params.textX - maskW / 2 : params.textX - 0.015;
-    ops.push(
-      {
-        kind: 'rect',
-        x: maskX,
-        y: params.maskY,
-        width: maskW,
-        height: 0.085,
-        fill: colors.white,
-      },
-      {
-        kind: 'text',
-        text: label,
-        x: params.textX,
-        baselineY: params.baselineY,
-        anchor: params.anchor,
-        size: labelSize,
-        font: params.isZero ? 'monoBold' : 'mono',
-        fill: params.isZero ? colors.poiStroke : colors.muted,
-      },
-    );
+    layers.gridMasks.push({
+      kind: 'rect',
+      x: maskX,
+      y: params.maskY,
+      width: maskW,
+      height: 0.085,
+      fill: colors.white,
+    });
+    layers.gridLabels.push({
+      kind: 'text',
+      text: label,
+      x: params.textX,
+      baselineY: params.baselineY,
+      anchor: params.anchor,
+      size: labelSize,
+      font: params.isZero ? 'monoBold' : 'mono',
+      fill: params.isZero ? colors.poiStroke : colors.muted,
+    });
   };
 
   const iMin = -Math.floor((cell.gridCenterX - left - borderEps) / step);

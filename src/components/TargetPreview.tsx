@@ -3,16 +3,10 @@ import { AlertTriangle } from 'lucide-react';
 import type { BallisticSolution, TargetConfig } from '../types/target';
 import { computeTargetLayout } from '../lib/targetLayout';
 import {
-  emitBannerOps,
-  emitCellOps,
-  emitFooterOps,
-  emitHeaderOps,
-  emitNotesOps,
-  pickSided,
+  emitTargetOps,
   tripletToPreviewHex,
   type DrawOp,
   type FontRole,
-  type Sided,
 } from '../lib/drawOps';
 import {
   computeReticleOverlay,
@@ -30,18 +24,10 @@ const SVG_FONT_ROLE: Record<FontRole, { family: string; weight: number }> = {
 };
 
 /**
- * Interpret the shared draw-op stream into SVG elements (preview side).
- * Op numbers are already physical inches in the sheet's top-left origin —
- * exactly the SVG viewBox space — so this translator passes geometry
- * through unchanged and only maps vocabulary fields to SVG attributes. It
- * owns no drawing values; the emit layer placed them on the ops.
+ * Interpret the shared inch-space draw-op stream into SVG elements (preview side).
  */
-function dashAttr(dash: Sided<readonly number[]> | undefined): string | undefined {
-  return dash ? pickSided(dash, 'preview').join(' ') : undefined;
-}
-
-function strokeWidthPreview(width: Sided<number> | undefined): number | undefined {
-  return width === undefined ? undefined : pickSided(width, 'preview');
+function dashAttr(dash: readonly number[] | undefined): string | undefined {
+  return dash ? dash.join(' ') : undefined;
 }
 
 export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
@@ -50,12 +36,12 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
       return (
         <line
           key={key}
-          x1={pickSided(op.x1, 'preview')}
-          y1={pickSided(op.y1, 'preview')}
-          x2={pickSided(op.x2, 'preview')}
-          y2={pickSided(op.y2, 'preview')}
+          x1={op.x1}
+          y1={op.y1}
+          x2={op.x2}
+          y2={op.y2}
           stroke={tripletToPreviewHex(op.stroke)}
-          strokeWidth={pickSided(op.width, 'preview')}
+          strokeWidth={op.width}
           strokeDasharray={dashAttr(op.dash)}
           opacity={op.opacity}
         />
@@ -65,12 +51,12 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
         <rect
           key={key}
           x={op.x}
-          y={pickSided(op.y, 'preview')}
+          y={op.y}
           width={op.width}
-          height={pickSided(op.height, 'preview')}
+          height={op.height}
           fill={op.fill ? tripletToPreviewHex(op.fill) : 'none'}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
-          strokeWidth={strokeWidthPreview(op.strokeWidth)}
+          strokeWidth={op.strokeWidth}
           strokeDasharray={dashAttr(op.dash)}
           opacity={op.opacity}
         />
@@ -81,19 +67,15 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
           key={key}
           cx={op.cx}
           cy={op.cy}
-          r={pickSided(op.r, 'preview')}
+          r={op.r}
           fill={op.fill ? tripletToPreviewHex(op.fill) : 'none'}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
-          strokeWidth={strokeWidthPreview(op.strokeWidth)}
+          strokeWidth={op.strokeWidth}
           strokeDasharray={dashAttr(op.dash)}
           opacity={op.opacity}
         />
       );
     case 'path': {
-      // The pre-refactor preview drew these closed shapes as <polygon>
-      // elements whose vertex strings were `${cx},${cy - r}`-style absolute
-      // sums; the golden references pin those serializations, so the
-      // interpreter adds the origin back before emitting.
       const [ox, oy] = op.origin;
       const points = op.points.map(([x, y]) => `${ox + x},${oy + y}`).join(' ');
       return (
@@ -102,62 +84,27 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
           points={points}
           fill={op.fill ? tripletToPreviewHex(op.fill) : 'none'}
           stroke={op.stroke ? tripletToPreviewHex(op.stroke) : undefined}
-          strokeWidth={strokeWidthPreview(op.strokeWidth)}
+          strokeWidth={op.strokeWidth}
           opacity={op.opacity}
         />
       );
     }
     case 'text': {
       const font = SVG_FONT_ROLE[op.font];
-      // The pre-refactor markup omitted font-weight on regular text and
-      // text-anchor on start-anchored runs (both are SVG defaults); the
-      // golden references pin those attribute sets exactly, so the
-      // interpreter only emits non-defaults.
       return (
         <text
           key={key}
-          x={pickSided(op.x, 'preview')}
-          y={pickSided(op.baselineY, 'preview')}
-          fontSize={pickSided(op.size, 'preview')}
-          fontWeight={
-            font.weight === 400 && !op.explicitWeight ? undefined : font.weight
-          }
+          x={op.x}
+          y={op.baselineY}
+          fontSize={op.size}
+          fontWeight={font.weight === 400 ? undefined : font.weight}
           fontFamily={font.family}
           textAnchor={op.anchor === 'start' ? undefined : op.anchor}
           fill={tripletToPreviewHex(op.fill)}
           opacity={op.opacity}
         >
-          {pickSided(op.text, 'preview')}
+          {op.text}
         </text>
-      );
-    }
-    case 'badge': {
-      const font = SVG_FONT_ROLE.sansBold;
-      const { charWidth, pad, minWidth, maxWidth } = op.previewWidthRule;
-      const width = Math.min(maxWidth, Math.max(minWidth, op.text.length * charWidth + pad));
-      const height = pickSided(op.height, 'preview');
-      const top = pickSided(op.top, 'preview');
-      return (
-        <g key={key}>
-          <rect
-            x={op.x}
-            y={top}
-            width={width}
-            height={height}
-            fill={tripletToPreviewHex(op.fill)}
-            opacity={op.opacity}
-          />
-          <text
-            x={op.x + pickSided(op.textInsetX, 'preview')}
-            y={top + pickSided(op.textBaseline, 'preview')}
-            fontSize={pickSided(op.fontSize, 'preview')}
-            fontWeight={font.weight}
-            fontFamily={font.family}
-            fill={tripletToPreviewHex(op.textFill)}
-          >
-            {op.text}
-          </text>
-        </g>
       );
     }
   }
@@ -173,17 +120,10 @@ export function TargetPreview({ config, solution, reticlePreset = 'off' }: Targe
   const layout = useMemo(() => computeTargetLayout(config, solution), [config, solution]);
 
   const { header: hdr } = layout;
-  // The op streams derive purely from the (already memoized) layout, so they
-  // are memoized on it too: an unrelated parent re-render costs reconciliation
-  // only, not a re-emit of the whole sheet.
-  const headerOps = useMemo(() => emitHeaderOps({ config, solution, layout }), [config, solution, layout]);
-  const bannerOps = useMemo(() => emitBannerOps({ config, solution, layout }), [config, solution, layout]);
-  const cellOps = useMemo(
-    () => layout.cells.map((cell) => emitCellOps({ config, solution, layout }, cell)),
+  const targetOps = useMemo(
+    () => emitTargetOps({ config, solution, layout }),
     [config, solution, layout],
   );
-  const footerOps = useMemo(() => emitFooterOps({ config, solution, layout }), [config, solution, layout]);
-  const notesOps = useMemo(() => emitNotesOps({ config, solution, layout }), [config, solution, layout]);
 
   const reticleOverlay = useMemo(
     () => computeReticleOverlay(config, reticlePreset),
@@ -217,17 +157,7 @@ export function TargetPreview({ config, solution, reticlePreset = 'off' }: Targe
           >
             <rect x={0} y={0} width={layout.pageWidthIn} height={layout.pageHeightIn} fill="#ffffff" />
 
-            {headerOps.map((op, i) => renderDrawOp(op, i))}
-
-            {bannerOps.map((op, i) => renderDrawOp(op, `ban-${i}`))}
-
-            {cellOps.flatMap((ops, cellIdx) =>
-              ops.map((op, i) => renderDrawOp(op, `${layout.cells[cellIdx].id}-${i}`)),
-            )}
-
-            {footerOps.map((op, i) => renderDrawOp(op, `ft-${i}`))}
-
-            {notesOps.map((op, i) => renderDrawOp(op, i))}
+            {targetOps.map((op, i) => renderDrawOp(op, i))}
 
             {reticleOverlay && primaryCell && (
               <>
