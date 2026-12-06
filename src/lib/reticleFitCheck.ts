@@ -2,7 +2,7 @@ import { normalizeBallisticInputs, simulateTrajectoryForAngle } from './ballisti
 import { computePoaDiamondGeometry } from './poaGeometry';
 import { computeTargetLayout, type TargetCell, type TargetSheetLayout } from './targetLayout';
 import { formatDistance, formatDistanceValue, formatExactLength, metersToYds } from './units';
-import type { BallisticSolution, TargetConfig } from '../types/target';
+import type { AimingMarkSize, BallisticSolution, TargetConfig } from '../types/target';
 
 export type ReticlePresetId =
   | 'off'
@@ -110,15 +110,17 @@ export function ironBladeSubtensionIn(
 }
 
 export function computePoaDiamondMetrics(
-  cell: Pick<TargetCell, 'symbolScale' | 'poaY' | 'poiY'>,
-  isOffsetZero: boolean
+  cell: Pick<TargetCell, 'symbolScale' | 'poaY' | 'poiY'> &
+    Partial<Pick<TargetCell, 'width' | 'height'>>,
+  isOffsetZero: boolean,
+  aimingMarkSize: AimingMarkSize = 'standard',
 ): PoaDiamondMetrics {
   const {
     poaOuterTipIn,
     poaHollowTipIn,
     poaInscribedOuterIn,
     poaInscribedHollowIn,
-  } = computePoaDiamondGeometry(cell, isOffsetZero);
+  } = computePoaDiamondGeometry(cell, isOffsetZero, aimingMarkSize);
   return {
     poaOuterTipIn,
     poaHollowTipIn,

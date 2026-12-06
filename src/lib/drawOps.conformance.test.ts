@@ -543,4 +543,103 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
       }
     }
   });
+
+  it('emits enlarged Direct Zero aiming marks in layers.aiming with clipped hollow grid lines, white band ticks, and clamped multi-up bounds', () => {
+    const cases = [
+      {
+        name: '1-up classic XL',
+        cfg: {
+          ...DEFAULT_CONFIG,
+          zeroMode: 'direct' as const,
+          zeroDistanceYds: 25,
+          layoutMode: 'single' as const,
+          aimingMarkSize: 'xl' as const,
+        },
+      },
+      {
+        name: '1-up click-calibrated XL',
+        cfg: {
+          ...DEFAULT_CONFIG,
+          templateId: 'click-calibrated' as const,
+          clickValueId: '1-moa',
+          zeroMode: 'direct' as const,
+          zeroDistanceYds: 25,
+          layoutMode: 'single' as const,
+          aimingMarkSize: 'xl' as const,
+        },
+      },
+      {
+        name: '4-up metric A4 XL with holdover table',
+        cfg: {
+          ...DEFAULT_CONFIG,
+          units: 'metric' as const,
+          paperSize: 'a4' as const,
+          zeroMode: 'direct' as const,
+          zeroDistanceYds: 25,
+          layoutMode: 'four-up' as const,
+          includeHoldoverTable: true,
+          aimingMarkSize: 'xl' as const,
+        },
+      },
+    ];
+
+    for (const { name, cfg } of cases) {
+      const solution = solveBallistics(cfg);
+      const layout = computeTargetLayout(cfg, solution);
+      const cell = layout.cells[0];
+      const ops = emitCellOps({ config: cfg, solution, layout }, cell);
+
+      // No 0.5" or 1.0" reference circles on enlarged Direct Zero
+      expect(ops.filter((op) => op.kind === 'circle'), `${name} no circles`).toHaveLength(0);
+
+      const pathOps = ops.filter((op): op is PathOp => op.kind === 'path');
+      expect(pathOps, `${name} exactly 2 POA diamond PathOps`).toHaveLength(2);
+
+      const hollowRadius = pathOps[1].points[1][0];
+      const outerRadius = pathOps[0].points[1][0];
+      const lastPathIdx = ops.lastIndexOf(pathOps[1]);
+      const postHollowLines = ops
+        .slice(lastPathIdx + 1)
+        .filter((op): op is LineOp => op.kind === 'line');
+
+      // Clipped interior hollow grid/axis lines and outer brackets exist after hollow PathOp
+      expect(postHollowLines.length, `${name} post-hollow LineOps`).toBeGreaterThanOrEqual(6);
+
+      // Every post-hollow line stays inside the cell border with >= 0.25" breathing room for labels
+      for (const line of postHollowLines) {
+        expect(line.x1, `${name} x1 in cell`).toBeGreaterThan(cell.x + 0.25);
+        expect(line.x2, `${name} x2 in cell`).toBeGreaterThan(cell.x + 0.25);
+        expect(line.x1, `${name} x1 < right`).toBeLessThan(cell.x + cell.width - 0.25);
+        expect(line.x2, `${name} x2 < right`).toBeLessThan(cell.x + cell.width - 0.25);
+        expect(line.y1, `${name} y1 > top`).toBeGreaterThan(cell.y + 0.25);
+        expect(line.y2, `${name} y2 > top`).toBeGreaterThan(cell.y + 0.25);
+        expect(line.y1, `${name} y1 < bottom`).toBeLessThan(cell.y + cell.height - 0.25);
+        expect(line.y2, `${name} y2 < bottom`).toBeLessThan(cell.y + cell.height - 0.25);
+        if (Math.abs(line.x1 - line.x2) < 1e-6) {
+          // Vertical strokes preserve bottom-to-top Poppler AA convention
+          expect(line.y1, `${name} vertical y1 > y2`).toBeGreaterThan(line.y2);
+        }
+      }
+
+      // White knockout band ticks appear strictly inside the outer diamond band
+      const whiteTicks = postHollowLines.filter(
+        (l) => l.stroke[0] === 1 && l.stroke[1] === 1 && l.stroke[2] === 1,
+      );
+      expect(whiteTicks.length, `${name} knockout ticks`).toBeGreaterThanOrEqual(4);
+      for (const tick of whiteTicks) {
+        const d1 = Math.abs(tick.x1 - cell.poaX) + Math.abs(tick.y1 - cell.poaY);
+        const d2 = Math.abs(tick.x2 - cell.poaX) + Math.abs(tick.y2 - cell.poaY);
+        expect(d1, `${name} tick endpoint inside outer`).toBeLessThan(outerRadius);
+        expect(d2, `${name} tick endpoint inside outer`).toBeLessThan(outerRadius);
+      }
+
+      // Interior hollow lines remain strictly inside the hollow diamond
+      const hollowLines = postHollowLines.filter((l) => {
+        const d1 = Math.abs(l.x1 - cell.poaX) + Math.abs(l.y1 - cell.poaY);
+        const d2 = Math.abs(l.x2 - cell.poaX) + Math.abs(l.y2 - cell.poaY);
+        return d1 <= hollowRadius + 1e-6 && d2 <= hollowRadius + 1e-6;
+      });
+      expect(hollowLines.length, `${name} interior hollow lines`).toBeGreaterThanOrEqual(2);
+    }
+  });
 });

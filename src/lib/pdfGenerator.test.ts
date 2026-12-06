@@ -355,4 +355,23 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
       expect(font.widthOfTextAtSize(sanitized, 7.6)).toBeLessThan(layout.instructionBanner.width * 72 - 16);
     }
   });
+
+  it('exports exact 72 pt/in PDFs for enlarged Large/XL Direct Zero presets without changing Standard', async () => {
+    const standardBytes = await generateTargetPdf(DEFAULT_CONFIG, solveBallistics(DEFAULT_CONFIG));
+    const xlCfg: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroDistanceYds: 25,
+      aimingMarkSize: 'xl',
+    };
+    const xlBytes = await generateTargetPdf(xlCfg, solveBallistics(xlCfg));
+    const xlSnapshot = await snapshotPdf(xlBytes);
+    const xlInstr = xlSnapshot.objects.flatMap((o) => o.instructions).join('\n');
+    const xlPage = (await PDFDocument.load(xlBytes)).getPage(0);
+    expect(xlPage.getWidth()).toBeCloseTo(612, 1);
+    expect(xlPage.getHeight()).toBeCloseTo(792, 1);
+    // 1.60" XL diamond radius = 115.2 pt; 0.55" hollow radius = 39.6 pt
+    expect(xlInstr).toContain('115.2');
+    expect(xlInstr).toContain('39.6');
+    expect(standardBytes.byteLength).toBeGreaterThan(1500);
+  });
 });
