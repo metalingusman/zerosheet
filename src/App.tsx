@@ -21,9 +21,11 @@ import { BackupDialog } from './components/BackupDialog';
 import { CustomLoadDialog } from './components/CustomLoadDialog';
 import { HoldoverTable } from './components/HoldoverTable';
 import { ProfileBar } from './components/ProfileBar';
+import { ReticleFitCheckBar } from './components/ReticleFitCheckBar';
 import { TargetForm } from './components/TargetForm';
 import { TargetPreview } from './components/TargetPreview';
 import { TrajectoryChart } from './components/TrajectoryChart';
+import type { ReticlePresetId } from './lib/reticleFitCheck';
 
 function loadInitialState(): { config: TargetConfig; customLoads: AmmoPreset[] } {
   const customLoads = loadCustomLoads();
@@ -44,6 +46,12 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [templateNotice, setTemplateNotice] = useState<string | null>(null);
+  const [reticlePreset, setReticlePreset] = useState<ReticlePresetId>('off');
+
+  const handleApplyWorkbenchPatch = (patch: Partial<TargetConfig>, announcement: string) => {
+    updateConfig(patch);
+    announce(announcement, true);
+  };
 
   // Dialog states
   const [loadDialogOpen, setLoadDialogOpen] = useState(false);
@@ -366,11 +374,23 @@ export default function App() {
               </div>
             </div>
 
-            <TargetPreview config={config} solution={solution} />
+            <ReticleFitCheckBar
+              config={config}
+              solution={solution}
+              reticlePreset={reticlePreset}
+              onChangeReticlePreset={setReticlePreset}
+              onApplyFix={handleApplyWorkbenchPatch}
+            />
+
+            <TargetPreview config={config} solution={solution} reticlePreset={reticlePreset} />
           </section>
 
           {/* Interactive Trajectory Chart */}
-          <TrajectoryChart config={config} solution={solution} />
+          <TrajectoryChart
+            config={config}
+            solution={solution}
+            onApplyZero={handleApplyWorkbenchPatch}
+          />
 
           {/* Customizable Holdover Table */}
           <HoldoverTable

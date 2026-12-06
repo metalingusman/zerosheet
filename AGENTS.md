@@ -55,13 +55,18 @@ For full context before making non-trivial changes, read:
     │   ├── pdfGenerator.test.ts    # Vector PDF page dimensions & multi-mode generation tests
     │   ├── displayScale.ts         # Pistol display-unit bounds, default ladders, & chart axis contract
     │   ├── displayScale.test.ts    # Unit bounds, toggle preservation, & chart axis tests
+    │   ├── mpbr.ts                 # Pistol MPBR corridor near-zero solver & extended horizon math
+    │   ├── mpbr.test.ts            # MPBR near-zero, overshoot span, & Metric tolerance tests
+    │   ├── reticleFitCheck.ts      # Non-printing 1:1 reticle subtension & diamond occlusion evaluator
+    │   ├── reticleFitCheck.test.ts # Inscribed diamond occlusion & 1-click fix shortcut tests
     │   ├── storage.ts              # localStorage persistence, URL query codec, JSON backup v1
     │   ├── storage.test.ts         # URL round-trip & backup merge/replace/validation tests
     │   └── units.ts                # Imperial/metric conversions & unambiguous holdover formatters
     └── components/
         ├── TargetForm.tsx          # Progressive-disclosure sidebar controls
-        ├── TargetPreview.tsx       # Live 1:1 SVG interpreter of the draw-op stream
-        ├── TrajectoryChart.tsx     # Interactive SVG bullet path chart with pointer inspection
+        ├── ReticleFitCheckBar.tsx  # Ephemeral inline reticle subtension & occlusion warning bar
+        ├── TargetPreview.tsx       # Live 1:1 SVG interpreter of the draw-op stream (+ optional preview reticle)
+        ├── TrajectoryChart.tsx     # Interactive SVG bullet path chart + ephemeral MPBR Zero Advisor
         ├── HoldoverTable.tsx       # Container-responsive accessible table + custom distance editor
         ├── ProfileBar.tsx          # Saved pistol profiles, Share Link, Backup/Restore triggers
         ├── CustomLoadDialog.tsx    # Native <dialog> modal for adding/editing custom pistol loads

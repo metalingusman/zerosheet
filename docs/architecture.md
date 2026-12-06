@@ -103,7 +103,8 @@ When a user creates a custom load without specifying muzzle velocity or G1 BC:
 - **Offset centering**: In offset mode, `poaY = gridCenterY + effectiveOffset / 2` and `poiY = gridCenterY - effectiveOffset / 2`, keeping both symbols balanced around cell center. When `|poiY - poaY| < 0.65"`, symbol radii scale down slightly (`0.78×`) to preserve clear separation.
 
 ### 4.2 Dual Renderers
-- **Live SVG (`TargetPreview.tsx`)**: Sets `<svg viewBox="0 0 pageWidthIn pageHeightIn">` and renders layout coordinates directly in inch units.
+- **Live SVG (`TargetPreview.tsx`)**: Sets `<svg viewBox="0 0 pageWidthIn pageHeightIn">` and renders layout coordinates directly in inch units. When the ephemeral **Reticle Fit-Check** (`ReticleFitCheckBar.tsx` + `src/lib/reticleFitCheck.ts`) is enabled in the browser, `TargetPreview` overlays a non-printing 1:1 reticle clipped to `layout.cells[0]` outside the draw-op stream; when `Off`, zero extra SVG elements are emitted.
+- **MPBR Zero Advisor (`src/lib/mpbr.ts` + `TrajectoryChart.tsx`)**: Ephemeral browser-only chart mode (default `Off`) that solves optimal bore elevation angle via `simulateTrajectoryForAngle()`, recommends the practical rising near zero within `±0.75" / ±1.0" / ±1.5"` (`±20 / ±25 / ±40 mm`), transiently extends chart X/Y bounds and quick stats across the extended horizon, and applies recommended zeros while guarding Offset Zero against target-distance inversion.
 - **Vector PDF (`pdfGenerator.ts`)**: Lazy-loaded via dynamic `import()`. Converts every inch coordinate to PDF points (`PT_PER_IN = 72`) with bottom-left Y inversion:
   - `px(xIn) = xIn * 72`
   - `py(yIn) = pageHeightPt - yIn * 72`

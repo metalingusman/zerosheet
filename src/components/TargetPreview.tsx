@@ -14,6 +14,10 @@ import {
   type FontRole,
   type Sided,
 } from '../lib/drawOps';
+import {
+  computeReticleOverlay,
+  type ReticlePresetId,
+} from '../lib/reticleFitCheck';
 
 const SANS_FAMILY = 'system-ui, -apple-system, Helvetica, Arial, sans-serif';
 const MONO_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -162,9 +166,10 @@ export function renderDrawOp(op: DrawOp, key: string | number): ReactNode {
 interface TargetPreviewProps {
   config: TargetConfig;
   solution: BallisticSolution;
+  reticlePreset?: ReticlePresetId;
 }
 
-export function TargetPreview({ config, solution }: TargetPreviewProps) {
+export function TargetPreview({ config, solution, reticlePreset = 'off' }: TargetPreviewProps) {
   const layout = useMemo(() => computeTargetLayout(config, solution), [config, solution]);
 
   const { header: hdr } = layout;
@@ -179,6 +184,13 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
   );
   const footerOps = useMemo(() => emitFooterOps({ config, solution, layout }), [config, solution, layout]);
   const notesOps = useMemo(() => emitNotesOps({ config, solution, layout }), [config, solution, layout]);
+
+  const reticleOverlay = useMemo(
+    () => computeReticleOverlay(config, reticlePreset),
+    [config, reticlePreset],
+  );
+
+  const primaryCell = layout.cells[0];
 
   return (
     <div className="flex flex-col gap-3">
@@ -216,6 +228,71 @@ export function TargetPreview({ config, solution }: TargetPreviewProps) {
             {footerOps.map((op, i) => renderDrawOp(op, `ft-${i}`))}
 
             {notesOps.map((op, i) => renderDrawOp(op, i))}
+
+            {reticleOverlay && primaryCell && (
+              <>
+                <defs>
+                  <clipPath id="reticle-primary-cell-clip">
+                    <rect
+                      x={primaryCell.x}
+                      y={primaryCell.y}
+                      width={primaryCell.width}
+                      height={primaryCell.height}
+                    />
+                  </clipPath>
+                </defs>
+                <g
+                  clipPath="url(#reticle-primary-cell-clip)"
+                  data-reticle-overlay={reticleOverlay.preset.id}
+                  pointerEvents="none"
+                >
+                  {reticleOverlay.preset.kind === 'iron-blade' ? (
+                    <>
+                      <rect
+                        x={primaryCell.poaX - reticleOverlay.primaryWidthIn / 2}
+                        y={primaryCell.poaY}
+                        width={reticleOverlay.primaryWidthIn}
+                        height={Math.max(0, primaryCell.y + primaryCell.height - primaryCell.poaY)}
+                        fill="rgba(15, 23, 42, 0.72)"
+                        stroke="#0f172a"
+                        strokeWidth={0.014}
+                      />
+                      <line
+                        x1={primaryCell.poaX - reticleOverlay.primaryWidthIn / 2}
+                        y1={primaryCell.poaY}
+                        x2={primaryCell.poaX + reticleOverlay.primaryWidthIn / 2}
+                        y2={primaryCell.poaY}
+                        stroke="#f8fafc"
+                        strokeWidth={0.012}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      {reticleOverlay.ringDiameterIn !== null && (
+                        <circle
+                          cx={primaryCell.poaX}
+                          cy={primaryCell.poaY}
+                          r={reticleOverlay.ringDiameterIn / 2}
+                          fill="none"
+                          stroke="#dc2626"
+                          strokeWidth={0.018}
+                          strokeDasharray="0.06 0.04"
+                          opacity={0.85}
+                        />
+                      )}
+                      <circle
+                        cx={primaryCell.poaX}
+                        cy={primaryCell.poaY}
+                        r={reticleOverlay.primaryWidthIn / 2}
+                        fill="rgba(220, 38, 38, 0.34)"
+                        stroke="#dc2626"
+                        strokeWidth={0.014}
+                      />
+                    </>
+                  )}
+                </g>
+              </>
+            )}
           </svg>
         </div>
       </div>
