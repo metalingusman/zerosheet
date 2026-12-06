@@ -224,6 +224,167 @@ function flattenCellLayers(layers: CellOpLayers): DrawOp[] {
   ];
 }
 
+function emitEnlargedDirectAimingOps(opts: {
+  layers: CellOpLayers;
+  cell: TargetCell;
+  poaGeom: PoaDiamondGeometry;
+  majorStepSquares: number;
+  colors: (typeof SHEET_COLORS)[ColorMode];
+}): void {
+  const { layers, cell, poaGeom, majorStepSquares, colors } = opts;
+  const { outerRadiusIn, hollowRadiusIn, outerBracket } = poaGeom;
+  const step = cell.gridStepIn;
+
+  layers.aiming.push(...poaDiamondOps(cell, poaGeom, colors));
+
+  const maxHollowIdx = Math.floor((hollowRadiusIn - 0.01) / step);
+  const pushHollowGridLine = (axis: 'vertical' | 'horizontal', idx: number) => {
+    const offset = idx * step;
+    const halfSpan = hollowRadiusIn - Math.abs(offset);
+    if (halfSpan <= 0.01) return;
+    const isAxis = idx === 0;
+    const isMajor = isAxis || idx % majorStepSquares === 0;
+    const stroke = isMajor ? colors.gridAxis : colors.gridLine;
+    const width = isAxis ? pt(0.75) : isMajor ? pt(0.55) : pt(0.35);
+    if (axis === 'vertical') {
+      const gx = cell.poaX + offset;
+      // Bottom-to-top vertical direction preserves 150 DPI Poppler AA parity.
+      layers.aiming.push({
+        kind: 'line',
+        x1: gx,
+        y1: cell.poaY + halfSpan,
+        x2: gx,
+        y2: cell.poaY - halfSpan,
+        stroke,
+        width,
+      });
+      return;
+    }
+    const gy = cell.poaY - offset;
+    layers.aiming.push({
+      kind: 'line',
+      x1: cell.poaX - halfSpan,
+      y1: gy,
+      x2: cell.poaX + halfSpan,
+      y2: gy,
+      stroke,
+      width,
+    });
+  };
+
+  for (let i = -maxHollowIdx; i <= maxHollowIdx; i += 1) {
+    pushHollowGridLine('vertical', i);
+  }
+  for (let j = -maxHollowIdx; j <= maxHollowIdx; j += 1) {
+    pushHollowGridLine('horizontal', j);
+  }
+
+  const maxBandStep = Math.floor((outerRadiusIn - 0.04) / step);
+  const tickMargin = 0.04;
+  const maxTickLen = 0.14;
+  const minBandSpan = 0.12;
+  const tickWidth = pt(0.8);
+
+  const pushBandTick = (
+    axis: 'vertical' | 'horizontal',
+    fixedCoord: number,
+    segStart: number,
+    segEnd: number,
+  ) => {
+    const span = segEnd - segStart;
+    if (span < minBandSpan) return;
+    const len = Math.min(maxTickLen, span - 2 * tickMargin);
+    const mid = (segStart + segEnd) / 2;
+    layers.aiming.push(
+      axis === 'vertical'
+        ? {
+            kind: 'line',
+            x1: fixedCoord,
+            y1: mid + len / 2,
+            x2: fixedCoord,
+            y2: mid - len / 2,
+            stroke: colors.white,
+            width: tickWidth,
+          }
+        : {
+            kind: 'line',
+            x1: mid - len / 2,
+            y1: fixedCoord,
+            x2: mid + len / 2,
+            y2: fixedCoord,
+            stroke: colors.white,
+            width: tickWidth,
+          },
+    );
+  };
+
+  const emitBandTicksForLine = (
+    axis: 'vertical' | 'horizontal',
+    fixedCoord: number,
+    centerCoord: number,
+    outerReach: number,
+    hollowReach: number,
+  ) => {
+    if (hollowReach > 0.01) {
+      pushBandTick(axis, fixedCoord, centerCoord - outerReach, centerCoord - hollowReach);
+      pushBandTick(axis, fixedCoord, centerCoord + hollowReach, centerCoord + outerReach);
+    } else {
+      pushBandTick(axis, fixedCoord, centerCoord - outerReach, centerCoord + outerReach);
+    }
+  };
+
+  for (let k = -maxBandStep; k <= maxBandStep; k += 1) {
+    if (k % majorStepSquares !== 0) continue;
+    const offset = k * step;
+    const absOff = Math.abs(offset);
+    const outerReach = outerRadiusIn - absOff;
+    const hollowReach = hollowRadiusIn - absOff;
+    emitBandTicksForLine('vertical', cell.poaX + offset, cell.poaY, outerReach, hollowReach);
+    emitBandTicksForLine('horizontal', cell.poaY - offset, cell.poaX, outerReach, hollowReach);
+  }
+
+  if (outerBracket) {
+    layers.aiming.push(
+      {
+        kind: 'line',
+        x1: cell.poaX - outerBracket.endIn,
+        y1: cell.poaY,
+        x2: cell.poaX - outerBracket.startIn,
+        y2: cell.poaY,
+        stroke: colors.poaStroke,
+        width: outerBracket.strokeWidthIn,
+      },
+      {
+        kind: 'line',
+        x1: cell.poaX + outerBracket.startIn,
+        y1: cell.poaY,
+        x2: cell.poaX + outerBracket.endIn,
+        y2: cell.poaY,
+        stroke: colors.poaStroke,
+        width: outerBracket.strokeWidthIn,
+      },
+      {
+        kind: 'line',
+        x1: cell.poaX,
+        y1: cell.poaY - outerBracket.startIn,
+        x2: cell.poaX,
+        y2: cell.poaY - outerBracket.endIn,
+        stroke: colors.poaStroke,
+        width: outerBracket.strokeWidthIn,
+      },
+      {
+        kind: 'line',
+        x1: cell.poaX,
+        y1: cell.poaY + outerBracket.endIn,
+        x2: cell.poaX,
+        y2: cell.poaY + outerBracket.startIn,
+        stroke: colors.poaStroke,
+        width: outerBracket.strokeWidthIn,
+      },
+    );
+  }
+}
+
 function poaDiamondOps(
   cell: TargetCell,
   poaGeom: PoaDiamondGeometry,
@@ -597,87 +758,97 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
   });
 
   if (!layout.isOffsetZero) {
-    const poaGeom = computePoaDiamondGeometry(cell, false);
-    if (cell.halfCols >= 2 && cell.halfRows >= 2) {
-      layers.aiming.push({
-        kind: 'circle',
-        cx: cell.poaX,
-        cy: cell.poaY,
-        r: 1.0,
-        stroke: colors.gridAxis,
-        strokeWidth: pt(0.75),
+    const poaGeom = computePoaDiamondGeometry(cell, false, config.aimingMarkSize);
+    if (poaGeom.effectiveAimingMarkSize === 'standard') {
+      if (cell.halfCols >= 2 && cell.halfRows >= 2) {
+        layers.aiming.push({
+          kind: 'circle',
+          cx: cell.poaX,
+          cy: cell.poaY,
+          r: 1.0,
+          stroke: colors.gridAxis,
+          strokeWidth: pt(0.75),
+        });
+      }
+      layers.aiming.push(
+        {
+          kind: 'circle',
+          cx: cell.poaX,
+          cy: cell.poaY,
+          r: 0.5,
+          stroke: colors.poaStroke,
+          strokeWidth: pt(1.0),
+        },
+        ...poaDiamondOps(cell, poaGeom, colors),
+      );
+      const micro = 0.06 * s;
+      const microWidth = pt(0.65);
+      const alignmentTickWidth = pt(1.6);
+      layers.aiming.push(
+        {
+          kind: 'line',
+          x1: cell.poaX - micro,
+          y1: cell.poaY,
+          x2: cell.poaX + micro,
+          y2: cell.poaY,
+          stroke: colors.poaStroke,
+          width: microWidth,
+        },
+        {
+          kind: 'line',
+          x1: cell.poaX,
+          y1: cell.poaY + micro,
+          x2: cell.poaX,
+          y2: cell.poaY - micro,
+          stroke: colors.poaStroke,
+          width: microWidth,
+        },
+        {
+          kind: 'line',
+          x1: cell.poaX - 0.75 * s,
+          y1: cell.poaY,
+          x2: cell.poaX - 0.45 * s,
+          y2: cell.poaY,
+          stroke: colors.poaStroke,
+          width: alignmentTickWidth,
+        },
+        {
+          kind: 'line',
+          x1: cell.poaX + 0.45 * s,
+          y1: cell.poaY,
+          x2: cell.poaX + 0.75 * s,
+          y2: cell.poaY,
+          stroke: colors.poaStroke,
+          width: alignmentTickWidth,
+        },
+        {
+          kind: 'line',
+          x1: cell.poaX,
+          y1: cell.poaY - 0.45 * s,
+          x2: cell.poaX,
+          y2: cell.poaY - 0.75 * s,
+          stroke: colors.poaStroke,
+          width: alignmentTickWidth,
+        },
+        {
+          kind: 'line',
+          x1: cell.poaX,
+          y1: cell.poaY + 0.75 * s,
+          x2: cell.poaX,
+          y2: cell.poaY + 0.45 * s,
+          stroke: colors.poaStroke,
+          width: alignmentTickWidth,
+        },
+      );
+    } else {
+      emitEnlargedDirectAimingOps({
+        layers,
+        cell,
+        poaGeom,
+        majorStepSquares: layout.clickGrid ? layout.clickGrid.majorStepSquares : 1,
+        colors,
       });
     }
-    layers.aiming.push(
-      {
-        kind: 'circle',
-        cx: cell.poaX,
-        cy: cell.poaY,
-        r: 0.5,
-        stroke: colors.poaStroke,
-        strokeWidth: pt(1.0),
-      },
-      ...poaDiamondOps(cell, poaGeom, colors),
-    );
-    const micro = 0.06 * s;
-    const microWidth = pt(0.65);
-    const alignmentTickWidth = pt(1.6);
-    layers.aiming.push(
-      {
-        kind: 'line',
-        x1: cell.poaX - micro,
-        y1: cell.poaY,
-        x2: cell.poaX + micro,
-        y2: cell.poaY,
-        stroke: colors.poaStroke,
-        width: microWidth,
-      },
-      {
-        kind: 'line',
-        x1: cell.poaX,
-        y1: cell.poaY + micro,
-        x2: cell.poaX,
-        y2: cell.poaY - micro,
-        stroke: colors.poaStroke,
-        width: microWidth,
-      },
-      {
-        kind: 'line',
-        x1: cell.poaX - 0.75 * s,
-        y1: cell.poaY,
-        x2: cell.poaX - 0.45 * s,
-        y2: cell.poaY,
-        stroke: colors.poaStroke,
-        width: alignmentTickWidth,
-      },
-      {
-        kind: 'line',
-        x1: cell.poaX + 0.45 * s,
-        y1: cell.poaY,
-        x2: cell.poaX + 0.75 * s,
-        y2: cell.poaY,
-        stroke: colors.poaStroke,
-        width: alignmentTickWidth,
-      },
-      {
-        kind: 'line',
-        x1: cell.poaX,
-        y1: cell.poaY - 0.45 * s,
-        x2: cell.poaX,
-        y2: cell.poaY - 0.75 * s,
-        stroke: colors.poaStroke,
-        width: alignmentTickWidth,
-      },
-      {
-        kind: 'line',
-        x1: cell.poaX,
-        y1: cell.poaY + 0.75 * s,
-        x2: cell.poaX,
-        y2: cell.poaY + 0.45 * s,
-        stroke: colors.poaStroke,
-        width: alignmentTickWidth,
-      },
-    );
   } else {
     const poaGeom = computePoaDiamondGeometry(cell, true);
     const offsetScale = poaGeom.offsetScale;

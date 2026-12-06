@@ -388,19 +388,76 @@ describe('21-fixture sheet invariants (Draw-Op v2)', () => {
         },
         desc: 'offset compact (< 0.65 in)',
       },
+      {
+        cfg: {
+          ...DEFAULT_CONFIG,
+          zeroMode: 'direct',
+          zeroDistanceYds: 25,
+          layoutMode: 'single',
+          aimingMarkSize: 'large',
+        },
+        desc: 'direct 1-up large',
+      },
+      {
+        cfg: {
+          ...DEFAULT_CONFIG,
+          zeroMode: 'direct',
+          zeroDistanceYds: 25,
+          layoutMode: 'single',
+          aimingMarkSize: 'xl',
+        },
+        desc: 'direct 1-up xl',
+      },
+      {
+        cfg: {
+          ...DEFAULT_CONFIG,
+          units: 'metric',
+          paperSize: 'a4',
+          zeroMode: 'direct',
+          zeroDistanceYds: 25,
+          layoutMode: 'four-up',
+          includeHoldoverTable: true,
+          aimingMarkSize: 'xl',
+        },
+        desc: 'direct 4-up a4 metric xl (clamped)',
+      },
+      {
+        cfg: {
+          ...DEFAULT_CONFIG,
+          zeroMode: 'offset',
+          zeroDistanceYds: 25,
+          targetDistanceYds: 10,
+          aimingMarkSize: 'xl',
+        },
+        desc: 'offset forces standard geometry even when xl saved',
+      },
     ];
 
     for (const { cfg, desc } of cases) {
       const solution = solveBallistics(cfg);
       const layout = computeTargetLayout(cfg, solution);
       const cell = layout.cells[0];
-      const geom = computePoaDiamondGeometry(cell, layout.isOffsetZero);
-      const metrics = computePoaDiamondMetrics(cell, layout.isOffsetZero);
+      const geom = computePoaDiamondGeometry(cell, layout.isOffsetZero, cfg.aimingMarkSize);
+      const metrics = computePoaDiamondMetrics(cell, layout.isOffsetZero, cfg.aimingMarkSize);
 
       expect(metrics.poaOuterTipIn, desc).toBe(geom.poaOuterTipIn);
       expect(metrics.poaHollowTipIn, desc).toBe(geom.poaHollowTipIn);
       expect(metrics.poaInscribedOuterIn, desc).toBe(geom.poaInscribedOuterIn);
       expect(metrics.poaInscribedHollowIn, desc).toBe(geom.poaInscribedHollowIn);
+
+      if (desc === 'direct 1-up large') {
+        expect(geom.poaOuterTipIn).toBeCloseTo(1.9, 6);
+        expect(geom.poaHollowTipIn).toBeCloseTo(0.8, 6);
+      } else if (desc === 'direct 1-up xl') {
+        expect(geom.poaOuterTipIn).toBeCloseTo(3.2, 6);
+        expect(geom.poaInscribedOuterIn).toBeGreaterThanOrEqual(2.26);
+        expect(geom.poaHollowTipIn).toBeCloseTo(1.1, 6);
+      } else if (desc === 'offset forces standard geometry even when xl saved') {
+        const standardGeom = computePoaDiamondGeometry(cell, true, 'standard');
+        expect(geom.effectiveAimingMarkSize).toBe('standard');
+        expect(geom.outerRadiusIn).toBe(standardGeom.outerRadiusIn);
+        expect(geom.hollowRadiusIn).toBe(standardGeom.hollowRadiusIn);
+      }
 
       const cellOps = emitCellOps({ config: cfg, solution, layout }, cell);
       const pathOps = cellOps.filter((op): op is PathOp => op.kind === 'path');

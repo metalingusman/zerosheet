@@ -185,4 +185,52 @@ describe('Storage, URL Codec, and Backup Export/Import', () => {
     });
     expect(customHighBc.bcG1).toBe(1.25);
   });
+
+  it('persists aimingMarkSize cleanly across sanitizeConfig, URL query sharing, and v1 backups', () => {
+    const standardQs = encodeConfigToQuery(DEFAULT_CONFIG);
+    expect(standardQs).not.toContain('am=');
+    expect(decodeConfigFromQuery(`?${standardQs}`)?.aimingMarkSize).toBe('standard');
+
+    const largeQs = encodeConfigToQuery({ ...DEFAULT_CONFIG, aimingMarkSize: 'large' });
+    expect(largeQs).toContain('am=large');
+    expect(decodeConfigFromQuery(`?${largeQs}`)?.aimingMarkSize).toBe('large');
+
+    const xlCfg = { ...DEFAULT_CONFIG, aimingMarkSize: 'xl' as const };
+    const xlQs = encodeConfigToQuery(xlCfg);
+    expect(xlQs).toContain('am=xl');
+    expect(decodeConfigFromQuery(`?${xlQs}`)?.aimingMarkSize).toBe('xl');
+
+    expect(decodeConfigFromQuery('?zd=25&am=bogus')?.aimingMarkSize).toBe('standard');
+    expect(
+      (sanitizeConfig({ aimingMarkSize: 'bogus' as unknown as 'standard' }) as { aimingMarkSize?: string })
+        .aimingMarkSize
+    ).toBe('standard');
+
+    const legacyAndXlBackup = JSON.stringify({
+      schemaVersion: 1,
+      app: 'ZeroSheet',
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      customLoads: [],
+      profiles: [
+        {
+          id: 'legacy-no-am',
+          name: 'Legacy Gun',
+          updatedAt: 1700000000000,
+          config: { ...DEFAULT_CONFIG, aimingMarkSize: undefined },
+        },
+        {
+          id: 'xl-gun',
+          name: '25 yd Optic Gun',
+          updatedAt: 1700000000001,
+          config: xlCfg,
+        },
+      ],
+    });
+    const parsed = parseBackupJson(legacyAndXlBackup);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.payload.profiles[0].config.aimingMarkSize).toBe('standard');
+      expect(parsed.payload.profiles[1].config.aimingMarkSize).toBe('xl');
+    }
+  });
 });

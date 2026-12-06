@@ -343,23 +343,52 @@ test.describe('ZeroSheet built app smoke', () => {
     );
     await expect(chartSection.locator('[data-mpbr-corridor]')).toHaveCount(0);
 
-    // AE1: 25 yd Direct Zero 1-up + 6 MOA dot -> full occlusion + 5 yd Offset Zero partial fallback
+    // 25 yd Direct Zero 1-up + 6 MOA dot -> full occlusion -> offers XL (25 yd+) aiming mark fix first
     const zeroInput = page.locator('#zero-distance');
     await zeroInput.fill('25');
     await reticleSelect.selectOption('dot-6');
     await expect(previewSection).toContainText('Preview only — does not print');
     await expect(previewSection).toContainText('Full occlusion');
     await expect(previewSvg.locator('[data-reticle-overlay="dot-6"]')).toHaveCount(1);
+    await expect(previewSection.getByRole('button', { name: /Offset Zero/i })).toHaveCount(0);
 
+    const xlFixBtn = previewSection.getByRole('button', {
+      name: /Use XL \(25 yd\+\) aiming mark \(reduces to partial occlusion\)/i,
+    });
+    await expect(xlFixBtn).toBeVisible();
+    await xlFixBtn.click();
+    await expect(page.getByRole('radio', { name: /Direct Zero/i })).toBeChecked();
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeChecked();
+    await expect(zeroInput).toHaveValue('25');
+    await expect(previewSection).toContainText('Partial occlusion');
+    await expect(previewSection.getByRole('button', { name: /aiming mark/i })).toHaveCount(0);
+
+    // 50 yd Direct Zero 1-up + 6 MOA dot exceeds even XL -> offers 5 yd Offset Zero partial fallback
+    await zeroInput.fill('50');
+    await expect(previewSection).toContainText('Full occlusion');
     const offsetFixBtn = previewSection.getByRole('button', {
       name: /Use 5 yd Offset Zero \(reduces to partial occlusion\)/i,
     });
     await expect(offsetFixBtn).toBeVisible();
     await offsetFixBtn.click();
     await expect(page.getByRole('radio', { name: /Offset Zero/i })).toBeChecked();
-    await expect(zeroInput).toHaveValue('25');
+    await expect(zeroInput).toHaveValue('50');
     await expect(page.locator('#target-distance')).toHaveValue('5');
     await expect(previewSection).toContainText('Partial occlusion');
+
+    // Offset Zero disables Aiming Mark Size selector with explanatory note while preserving XL selection
+    for (const val of ['standard', 'large', 'xl']) {
+      await expect(page.locator(`input[name="aimingMarkSize"][value="${val}"]`)).toBeDisabled();
+    }
+    await expect(page.locator('#aiming-mark-size-note')).toBeVisible();
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeChecked();
+
+    // Returning to Direct Zero re-enables selector with XL intact; restore Standard for 10 yd 4-up check
+    await page.getByRole('radio', { name: /Direct Zero/i }).check();
+    await expect(page.locator('#aiming-mark-size-note')).toHaveCount(0);
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeEnabled();
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeChecked();
+    await page.locator('input[name="aimingMarkSize"][value="standard"]').check();
 
     // AE2: 10 yd Direct Zero 4-up + 2 MOA dot -> partial occlusion -> 1-up clears cleanly
     await page.getByRole('radio', { name: /Direct Zero/i }).check();
@@ -436,6 +465,30 @@ test.describe('ZeroSheet built app smoke', () => {
     const streamsWithout = await extractPageContentStreamsText(pdfBytesWithoutWorkbench);
     expect(streamsWith.length).toBeGreaterThan(0);
     expect(streamsWith).toEqual(streamsWithout);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('hydrates aiming mark size from share query parameter and exports enlarged Direct Zero PDF', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors } = attachTrackers(page);
+
+    await page.goto('/?am=xl&zd=25');
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeChecked();
+    await expect(page.locator('#zero-distance')).toHaveValue('25');
+
+    const storedConfigRaw = await page.evaluate(() =>
+      window.localStorage.getItem('pistol-zero-last-config-v1'),
+    );
+    expect(storedConfigRaw).toBeTruthy();
+    expect(JSON.parse(storedConfigRaw!).aimingMarkSize).toBe('xl');
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('banner').getByRole('button', { name: 'Download PDF' }).click();
+    const download = await downloadPromise;
+    await expectDownloadedPdfDimensions(download, 612, 792);
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

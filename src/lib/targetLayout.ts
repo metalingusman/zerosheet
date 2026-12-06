@@ -99,6 +99,21 @@ export interface TargetSheetLayout {
   clickGrid: ClickGridSpec | null;
 }
 
+/**
+ * Returns true when the configured sheet renders as Offset Zero rather than
+ * Direct Zero (requiring both mode='offset', non-trivial distance delta, and >= 0.02" offset).
+ */
+export function isSheetOffsetZero(
+  config: Pick<TargetConfig, 'zeroMode' | 'targetDistanceYds' | 'zeroDistanceYds'>,
+  solution: Pick<BallisticSolution, 'targetOffsetIn'>,
+): boolean {
+  return (
+    config.zeroMode === 'offset' &&
+    Math.abs(config.targetDistanceYds - config.zeroDistanceYds) > 0.05 &&
+    Math.abs(solution.targetOffsetIn) >= 0.02
+  );
+}
+
 export function computeTargetLayout(
   config: TargetConfig,
   solution: BallisticSolution
@@ -109,10 +124,7 @@ export function computeTargetLayout(
   const marginIn = 0.4;
   const contentWidth = pageWidthIn - marginIn * 2;
 
-  const isOffsetZero =
-    config.zeroMode === 'offset' &&
-    Math.abs(config.targetDistanceYds - config.zeroDistanceYds) > 0.05 &&
-    Math.abs(solution.targetOffsetIn) >= 0.02;
+  const isOffsetZero = isSheetOffsetZero(config, solution);
 
   const shootingDistYds =
     config.zeroMode === 'offset' ? config.targetDistanceYds : config.zeroDistanceYds;
