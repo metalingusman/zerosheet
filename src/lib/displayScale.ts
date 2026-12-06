@@ -36,9 +36,6 @@ export interface ChartDistanceAxis {
   readonly ticks: readonly ChartDistanceTick[];
 }
 
-/**
- * Canonical Imperial bounds for pistol zeroing state stored in TargetConfig.
- */
 export const PISTOL_CANONICAL_BOUNDS = {
   zeroDistanceYds: { min: 1, max: 150, step: 1 },
   targetDistanceYds: { min: 1, max: 150, step: 1 },
@@ -53,9 +50,7 @@ const METRIC_DISPLAY_BOUNDS: DisplayBounds = {
   zeroDistance: { min: 1, max: 135, step: 1 },
   targetDistance: { min: 1, max: 135, step: 1 },
   holdoverDistance: { min: 1, max: 180, step: 1 },
-  // 95..1065 m/s converts strictly inside 300..3500 fps (~311.7..3494.1 fps)
   muzzleVelocity: { min: 95, max: 1065, step: 5 },
-  // 5.5..88.5 mm converts strictly inside 0.2..3.5 in (~0.217..3.484 in)
   sightHeight: { min: 5.5, max: 88.5, step: 0.5 },
   bcG1: PISTOL_CANONICAL_BOUNDS.bcG1,
   bulletWeightGr: PISTOL_CANONICAL_BOUNDS.bulletWeightGr,
@@ -97,13 +92,10 @@ export function getEffectiveInputBounds(
   const min = Math.min(bound.min, displayValue);
   const max = Math.max(bound.max, displayValue);
   const offset = displayValue - min;
-  const alignedToStep =
-    Math.abs(Math.round(offset / bound.step) * bound.step - offset) < 1e-6;
-  const step = alignedToStep
-    ? bound.step
-    : bound.step >= 1
-      ? 0.1
-      : Math.min(bound.step, 0.1);
+  const step =
+    [bound.step, 1, 0.1, 0.01, 0.001]
+      .filter((s) => s <= bound.step)
+      .find((s) => Math.abs(Math.round(offset / s) * s - offset) < 1e-6) ?? 0.001;
   return { min, max, step };
 }
 
@@ -161,7 +153,7 @@ export function computeChartDistanceAxis(
     Number.isFinite(furthestActiveYds) && furthestActiveYds > 0 ? furthestActiveYds : 0;
   const normalizedDisplay = formatDistanceValue(safeFurthestYds, units);
   const rawSpan = Math.max(50, normalizedDisplay);
-  const stepDisplay = rawSpan > 80 ? 20 : rawSpan > 40 ? 10 : 5;
+  const stepDisplay = rawSpan > 80 ? 20 : 10;
   const maxDistDisplay = Math.ceil(rawSpan / stepDisplay) * stepDisplay;
   const maxDistYds = units === 'metric' ? metersToYds(maxDistDisplay) : maxDistDisplay;
   const sampleStepDisplay = maxDistDisplay <= 100 ? 1 : 2;

@@ -220,39 +220,86 @@ test.describe('ZeroSheet built app smoke', () => {
     await page.goto('/');
 
     // 1. Set 150 yd in Imperial, then toggle to Metric -> preserved 137.2 m stays valid for display
+    //    and unmodified Imperial defaults swap cleanly to clean Metric defaults (3m..50m)
     const zeroInput = page.locator('#zero-distance');
     await zeroInput.fill('150');
     await expect(zeroInput).toHaveValue('150');
 
+    const holdoverSection = page.locator('section[aria-labelledby="holdover-table-heading"]');
     await page.getByRole('radio', { name: /Metric \(m \/ cm\)/i }).check();
     await expect(zeroInput).toHaveValue('137.2');
     expect(await zeroInput.evaluate((el) => (el as HTMLInputElement).checkValidity())).toBe(true);
+    for (const rowDist of ['3 m', '5 m', '7 m', '10 m', '15 m', '25 m', '50 m']) {
+      await expect(
+        holdoverSection.locator('tbody th > div > span:first-child').filter({ hasText: new RegExp(`^${rowDist}$`) })
+      ).toHaveCount(1);
+    }
 
     // 2. User edits in Metric enforce the 135 m ceiling cleanly
     await zeroInput.fill('140');
     await expect(zeroInput).toHaveValue('135');
     await expect(zeroInput).toHaveAttribute('max', '135');
 
-    // 3. TrajectoryChart displays clean meter X-axis ticks (step 20 at 135 m; step 10 at 15 m) without yard-derived decimals
+    // 3. TrajectoryChart displays exact meter X-axis SVG text ticks (step 20 at 135 m; step 10 at 15 m)
     const chartSection = page.locator('section[aria-labelledby="trajectory-heading"]');
     for (const tick of ['0m', '20m', '40m', '60m', '80m', '100m', '120m', '140m']) {
-      await expect(chartSection).toContainText(tick);
+      await expect(
+        chartSection.locator('svg text').filter({ hasText: new RegExp(`^${tick}$`) })
+      ).toHaveCount(1);
     }
     await zeroInput.fill('15');
     for (const tick of ['0m', '10m', '20m', '30m', '40m', '50m']) {
-      await expect(chartSection).toContainText(tick);
+      await expect(
+        chartSection.locator('svg text').filter({ hasText: new RegExp(`^${tick}$`) })
+      ).toHaveCount(1);
     }
     await expect(chartSection).not.toContainText('4.6m');
     await expect(chartSection).not.toContainText('9.1m');
 
-    // 4. Adding a custom holdover preserves it across unit toggles
-    const holdoverSection = page.locator('section[aria-labelledby="holdover-table-heading"]');
+    // 4. HoldoverTable enforces >180 m rejection, preserves custom holdovers on toggle, and Reset defaults restores clean ladder
+    await page.locator('#add-distance-input').fill('185');
+    await holdoverSection.getByRole('button', { name: 'Add' }).click();
+    await expect(page.locator('#add-distance-error')).toBeVisible();
+
     await page.locator('#add-distance-input').fill('35');
     await holdoverSection.getByRole('button', { name: 'Add' }).click();
-    await expect(holdoverSection).toContainText('35m');
+    await expect(
+      holdoverSection.locator('tbody th > div > span:first-child').filter({ hasText: /^35 m$/ })
+    ).toHaveCount(1);
 
     await page.getByRole('radio', { name: /Imperial \(yd \/ in\)/i }).check();
-    await expect(holdoverSection).toContainText('38.3yd');
+    await expect(
+      holdoverSection.locator('tbody th > div > span:first-child').filter({ hasText: /^38\.3 yd$/ })
+    ).toHaveCount(1);
+
+    await holdoverSection.getByRole('button', { name: 'Reset defaults' }).click();
+    await expect(
+      holdoverSection.locator('tbody th > div > span:first-child').filter({ hasText: /^38\.3 yd$/ })
+    ).toHaveCount(0);
+    await expect(
+      holdoverSection.locator('tbody th > div > span:first-child').filter({ hasText: /^50 yd$/ })
+    ).toHaveCount(1);
+
+    // 5. CustomLoadDialog allows non-step-10 Imperial velocity & cross-unit Metric edit while enforcing 95..1065 m/s bounds
+    await page.getByRole('button', { name: /Add custom/i }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await dialog.locator('#custom-mv-input').fill('1125');
+    await dialog.locator('#custom-bc-input').fill('0.151');
+    await dialog.getByRole('button', { name: 'Add Custom Load' }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole('radio', { name: /Metric \(m \/ cm\)/i }).check();
+    await page.getByRole('button', { name: /^Edit$/i }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('#custom-mv-input')).toHaveValue('343');
+    await dialog.locator('#custom-mv-input').fill('1100');
+    await dialog.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('95 and 1065 m/s');
+
+    await dialog.locator('#custom-mv-input').fill('343');
+    await dialog.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(dialog).toBeHidden();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

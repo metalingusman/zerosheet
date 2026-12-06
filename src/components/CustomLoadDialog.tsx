@@ -278,7 +278,7 @@ export function CustomLoadDialog({
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 p-5">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4 p-5">
         {error && (
           <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
             {error}

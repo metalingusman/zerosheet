@@ -257,7 +257,6 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
 
   const boreAngleRad = solveZeroAngle(mv, bc, hobIn, zeroYds);
 
-  // Determine furthest distance to simulate (at least the chart's display-unit extent)
   const validHoldovers = config.holdoverDistancesYds.filter(
     (d) => Number.isFinite(d) && d > 0 && d <= 250
   );
@@ -267,8 +266,6 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
     config.units
   );
 
-  // Collect all unique distances we need exact interpolation for:
-  // display-unit chart curve points + exact holdover distances + zero + target
   const sampleSet = new Set<number>();
   const curveGridYds: number[] = [];
   for (
@@ -345,7 +342,6 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
     prev = next;
   }
 
-  // Dense curve for charting along display-unit steps up to chartAxis.maxDistYds
   const curve: TrajectoryPoint[] = [];
   for (const dYds of curveGridYds) {
     const pt = pointByDist.get(dYds);
@@ -356,9 +352,7 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
   const hasClicks = clickOption && clickOption.valuePerClick > 0;
 
   // Build holdover rows sorted by distance
-  const uniqueHoldovers = Array.from(
-    new Set(config.holdoverDistancesYds.filter((d) => d > 0 && d <= 250))
-  ).sort((a, b) => a - b);
+  const uniqueHoldovers = Array.from(new Set(validHoldovers)).sort((a, b) => a - b);
 
   const holdovers: HoldoverRow[] = uniqueHoldovers.map((d) => {
     const pt =

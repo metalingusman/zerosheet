@@ -1,6 +1,6 @@
 import { DEFAULT_CONFIG, findAmmoPreset, findSightPreset } from '../data/presets';
 import type { AmmoPreset, BackupPayload, SavedProfile, TargetConfig } from '../types/target';
-import { PISTOL_CANONICAL_BOUNDS } from './displayScale';
+import { PISTOL_CANONICAL_BOUNDS, clampToBound, type NumericBound } from './displayScale';
 import {
   DEFAULT_TEMPLATE_ID,
   isValidClickValueId,
@@ -71,8 +71,8 @@ export function sanitizeCustomLoad(raw: unknown): AmmoPreset | null {
     caliber,
     label: label || `${caliber} — ${Math.round(grain)} gr`,
     grain: Math.round(grain * 10) / 10,
-    muzzleVelocityFps: clampNum(mv, muzzleVelocityFps.min, muzzleVelocityFps.max, 1100),
-    bcG1: clampNum(bc, bcG1.min, bcG1.max, 0.145),
+    muzzleVelocityFps: clampNum(mv, muzzleVelocityFps, 1100),
+    bcG1: clampNum(bc, bcG1, 0.145),
     compactDescriptor:
       typeof obj.compactDescriptor === 'string' ? obj.compactDescriptor.trim().slice(0, 24) : '',
     isCustom: true,
@@ -172,37 +172,12 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
     sightHeightIn,
   } = PISTOL_CANONICAL_BOUNDS;
 
-  merged.zeroDistanceYds = clampNum(
-    merged.zeroDistanceYds,
-    zeroDistanceYds.min,
-    zeroDistanceYds.max,
-    15
-  );
-  merged.targetDistanceYds = clampNum(
-    merged.targetDistanceYds,
-    targetDistanceYds.min,
-    targetDistanceYds.max,
-    10
-  );
-  merged.muzzleVelocityFps = clampNum(
-    merged.muzzleVelocityFps,
-    muzzleVelocityFps.min,
-    muzzleVelocityFps.max,
-    1150
-  );
-  merged.bcG1 = clampNum(merged.bcG1, bcG1.min, bcG1.max, 0.145);
-  merged.bulletWeightGr = clampNum(
-    merged.bulletWeightGr,
-    bulletWeightGr.min,
-    bulletWeightGr.max,
-    124
-  );
-  merged.sightHeightIn = clampNum(
-    merged.sightHeightIn,
-    sightHeightIn.min,
-    sightHeightIn.max,
-    0.95
-  );
+  merged.zeroDistanceYds = clampNum(merged.zeroDistanceYds, zeroDistanceYds, 15);
+  merged.targetDistanceYds = clampNum(merged.targetDistanceYds, targetDistanceYds, 10);
+  merged.muzzleVelocityFps = clampNum(merged.muzzleVelocityFps, muzzleVelocityFps, 1150);
+  merged.bcG1 = clampNum(merged.bcG1, bcG1, 0.145);
+  merged.bulletWeightGr = clampNum(merged.bulletWeightGr, bulletWeightGr, 124);
+  merged.sightHeightIn = clampNum(merged.sightHeightIn, sightHeightIn, 0.95);
   merged.loadDescriptor =
     typeof merged.loadDescriptor === 'string' ? merged.loadDescriptor.trim().slice(0, 24) : '';
 
@@ -223,10 +198,10 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
   return merged;
 }
 
-function clampNum(val: unknown, min: number, max: number, fallback: number): number {
+function clampNum(val: unknown, bound: NumericBound, fallback: number): number {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, n));
+  return clampToBound(n, bound);
 }
 
 /**

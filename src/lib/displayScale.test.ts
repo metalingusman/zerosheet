@@ -57,6 +57,25 @@ describe('displayScale contract', () => {
     expect(hobCarried.min).toBe(5.5);
     expect(hobCarried.max).toBe(88.5);
     expect(hobCarried.step).toBe(0.1);
+
+    // Sub-0.1 steps, unaligned integer velocities, aligned integers, below-min, and NaN
+    const bcUnaligned = getEffectiveInputBounds(getDisplayBounds('imperial').bcG1, 0.151);
+    expect(bcUnaligned.step).toBe(0.001);
+
+    const hobImpUnaligned = getEffectiveInputBounds(getDisplayBounds('imperial').sightHeight, 0.98);
+    expect(hobImpUnaligned.step).toBe(0.01);
+
+    const mvMetricInt = getEffectiveInputBounds(getDisplayBounds('metric').muzzleVelocity, 351);
+    expect(mvMetricInt.step).toBe(1);
+
+    const zeroAligned = getEffectiveInputBounds(getDisplayBounds('imperial').zeroDistance, 15);
+    expect(zeroAligned.step).toBe(1);
+
+    const hobBelowMin = getEffectiveInputBounds(getDisplayBounds('metric').sightHeight, 5.1);
+    expect(hobBelowMin.min).toBe(5.1);
+    expect(hobBelowMin.step).toBe(0.5);
+
+    expect(getEffectiveInputBounds(metricZero, Number.NaN)).toEqual(metricZero);
   });
 
   it('swaps unmodified default holdover ladders on unit toggle and preserves custom rows', () => {
@@ -91,6 +110,26 @@ describe('displayScale contract', () => {
       'metric'
     );
     expect(preserved).toEqual({ units: 'metric' });
+
+    expect(
+      resolveUnitSwitchPatch({ units: 'imperial', holdoverDistancesYds: impDefaults }, 'imperial')
+    ).toEqual({});
+
+    const nearDefault = [...metricDefaults];
+    nearDefault[0] = metricDefaults[0] + 0.015;
+    expect(
+      resolveUnitSwitchPatch({ units: 'metric', holdoverDistancesYds: nearDefault }, 'imperial')
+        .holdoverDistancesYds
+    ).toEqual(impDefaults);
+
+    const outsideTolerance = [...metricDefaults];
+    outsideTolerance[0] = metricDefaults[0] + 0.05;
+    expect(
+      resolveUnitSwitchPatch(
+        { units: 'metric', holdoverDistancesYds: outsideTolerance },
+        'imperial'
+      )
+    ).toEqual({ units: 'imperial' });
   });
 
   it('computes clean display-unit chart ticks and avoids metric float overshoot', () => {
@@ -116,5 +155,9 @@ describe('displayScale contract', () => {
     const imp75 = computeChartDistanceAxis(75, 'imperial');
     expect(imp75.maxDistDisplay).toBe(80);
     expect(imp75.ticks.map((t) => t.label)).toEqual(['0yd', '10yd', '20yd', '30yd', '40yd', '50yd', '60yd', '70yd', '80yd']);
+
+    expect(computeChartDistanceAxis(0, 'metric').maxDistDisplay).toBe(50);
+    expect(computeChartDistanceAxis(-5, 'metric').maxDistDisplay).toBe(50);
+    expect(computeChartDistanceAxis(Number.NaN, 'imperial').maxDistDisplay).toBe(50);
   });
 });

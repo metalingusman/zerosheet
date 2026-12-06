@@ -65,7 +65,6 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
       yTicks.push(Math.round(y * 100) / 100);
     }
 
-    // Round display-unit X-axis ticks
     const xTicks = axis.ticks;
 
     return {

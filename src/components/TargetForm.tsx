@@ -25,6 +25,7 @@ import {
   getDisplayBounds,
   getEffectiveInputBounds,
   resolveUnitSwitchPatch,
+  type NumericBound,
 } from '../lib/displayScale';
 import {
   TARGET_TEMPLATES,
@@ -97,20 +98,38 @@ export function TargetForm({
   const mvInputBounds = getEffectiveInputBounds(displayBounds.muzzleVelocity, mvDisplay);
   const bcInputBounds = getEffectiveInputBounds(displayBounds.bcG1, config.bcG1);
 
-  const handleZeroDistanceChange = (raw: string) => {
+  const parsePositiveCanonicalInput = (
+    raw: string,
+    displayBound: NumericBound,
+    canonicalBound: NumericBound,
+    metricToCanonical?: (value: number) => number
+  ): number | null => {
     const val = Number(raw);
-    if (!Number.isFinite(val) || val <= 0) return;
-    const clampedDisplay = clampToBound(val, displayBounds.zeroDistance);
-    const yds = isMetric ? metersToYds(clampedDisplay) : clampedDisplay;
-    onChange({ zeroDistanceYds: clampToBound(yds, PISTOL_CANONICAL_BOUNDS.zeroDistanceYds) });
+    if (!Number.isFinite(val) || val <= 0) return null;
+    const clampedDisplay = clampToBound(val, displayBound);
+    const canonical =
+      isMetric && metricToCanonical ? metricToCanonical(clampedDisplay) : clampedDisplay;
+    return clampToBound(canonical, canonicalBound);
+  };
+
+  const handleZeroDistanceChange = (raw: string) => {
+    const zeroDistanceYds = parsePositiveCanonicalInput(
+      raw,
+      displayBounds.zeroDistance,
+      PISTOL_CANONICAL_BOUNDS.zeroDistanceYds,
+      metersToYds
+    );
+    if (zeroDistanceYds !== null) onChange({ zeroDistanceYds });
   };
 
   const handleTargetDistanceChange = (raw: string) => {
-    const val = Number(raw);
-    if (!Number.isFinite(val) || val <= 0) return;
-    const clampedDisplay = clampToBound(val, displayBounds.targetDistance);
-    const yds = isMetric ? metersToYds(clampedDisplay) : clampedDisplay;
-    onChange({ targetDistanceYds: clampToBound(yds, PISTOL_CANONICAL_BOUNDS.targetDistanceYds) });
+    const targetDistanceYds = parsePositiveCanonicalInput(
+      raw,
+      displayBounds.targetDistance,
+      PISTOL_CANONICAL_BOUNDS.targetDistanceYds,
+      metersToYds
+    );
+    if (targetDistanceYds !== null) onChange({ targetDistanceYds });
   };
 
   const selectedCustomLoad = useMemo(
@@ -687,14 +706,15 @@ export function TargetForm({
               step={hobInputBounds.step}
               value={hobDisplay}
               onChange={(e) => {
-                const val = Number(e.target.value);
-                if (!Number.isFinite(val) || val <= 0) return;
-                const clampedDisplay = clampToBound(val, displayBounds.sightHeight);
-                const inches = isMetric ? mmToIn(clampedDisplay) : clampedDisplay;
-                onChange({
-                  sightPresetId: 'custom',
-                  sightHeightIn: clampToBound(inches, PISTOL_CANONICAL_BOUNDS.sightHeightIn),
-                });
+                const sightHeightIn = parsePositiveCanonicalInput(
+                  e.target.value,
+                  displayBounds.sightHeight,
+                  PISTOL_CANONICAL_BOUNDS.sightHeightIn,
+                  mmToIn
+                );
+                if (sightHeightIn !== null) {
+                  onChange({ sightPresetId: 'custom', sightHeightIn });
+                }
               }}
               aria-describedby="hob-hint"
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
@@ -740,13 +760,13 @@ export function TargetForm({
                 step={mvInputBounds.step}
                 value={mvDisplay}
                 onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (!Number.isFinite(val) || val <= 0) return;
-                  const clampedDisplay = clampToBound(val, displayBounds.muzzleVelocity);
-                  const fps = isMetric ? mpsToFps(clampedDisplay) : clampedDisplay;
-                  onChange({
-                    muzzleVelocityFps: clampToBound(fps, PISTOL_CANONICAL_BOUNDS.muzzleVelocityFps),
-                  });
+                  const muzzleVelocityFps = parsePositiveCanonicalInput(
+                    e.target.value,
+                    displayBounds.muzzleVelocity,
+                    PISTOL_CANONICAL_BOUNDS.muzzleVelocityFps,
+                    mpsToFps
+                  );
+                  if (muzzleVelocityFps !== null) onChange({ muzzleVelocityFps });
                 }}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
               />
@@ -768,9 +788,12 @@ export function TargetForm({
                 step={bcInputBounds.step}
                 value={config.bcG1}
                 onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (!Number.isFinite(val) || val <= 0) return;
-                  onChange({ bcG1: clampToBound(val, PISTOL_CANONICAL_BOUNDS.bcG1) });
+                  const bcG1 = parsePositiveCanonicalInput(
+                    e.target.value,
+                    displayBounds.bcG1,
+                    PISTOL_CANONICAL_BOUNDS.bcG1
+                  );
+                  if (bcG1 !== null) onChange({ bcG1 });
                 }}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
               />
