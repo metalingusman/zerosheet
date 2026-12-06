@@ -1,20 +1,6 @@
-/**
- * Draw-Op v2 stream emitter of the one-drawing architecture.
- *
- * Every emitted operation uses a single canonical physical-inch coordinate
- * system (top-left origin, y-down) shared identically by `TargetPreview.tsx`
- * (SVG) and `pdfGenerator.ts` (lazy-loaded `pdf-lib` at `72 pt/in`).
- *
- * All text runs are WinAnsi-sanitized at emission time via `sanitizePdfText()`,
- * mode-badge widths are computed via pure-TS Standard-14 Helvetica-Bold AFM
- * metrics (`measureHelveticaBoldWidthIn()`), POA diamond geometry comes from
- * `poaGeometry.ts`, and ops are collected into explicit Z-pass layering buckets
- * before deterministic back-to-front flattening.
- */
-
 import type { BallisticSolution, ColorMode, TargetConfig } from '../types/target';
 import { emitClickCalibratedGridOps } from './clickCalibratedGrid';
-import { computePoaDiamondGeometry, diamondPoints } from './poaGeometry';
+import { computePoaDiamondGeometry, diamondPoints, type PoaDiamondGeometry } from './poaGeometry';
 import type { TargetCell, TargetSheetLayout } from './targetLayout';
 import { formatAbsOffset } from './units';
 import { measureHelveticaBoldWidthIn, sanitizePdfText } from './winAnsi';
@@ -33,13 +19,19 @@ const pt = (points: number): number => points * PT_TO_IN;
 /** Color as PDF float triplets — the single color currency. */
 export type RgbTriplet = readonly [number, number, number];
 
+const previewHexCache = new WeakMap<RgbTriplet, string>();
+
 /** Convert a PDF float triplet into a CSS/SVG lowercase `#rrggbb` hex string. */
 export function tripletToPreviewHex(triplet: RgbTriplet): string {
+  const cached = previewHexCache.get(triplet);
+  if (cached !== undefined) return cached;
   const hex = (channel: number) =>
     Math.round(channel * 255)
       .toString(16)
       .padStart(2, '0');
-  return `#${hex(triplet[0])}${hex(triplet[1])}${hex(triplet[2])}`;
+  const resolved = `#${hex(triplet[0])}${hex(triplet[1])}${hex(triplet[2])}`;
+  previewHexCache.set(triplet, resolved);
+  return resolved;
 }
 
 /** Named font roles; each interpreter maps them to its own font stack. */
@@ -123,9 +115,6 @@ export interface TextOp {
 
 export type DrawOp = LineOp | RectOp | CircleOp | PathOp | TextOp;
 
-/**
- * Shared color palette per mode.
- */
 export const SHEET_COLORS: Record<
   ColorMode,
   {
@@ -183,7 +172,7 @@ export interface EmitInput {
 }
 
 /** Explicit Z-pass buckets for sheet bands (header, banner, footer, notes). */
-export interface SheetBandLayers {
+interface SheetBandLayers {
   readonly background: DrawOp[];
   readonly strokes: DrawOp[];
   readonly labels: DrawOp[];
@@ -235,6 +224,29 @@ function flattenCellLayers(layers: CellOpLayers): DrawOp[] {
   ];
 }
 
+function poaDiamondOps(
+  cell: TargetCell,
+  poaGeom: PoaDiamondGeometry,
+  colors: (typeof SHEET_COLORS)[ColorMode],
+): [PathOp, PathOp] {
+  return [
+    {
+      kind: 'path',
+      points: diamondPoints(poaGeom.outerRadiusIn),
+      origin: [cell.poaX, cell.poaY],
+      fill: colors.poaFill,
+      stroke: colors.poaStroke,
+      strokeWidth: pt(1.0),
+    },
+    {
+      kind: 'path',
+      points: diamondPoints(poaGeom.hollowRadiusIn),
+      origin: [cell.poaX, cell.poaY],
+      fill: colors.white,
+    },
+  ];
+}
+
 function makeTextOp(op: Omit<TextOp, 'kind'>): TextOp {
   return {
     kind: 'text',
@@ -260,11 +272,10 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
   const layers = createSheetBandLayers();
   const sbLeftX = hdr.x + hdr.width - hdr.scaleBoxWidthIn;
 
-  const badgeText = sanitizePdfText(hdr.modeBadge);
   const badgeFontSize = pt(9.5);
   const badgeHeight = pt(16);
   const badgeTop = hdr.y + 0.54 - badgeHeight;
-  const badgeWidth = measureHelveticaBoldWidthIn(badgeText, badgeFontSize) + pt(14);
+  const badgeWidth = measureHelveticaBoldWidthIn(hdr.modeBadge, badgeFontSize) + pt(14);
 
   layers.background.push(
     {
@@ -322,7 +333,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
       fill: colors.ink,
     }),
     makeTextOp({
-      text: badgeText,
+      text: hdr.modeBadge,
       x: hdr.x + pt(7),
       baselineY: badgeTop + pt(11.5),
       anchor: 'start',
@@ -542,7 +553,6 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       }
     }
 
-    // Half-grid ticks along center vertical & horizontal axes
     const tickHalf = pt(3.5);
     const halfTickWidth = pt(0.55);
     for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
@@ -587,7 +597,6 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
   });
 
   if (!layout.isOffsetZero) {
-    // Direct zero: reference rings, precision diamond, micro crosshair, 12/3/6/9 ticks
     const poaGeom = computePoaDiamondGeometry(cell, false);
     if (cell.halfCols >= 2 && cell.halfRows >= 2) {
       layers.aiming.push({
@@ -608,20 +617,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         stroke: colors.poaStroke,
         strokeWidth: pt(1.0),
       },
-      {
-        kind: 'path',
-        points: diamondPoints(poaGeom.outerRadiusIn),
-        origin: [cell.poaX, cell.poaY],
-        fill: colors.poaFill,
-        stroke: colors.poaStroke,
-        strokeWidth: pt(1.0),
-      },
-      {
-        kind: 'path',
-        points: diamondPoints(poaGeom.hollowRadiusIn),
-        origin: [cell.poaX, cell.poaY],
-        fill: colors.white,
-      },
+      ...poaDiamondOps(cell, poaGeom, colors),
     );
     const micro = 0.06 * s;
     const microWidth = pt(0.65);
@@ -683,7 +679,6 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       },
     );
   } else {
-    // Offset zero: POA diamond with wings, POI double-ring, callout leaders, masks, labels
     const poaGeom = computePoaDiamondGeometry(cell, true);
     const offsetScale = poaGeom.offsetScale;
     const poiRadius = 0.26 * offsetScale;
@@ -713,20 +708,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         width: pt(1.0),
         dash: OFFSET_LEADER_DASH,
       },
-      {
-        kind: 'path',
-        points: diamondPoints(poaGeom.outerRadiusIn),
-        origin: [cell.poaX, cell.poaY],
-        fill: colors.poaFill,
-        stroke: colors.poaStroke,
-        strokeWidth: pt(1.0),
-      },
-      {
-        kind: 'path',
-        points: diamondPoints(poaGeom.hollowRadiusIn),
-        origin: [cell.poaX, cell.poaY],
-        fill: colors.white,
-      },
+      ...poaDiamondOps(cell, poaGeom, colors),
       {
         kind: 'line',
         x1: cell.poaX - 0.62 * s,
@@ -928,7 +910,6 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
       layers.labels.push(
         makeTextOp({
           text: val,
-          // Keep exact IEEE-754 center grouping (`2.985 in` -> `190.56 pt`) for column parity.
           x: ft.x + (labelColW + (c + 0.5) * dataColW),
           baselineY: rowCenter + size * 0.34,
           anchor: 'middle',

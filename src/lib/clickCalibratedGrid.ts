@@ -1,7 +1,6 @@
 import type { ClickGridSpec, ColorMode } from '../types/target';
 import type { CellOpLayers, SHEET_COLORS } from './drawOps';
 import type { TargetCell } from './targetLayout';
-import { sanitizePdfText } from './winAnsi';
 
 /**
  * Emits Pass 1 grid lines and Pass 2 white-masked click labels into explicit
@@ -69,7 +68,7 @@ export function emitClickCalibratedGridOps(opts: {
     anchor: 'start' | 'middle';
     isZero: boolean;
   }) => {
-    const label = sanitizePdfText(formatClickLabel(params.clicks));
+    const label = formatClickLabel(params.clicks);
     const maskW = label.length * 0.046 + 0.04;
     const maskX = params.anchor === 'middle' ? params.textX - maskW / 2 : params.textX - 0.015;
     layers.gridMasks.push({

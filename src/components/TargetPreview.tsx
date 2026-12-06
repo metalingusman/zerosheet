@@ -23,9 +23,6 @@ const SVG_FONT_ROLE: Record<FontRole, { family: string; weight: number }> = {
   monoBold: { family: MONO_FAMILY, weight: 700 },
 };
 
-/**
- * Interpret the shared inch-space draw-op stream into SVG elements (preview side).
- */
 function dashAttr(dash: readonly number[] | undefined): string | undefined {
   return dash ? dash.join(' ') : undefined;
 }
@@ -125,6 +122,11 @@ export function TargetPreview({ config, solution, reticlePreset = 'off' }: Targe
     [config, solution, layout],
   );
 
+  const renderedOps = useMemo(
+    () => targetOps.map((op, i) => renderDrawOp(op, i)),
+    [targetOps],
+  );
+
   const reticleOverlay = useMemo(
     () => computeReticleOverlay(config, reticlePreset),
     [config, reticlePreset],
@@ -157,7 +159,7 @@ export function TargetPreview({ config, solution, reticlePreset = 'off' }: Targe
           >
             <rect x={0} y={0} width={layout.pageWidthIn} height={layout.pageHeightIn} fill="#ffffff" />
 
-            {targetOps.map((op, i) => renderDrawOp(op, i))}
+            {renderedOps}
 
             {reticleOverlay && primaryCell && (
               <>

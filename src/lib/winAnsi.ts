@@ -1,12 +1,9 @@
-/**
- * Pure-TypeScript WinAnsi text sanitizer and Standard-14 Helvetica-Bold
- * glyph metrics (extracted from @pdf-lib/standard-fonts AFM data) so the emit
- * layer matches pdf-lib's widthOfTextAtSize() without eagerly loading pdf-lib.
- */
+const PRINTABLE_ASCII_RE = /^[ -~]*$/;
 
 export function sanitizePdfText(str: string): string {
   // Standard PDF WinAnsi encoding covers ASCII (0x20..0x7E) + Latin-1 (0xA0..0xFF);
   // replace unsupported Unicode punctuation cleanly before emission.
+  if (PRINTABLE_ASCII_RE.test(str)) return str;
   return str
     .replace(/×/g, 'x')
     .replace(/•/g, '|')

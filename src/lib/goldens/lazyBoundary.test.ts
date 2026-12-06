@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 
-/**
- * Lazy-boundary invariant: pdf-lib must stay importable only from
- * pdfGenerator.ts inside src/lib, and src/App.tsx must import pdfGenerator
- * only via dynamic import() so the initial browser bundle stays lightweight.
- */
-
 const PDF_LIB_IMPORT_RE =
   /from\s+['"]pdf-lib['"]|import\s*\(\s*['"]pdf-lib['"]\s*\)|require\s*\(\s*['"]pdf-lib['"]\s*\)/;
 const STATIC_PDF_GEN_IMPORT_RE = /^\s*import\s+[^('"]*from\s+['"]\.\/lib\/pdfGenerator['"]/m;

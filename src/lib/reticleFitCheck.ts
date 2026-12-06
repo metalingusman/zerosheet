@@ -398,20 +398,17 @@ export function evaluateReticleFitCheck(
   const shootingDistYds = getShootingDistanceYds(config);
   const cell0 = layout.cells[0];
 
-  const defaultMetrics: PoaDiamondMetrics = {
-    poaOuterTipIn: 0.76,
-    poaHollowTipIn: 0.32,
-    poaInscribedOuterIn: 0.76 / Math.SQRT2,
-    poaInscribedHollowIn: 0.32 / Math.SQRT2,
-  };
-
   if (preset.kind === 'off' || !cell0) {
+    const metrics = computePoaDiamondMetrics(
+      cell0 ?? { symbolScale: 1, poaY: 0, poiY: 0 },
+      cell0 ? layout.isOffsetZero : false,
+    );
     return {
       preset,
       shootingDistYds,
       primaryWidthIn: 0,
       ringDiameterIn: null,
-      ...(cell0 ? computePoaDiamondMetrics(cell0, layout.isOffsetZero) : defaultMetrics),
+      ...metrics,
       status: 'off',
       exceedsCellBounds: false,
       oneUpAction: null,

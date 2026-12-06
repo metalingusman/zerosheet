@@ -26,7 +26,6 @@ import { snapshotPdf } from './goldens/pdfStream';
 import {
   ALL_RASTER_FIXTURES,
   GOLDEN_FIXTURES,
-  TEMPLATE_RASTER_FIXTURES,
   solutionFor,
 } from './goldens/matrix';
 import { DEFAULT_CONFIG } from '../data/presets';
@@ -209,7 +208,7 @@ describe('draw-op conformance: preview interpreter', () => {
     expect(pathLine).toContain('fill=#0d0d0d');
   });
 
-  it('maps text anchor, baseline, size, and font role to SVG attributes', () => {
+  it('maps text anchor, baseline, size, font role, filled circles, unfilled rects, and opacity to SVG attributes', () => {
     const plain = lines.find((l) => l.startsWith('text') && l.includes('"Range Day × 15 yd"'));
     expect(plain).toContain(`font-size=${16 / 72}`);
     expect(plain).toContain('font-weight=700');
@@ -218,6 +217,52 @@ describe('draw-op conformance: preview interpreter', () => {
     const centered = lines.find((l) => l.startsWith('text') && l.includes('"POA"'));
     expect(centered).toContain('text-anchor=middle');
     expect(centered).toContain('font-family=ui-monospace, SFMono-Regular, Menlo, monospace');
+
+    const extraOps: DrawOp[] = [
+      {
+        kind: 'rect',
+        x: 1,
+        y: 1,
+        width: 2,
+        height: 1,
+        stroke: INK,
+        strokeWidth: 1.1 / PT_PER_IN,
+        dash: [2 / PT_PER_IN, 1 / PT_PER_IN],
+        opacity: 0.5,
+      },
+      {
+        kind: 'circle',
+        cx: 3,
+        cy: 3,
+        r: 0.25,
+        fill: INK,
+        stroke: MUTED,
+        strokeWidth: 0.9 / PT_PER_IN,
+        dash: [1.5 / PT_PER_IN, 1 / PT_PER_IN],
+        opacity: 0.75,
+      },
+      {
+        kind: 'text',
+        text: 'RIGHT',
+        x: 7.5,
+        baselineY: 2.5,
+        anchor: 'end',
+        size: 6.2 / PT_PER_IN,
+        font: 'sans',
+        fill: MUTED,
+        opacity: 0.8,
+      },
+    ];
+    const extraLines = renderPreview(extraOps).split('\n');
+    expect(extraLines).toContain(
+      `rect fill=none height=1 opacity=0.5 stroke=#0d0d0d stroke-dasharray=${2 / 72} ${1 / 72} stroke-width=${1.1 / 72} width=2 x=1 y=1`,
+    );
+    expect(extraLines).toContain(
+      `circle cx=3 cy=3 fill=#0d0d0d opacity=0.75 r=0.25 stroke=#595959 stroke-dasharray=${1.5 / 72} ${1 / 72} stroke-width=${0.9 / 72}`,
+    );
+    expect(extraLines).toContain(
+      `text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=${6.2 / 72} opacity=0.8 text-anchor=end x=7.5 y=2.5 | "RIGHT"`,
+    );
   });
 });
 
@@ -442,55 +487,59 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
     }
   });
 
-  it('keeps grid-span lines ahead of white mask rects and click labels across all 21 raster fixtures', () => {
-    const isCellSpanLine = (op: DrawOp, cell: { x: number; y: number; width: number; height: number }) => {
-      if (op.kind !== 'line') return false;
-      const eps = 1e-6;
-      const spansX = Math.abs(op.x1 - cell.x) < eps && Math.abs(op.x2 - (cell.x + cell.width)) < eps;
-      const spansY = Math.abs(op.y1 - cell.y) < eps && Math.abs(op.y2 - (cell.y + cell.height)) < eps;
-      return spansX || spansY;
-    };
-
+  it('enforces explicit cell Z-pass order (gridLines < gridMasks < gridLabels and calloutMasks < calloutLabels) across all 21 raster fixtures', () => {
     for (const fixture of ALL_RASTER_FIXTURES) {
-      const solution = solutionFor(fixture);
-      const layout = computeTargetLayout(fixture.config, solution);
-      for (const cell of layout.cells) {
-        const cellOps = emitCellOps({ config: fixture.config, solution, layout }, cell);
-        let lastGridSpanLineIdx = -1;
-        let firstMaskRectIdx = cellOps.length;
-        cellOps.forEach((op, idx) => {
-          if (isCellSpanLine(op, cell)) lastGridSpanLineIdx = idx;
-          if (op.kind === 'rect' && op.fill !== undefined && op.stroke === undefined && idx < firstMaskRectIdx) {
-            firstMaskRectIdx = idx;
-          }
-        });
-        if (firstMaskRectIdx < cellOps.length) {
-          expect(
-            lastGridSpanLineIdx,
-            `${fixture.id} (${cell.id}): grid line emitted after mask rect`,
-          ).toBeLessThan(firstMaskRectIdx);
-        }
-      }
-    }
-
-    for (const fixture of TEMPLATE_RASTER_FIXTURES) {
       const solution = solutionFor(fixture);
       const layout = computeTargetLayout(fixture.config, solution);
       const gridStartIdx = fixture.config.layoutMode !== 'single' ? 1 : 0;
       for (const cell of layout.cells) {
         const cellOps = emitCellOps({ config: fixture.config, solution, layout }, cell);
+        if (fixture.config.layoutMode !== 'single') {
+          expect(cellOps[0]?.kind, `${fixture.id} (${cell.id}) cellLabel`).toBe('text');
+        }
         const borderIdx = cellOps.findIndex((op) => op.kind === 'rect' && op.stroke !== undefined);
+        expect(borderIdx, `${fixture.id} (${cell.id}) border rect`).toBeGreaterThan(gridStartIdx);
+
         const gridRegionOps = cellOps.slice(gridStartIdx, borderIdx);
         let lastGridLineIdx = -1;
-        let firstMaskOrTextIdx = gridRegionOps.length;
+        let firstGridMaskIdx = gridRegionOps.length;
+        let lastGridMaskIdx = -1;
+        let firstGridLabelIdx = gridRegionOps.length;
         gridRegionOps.forEach((op, idx) => {
           if (op.kind === 'line') lastGridLineIdx = idx;
-          if ((op.kind === 'rect' || op.kind === 'text') && idx < firstMaskOrTextIdx) {
-            firstMaskOrTextIdx = idx;
+          if (op.kind === 'rect') {
+            firstGridMaskIdx = Math.min(firstGridMaskIdx, idx);
+            lastGridMaskIdx = idx;
           }
+          if (op.kind === 'text') firstGridLabelIdx = Math.min(firstGridLabelIdx, idx);
         });
-        expect(lastGridLineIdx, `${fixture.id} (${cell.id})`).toBeGreaterThan(-1);
-        expect(lastGridLineIdx, `${fixture.id} (${cell.id})`).toBeLessThan(firstMaskOrTextIdx);
+        expect(lastGridLineIdx, `${fixture.id} (${cell.id}) gridLines`).toBeGreaterThan(-1);
+        expect(lastGridLineIdx, `${fixture.id} (${cell.id}) gridLines < gridLabels`).toBeLessThan(
+          firstGridLabelIdx,
+        );
+        if (layout.clickGrid !== null) {
+          expect(lastGridMaskIdx, `${fixture.id} (${cell.id}) gridMasks`).toBeGreaterThan(-1);
+          expect(lastGridLineIdx, `${fixture.id} (${cell.id}) gridLines < gridMasks`).toBeLessThan(
+            firstGridMaskIdx,
+          );
+          expect(lastGridMaskIdx, `${fixture.id} (${cell.id}) gridMasks < gridLabels`).toBeLessThan(
+            firstGridLabelIdx,
+          );
+        }
+
+        const postBorderOps = cellOps.slice(borderIdx + 1);
+        let lastCalloutMaskIdx = -1;
+        let firstCalloutLabelIdx = postBorderOps.length;
+        postBorderOps.forEach((op, idx) => {
+          if (op.kind === 'rect') lastCalloutMaskIdx = idx;
+          if (op.kind === 'text') firstCalloutLabelIdx = Math.min(firstCalloutLabelIdx, idx);
+        });
+        if (lastCalloutMaskIdx !== -1 && firstCalloutLabelIdx < postBorderOps.length) {
+          expect(
+            lastCalloutMaskIdx,
+            `${fixture.id} (${cell.id}) calloutMasks < calloutLabels`,
+          ).toBeLessThan(firstCalloutLabelIdx);
+        }
       }
     }
   });

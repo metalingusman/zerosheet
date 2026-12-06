@@ -1,16 +1,11 @@
 import type { TargetCell } from './targetLayout';
 
-/**
- * Shared physical POA diamond geometry (inches) consumed by both the
- * draw-op emitter (`drawOps.ts`) and optical occlusion check (`reticleFitCheck.ts`).
- */
-
-export const DIRECT_POA_OUTER_RADIUS_IN = 0.38;
-export const DIRECT_POA_HOLLOW_RADIUS_IN = 0.16;
-export const OFFSET_POA_OUTER_RADIUS_IN = 0.3;
-export const OFFSET_POA_HOLLOW_RADIUS_IN = 0.13;
-export const COMPACT_OFFSET_SEPARATION_IN = 0.65;
-export const COMPACT_OFFSET_SCALE_FACTOR = 0.78;
+const DIRECT_POA_OUTER_RADIUS_IN = 0.38;
+const DIRECT_POA_HOLLOW_RADIUS_IN = 0.16;
+const OFFSET_POA_OUTER_RADIUS_IN = 0.3;
+const OFFSET_POA_HOLLOW_RADIUS_IN = 0.13;
+const COMPACT_OFFSET_SEPARATION_IN = 0.65;
+const COMPACT_OFFSET_SCALE_FACTOR = 0.78;
 
 export interface PoaDiamondGeometry {
   readonly outerRadiusIn: number;
