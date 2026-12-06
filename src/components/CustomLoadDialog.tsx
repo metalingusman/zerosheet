@@ -8,6 +8,7 @@ import {
   estimatePistolBallistics,
 } from '../lib/ammoEstimator';
 import { fpsToMps, mpsToFps } from '../lib/units';
+import { getDisplayBounds } from '../lib/displayScale';
 import type { AmmoPreset, UnitSystem } from '../types/target';
 
 interface CustomLoadDialogProps {
@@ -32,6 +33,7 @@ export function CustomLoadDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const isMetric = units === 'metric';
+  const displayBounds = getDisplayBounds(units);
 
   const caliberOptions = useMemo(() => {
     const set = new Set<string>(BUILTIN_CALIBERS);
@@ -144,7 +146,10 @@ export function CustomLoadDialog({
   const resolvedCaliber =
     caliberSelect === OTHER_VALUE ? customCaliber.trim() : caliberSelect;
   const parsedGrain = Number(grainInput);
-  const validGrain = Number.isFinite(parsedGrain) && parsedGrain >= 15 && parsedGrain <= 500;
+  const validGrain =
+    Number.isFinite(parsedGrain) &&
+    parsedGrain >= displayBounds.bulletWeightGr.min &&
+    parsedGrain <= displayBounds.bulletWeightGr.max;
 
   const estimate = useMemo(
     () =>
@@ -196,15 +201,16 @@ export function CustomLoadDialog({
       return;
     }
     if (!validGrain) {
-      setError('Please enter a bullet weight between 15 and 500 grains.');
+      setError(
+        `Please enter a bullet weight between ${displayBounds.bulletWeightGr.min} and ${displayBounds.bulletWeightGr.max} grains.`
+      );
       return;
     }
 
     let mvFps: number | null = null;
     if (mvInput.trim()) {
       const parsedMv = Number(mvInput.trim());
-      const minMv = isMetric ? 100 : 300;
-      const maxMv = isMetric ? 1050 : 3500;
+      const { min: minMv, max: maxMv } = displayBounds.muzzleVelocity;
       if (!Number.isFinite(parsedMv) || parsedMv < minMv || parsedMv > maxMv) {
         setError(`Muzzle velocity must be between ${minMv} and ${maxMv} ${isMetric ? 'm/s' : 'fps'}.`);
         return;
@@ -215,8 +221,11 @@ export function CustomLoadDialog({
     let bcVal: number | null = null;
     if (bcInput.trim()) {
       const parsedBc = Number(bcInput.trim());
-      if (!Number.isFinite(parsedBc) || parsedBc < 0.03 || parsedBc > 1.0) {
-        setError('G1 Ballistic Coefficient must be between 0.03 and 1.00.');
+      const { min: minBc, max: maxBc } = displayBounds.bcG1;
+      if (!Number.isFinite(parsedBc) || parsedBc < minBc || parsedBc > maxBc) {
+        setError(
+          `G1 Ballistic Coefficient must be between ${minBc.toFixed(2)} and ${maxBc.toFixed(2)}.`
+        );
         return;
       }
       bcVal = parsedBc;
@@ -309,9 +318,9 @@ export function CustomLoadDialog({
               type="number"
               inputMode="decimal"
               required
-              min={15}
-              max={500}
-              step={1}
+              min={displayBounds.bulletWeightGr.min}
+              max={displayBounds.bulletWeightGr.max}
+              step={displayBounds.bulletWeightGr.step}
               value={grainInput}
               onChange={(e) => setGrainInput(e.target.value)}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
@@ -441,9 +450,9 @@ export function CustomLoadDialog({
                 name="muzzleVelocity"
                 type="number"
                 inputMode="numeric"
-                min={isMetric ? 100 : 300}
-                max={isMetric ? 1050 : 3500}
-                step={5}
+                min={displayBounds.muzzleVelocity.min}
+                max={displayBounds.muzzleVelocity.max}
+                step={displayBounds.muzzleVelocity.step}
                 value={mvInput}
                 onChange={(e) => setMvInput(e.target.value)}
                 placeholder={`Auto: ${estMvDisplay}`}
@@ -460,9 +469,9 @@ export function CustomLoadDialog({
                 name="bcG1"
                 type="number"
                 inputMode="decimal"
-                min={0.03}
-                max={1.0}
-                step={0.005}
+                min={displayBounds.bcG1.min}
+                max={displayBounds.bcG1.max}
+                step={displayBounds.bcG1.step}
                 value={bcInput}
                 onChange={(e) => setBcInput(e.target.value)}
                 placeholder={`Auto: ${estimate.bcG1.toFixed(3)}`}

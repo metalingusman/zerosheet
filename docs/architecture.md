@@ -32,7 +32,7 @@ flowchart LR
 - Bullet weight (`bulletWeightGr`): **grains**
 - Drag (`bcG1`): dimensionless G1 ballistic coefficient ($\text{lb/in}^2$)
 
-All Imperial/Metric conversions happen exclusively at UI input/output and PDF label boundaries via `src/lib/units.ts`.
+All Imperial/Metric conversions happen exclusively at UI input/output and PDF label boundaries via `src/lib/units.ts`, while pistol display-unit bounds, unit-toggle ladder rules, and chart distance axis ticks live in `src/lib/displayScale.ts`.
 
 ---
 
@@ -57,7 +57,7 @@ where $C_{d,\text{G1}}(M)$ is linearly interpolated across a 50-point standard G
 2. **RK4 integration**: 4th-order Runge-Kutta time stepping at fixed `dt = 0.0005 s`, with linear sub-step interpolation when crossing any requested target/holdover distance.
 3. **Zero solver (`solveZeroAngle`)**: Starts from a vacuum-parabola initial guess and runs secant iteration (up to 12 iterations; typically converges in 2–4) until $|y(x_{\text{zero}})| < 10^{-7}\text{ ft}$.
 4. **Single-pass evaluation**: Once $\theta_0$ is solved, a single RK4 pass produces:
-   - Dense `curve` points (every `1 yd` up to `100 yd`, or `2 yd` beyond) for `TrajectoryChart`.
+   - Dense `curve` points (every `1` or `2` display-unit increments up to the `computeChartDistanceAxis` extent, minimum `50 yd` / `50 m`) for `TrajectoryChart`.
    - Exact `holdovers` rows at all user-configured distances.
    - `targetOffsetIn` at `targetDistanceYds` (forced to `0` in `direct` mode).
    - `maxOrdinateIn` / `maxOrdinateDistYds` and `secondaryZeroYds` (when a second line-of-sight crossing occurs more than `1.0 yd` from primary zero).

@@ -211,4 +211,50 @@ test.describe('ZeroSheet built app smoke', () => {
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test('enforces Metric bounds, preserves carried-over distances and custom holdovers, and renders round meter chart ticks', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors } = attachTrackers(page);
+
+    await page.goto('/');
+
+    // 1. Set 150 yd in Imperial, then toggle to Metric -> preserved 137.2 m stays valid for display
+    const zeroInput = page.locator('#zero-distance');
+    await zeroInput.fill('150');
+    await expect(zeroInput).toHaveValue('150');
+
+    await page.getByRole('radio', { name: /Metric \(m \/ cm\)/i }).check();
+    await expect(zeroInput).toHaveValue('137.2');
+    expect(await zeroInput.evaluate((el) => (el as HTMLInputElement).checkValidity())).toBe(true);
+
+    // 2. User edits in Metric enforce the 135 m ceiling cleanly
+    await zeroInput.fill('140');
+    await expect(zeroInput).toHaveValue('135');
+    await expect(zeroInput).toHaveAttribute('max', '135');
+
+    // 3. TrajectoryChart displays clean meter X-axis ticks (step 20 at 135 m; step 10 at 15 m) without yard-derived decimals
+    const chartSection = page.locator('section[aria-labelledby="trajectory-heading"]');
+    for (const tick of ['0m', '20m', '40m', '60m', '80m', '100m', '120m', '140m']) {
+      await expect(chartSection).toContainText(tick);
+    }
+    await zeroInput.fill('15');
+    for (const tick of ['0m', '10m', '20m', '30m', '40m', '50m']) {
+      await expect(chartSection).toContainText(tick);
+    }
+    await expect(chartSection).not.toContainText('4.6m');
+    await expect(chartSection).not.toContainText('9.1m');
+
+    // 4. Adding a custom holdover preserves it across unit toggles
+    const holdoverSection = page.locator('section[aria-labelledby="holdover-table-heading"]');
+    await page.locator('#add-distance-input').fill('35');
+    await holdoverSection.getByRole('button', { name: 'Add' }).click();
+    await expect(holdoverSection).toContainText('35m');
+
+    await page.getByRole('radio', { name: /Imperial \(yd \/ in\)/i }).check();
+    await expect(holdoverSection).toContainText('38.3yd');
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });

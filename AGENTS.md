@@ -53,6 +53,8 @@ For full context before making non-trivial changes, read:
     │   ├── goldens/                # Frozen pre-refactor outputs: PDF streams + preview markup (16 fixtures)
     │   ├── pdfGenerator.ts         # Exact 72 pt/in vector PDF interpreter of the draw-op stream (pdf-lib, lazy-loaded)
     │   ├── pdfGenerator.test.ts    # Vector PDF page dimensions & multi-mode generation tests
+    │   ├── displayScale.ts         # Pistol display-unit bounds, default ladders, & chart axis contract
+    │   ├── displayScale.test.ts    # Unit bounds, toggle preservation, & chart axis tests
     │   ├── storage.ts              # localStorage persistence, URL query codec, JSON backup v1
     │   ├── storage.test.ts         # URL round-trip & backup merge/replace/validation tests
     │   └── units.ts                # Imperial/metric conversions & unambiguous holdover formatters

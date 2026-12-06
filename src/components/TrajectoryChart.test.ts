@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../data/presets';
 import { solveBallistics } from '../lib/ballistics';
+import { getDefaultHoldoverDistancesYds } from '../lib/displayScale';
 import { TrajectoryChart } from './TrajectoryChart';
 
 describe('TrajectoryChart 1 Grid Sq readout', () => {
@@ -49,5 +50,22 @@ describe('TrajectoryChart 1 Grid Sq readout', () => {
       createElement(TrajectoryChart, { config: cfg, solution: solveBallistics(cfg) }),
     );
     expect(html).not.toContain('1 Grid Sq:');
+  });
+
+  it('renders round meter X-axis ticks in Metric mode without yard-derived decimals', () => {
+    const cfg = {
+      ...DEFAULT_CONFIG,
+      units: 'metric' as const,
+      zeroDistanceYds: 15 / 0.9144,
+      holdoverDistancesYds: getDefaultHoldoverDistancesYds('metric'),
+    };
+    const html = renderToStaticMarkup(
+      createElement(TrajectoryChart, { config: cfg, solution: solveBallistics(cfg) }),
+    );
+    for (const label of ['0m', '10m', '20m', '30m', '40m', '50m']) {
+      expect(html).toContain(`>${label}<`);
+    }
+    expect(html).not.toContain('4.6m');
+    expect(html).not.toContain('9.1m');
   });
 });

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { BallisticSolution, TargetConfig, TrajectoryPoint } from '../types/target';
+import { computeChartDistanceAxis } from '../lib/displayScale';
 import { resolveClickGridForConfig } from '../lib/targetTemplates';
 import {
   formatDistance,
@@ -23,7 +24,13 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
     const pts = solution.curve;
     if (pts.length < 2) return null;
 
-    const maxDist = pts[pts.length - 1].distanceYds;
+    const furthestActiveYds = Math.max(
+      pts[pts.length - 1].distanceYds,
+      config.zeroDistanceYds,
+      config.zeroMode === 'offset' ? config.targetDistanceYds : 0
+    );
+    const axis = computeChartDistanceAxis(furthestActiveYds, config.units);
+    const maxDist = axis.maxDistYds;
     const rawOffsets = pts.map((p) => (config.units === 'metric' ? inToCm(p.poiOffsetIn) : p.poiOffsetIn));
     const minVal = Math.min(...rawOffsets, -1);
     const maxVal = Math.max(...rawOffsets, 1);
@@ -58,12 +65,8 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
       yTicks.push(Math.round(y * 100) / 100);
     }
 
-    // Nice X-axis ticks
-    const xStep = maxDist > 80 ? 20 : maxDist > 40 ? 10 : 5;
-    const xTicks: number[] = [];
-    for (let x = 0; x <= maxDist; x += xStep) {
-      xTicks.push(x);
-    }
+    // Round display-unit X-axis ticks
+    const xTicks = axis.ticks;
 
     return {
       pts,
@@ -84,7 +87,13 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
       yTicks,
       xTicks,
     };
-  }, [solution.curve, config.units]);
+  }, [
+    solution.curve,
+    config.units,
+    config.zeroDistanceYds,
+    config.zeroMode,
+    config.targetDistanceYds,
+  ]);
 
   const { clickGrid, clickGridSizeLabel } = useMemo(() => {
     const { clickGrid: grid } = resolveClickGridForConfig(config);
@@ -223,9 +232,9 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
 
         {/* Vertical gridlines */}
         {chartData.xTicks.map((xt) => {
-          const x = chartData.xOf(xt);
+          const x = chartData.xOf(xt.distanceYds);
           return (
-            <g key={`xt-${xt}`}>
+            <g key={`xt-${xt.displayValue}`}>
               <line
                 x1={x}
                 y1={chartData.padT}
@@ -242,7 +251,7 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
                 fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                 fill="#64748b"
               >
-                {formatDistanceShort(xt, config.units)}
+                {xt.label}
               </text>
             </g>
           );

@@ -1,5 +1,7 @@
 import { findClickOption } from '../data/presets';
 import type { BallisticSolution, HoldoverRow, TargetConfig, TrajectoryPoint } from '../types/target';
+import { computeChartDistanceAxis } from './displayScale';
+import { metersToYds } from './units';
 
 /**
  * Standard ICAO sea-level atmosphere constants.
@@ -255,22 +257,33 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
 
   const boreAngleRad = solveZeroAngle(mv, bc, hobIn, zeroYds);
 
-  // Determine furthest distance to simulate (at least 50 yds, or max holdover / zero / target)
-  const maxHoldover = config.holdoverDistancesYds.reduce((m, d) => Math.max(m, d), 0);
-  const maxDistYds = Math.max(50, Math.ceil(Math.max(maxHoldover, zeroYds, targetYds) / 5) * 5);
+  // Determine furthest distance to simulate (at least the chart's display-unit extent)
+  const validHoldovers = config.holdoverDistancesYds.filter(
+    (d) => Number.isFinite(d) && d > 0 && d <= 250
+  );
+  const maxHoldover = validHoldovers.reduce((m, d) => Math.max(m, d), 0);
+  const chartAxis = computeChartDistanceAxis(
+    Math.max(maxHoldover, zeroYds, targetYds),
+    config.units
+  );
 
   // Collect all unique distances we need exact interpolation for:
-  // dense 1-yard curve points + exact holdover distances + zero + target
+  // display-unit chart curve points + exact holdover distances + zero + target
   const sampleSet = new Set<number>();
-  const stepYds = maxDistYds <= 100 ? 1 : 2;
-  for (let d = 0; d <= maxDistYds; d += stepYds) {
-    sampleSet.add(d);
+  const curveGridYds: number[] = [];
+  for (
+    let dDisp = 0;
+    dDisp <= chartAxis.maxDistDisplay;
+    dDisp += chartAxis.sampleStepDisplay
+  ) {
+    const dYds = config.units === 'metric' ? metersToYds(dDisp) : dDisp;
+    curveGridYds.push(dYds);
+    sampleSet.add(dYds);
   }
-  sampleSet.add(maxDistYds);
   sampleSet.add(zeroYds);
   sampleSet.add(targetYds);
-  for (const d of config.holdoverDistancesYds) {
-    if (d > 0 && d <= 250) sampleSet.add(d);
+  for (const d of validHoldovers) {
+    sampleSet.add(d);
   }
 
   const sortedDists = Array.from(sampleSet).sort((a, b) => a - b);
@@ -332,14 +345,10 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
     prev = next;
   }
 
-  // Dense curve for charting (every stepYds from 0 to maxDistYds)
+  // Dense curve for charting along display-unit steps up to chartAxis.maxDistYds
   const curve: TrajectoryPoint[] = [];
-  for (let d = 0; d <= maxDistYds; d += stepYds) {
-    const pt = pointByDist.get(d);
-    if (pt) curve.push(pt);
-  }
-  if (curve.length > 0 && curve[curve.length - 1].distanceYds !== maxDistYds) {
-    const pt = pointByDist.get(maxDistYds);
+  for (const dYds of curveGridYds) {
+    const pt = pointByDist.get(dYds);
     if (pt) curve.push(pt);
   }
 

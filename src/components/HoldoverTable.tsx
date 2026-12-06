@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, RotateCcw, X } from 'lucide-react';
-import { DEFAULT_HOLDOVER_DISTANCES_YDS } from '../data/presets';
 import type { BallisticSolution, TargetConfig } from '../types/target';
+import { getDefaultHoldoverDistancesYds, getDisplayBounds } from '../lib/displayScale';
 import {
   formatDistance,
   formatDistanceShort,
@@ -26,9 +26,9 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
   const handleAddDistance = (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = Number(newDist.trim());
-    const maxAllowed = config.units === 'metric' ? 180 : 200;
-    if (!Number.isFinite(parsed) || parsed < 1 || parsed > maxAllowed) {
-      setError(`Enter a distance between 1 and ${maxAllowed} ${config.units === 'metric' ? 'm' : 'yd'}.`);
+    const { min: minAllowed, max: maxAllowed } = getDisplayBounds(config.units).holdoverDistance;
+    if (!Number.isFinite(parsed) || parsed < minAllowed || parsed > maxAllowed) {
+      setError(`Enter a distance between ${minAllowed} and ${maxAllowed} ${config.units === 'metric' ? 'm' : 'yd'}.`);
       return;
     }
 
@@ -52,11 +52,7 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
   };
 
   const handleResetDefaults = () => {
-    if (config.units === 'metric') {
-      onChangeDistances([3, 5, 7, 10, 15, 25, 50].map((m) => Math.round(metersToYds(m) * 100) / 100));
-    } else {
-      onChangeDistances([...DEFAULT_HOLDOVER_DISTANCES_YDS]);
-    }
+    onChangeDistances(getDefaultHoldoverDistancesYds(config.units));
     setError(null);
   };
 

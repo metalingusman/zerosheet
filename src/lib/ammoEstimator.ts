@@ -1,5 +1,6 @@
 import { AMMO_PRESETS, BULLET_PROFILES, JACKET_TYPES } from '../data/presets';
 import type { AmmoPreset } from '../types/target';
+import { PISTOL_CANONICAL_BOUNDS, clampToBound } from './displayScale';
 
 export interface BallisticEstimate {
   muzzleVelocityFps: number;
@@ -16,7 +17,10 @@ export function estimatePistolBallistics(
   grain: number,
   bulletProfileId?: string
 ): BallisticEstimate {
-  const safeGr = Math.max(15, Math.min(500, Number.isFinite(grain) ? grain : 124));
+  const safeGr = clampToBound(
+    Number.isFinite(grain) ? grain : 124,
+    PISTOL_CANONICAL_BOUNDS.bulletWeightGr
+  );
   const profileOpt = BULLET_PROFILES.find((p) => p.id === bulletProfileId);
   const bcFactor = profileOpt?.bcFactor ?? 0.95;
 
@@ -159,7 +163,8 @@ export function buildCustomAmmoPreset(input: {
   bcG1?: number | null;
 }): AmmoPreset {
   const caliber = input.caliber.trim();
-  const grain = Math.max(15, Math.min(500, Math.round(input.grain * 10) / 10));
+  const { bulletWeightGr, muzzleVelocityFps: mvBound, bcG1: bcBound } = PISTOL_CANONICAL_BOUNDS;
+  const grain = clampToBound(Math.round(input.grain * 10) / 10, bulletWeightGr);
 
   const profileObj = BULLET_PROFILES.find((p) => p.id === input.bulletProfileId);
   const resolvedProfileLabel =
@@ -181,15 +186,15 @@ export function buildCustomAmmoPreset(input: {
   const hasCustomMv =
     typeof input.muzzleVelocityFps === 'number' &&
     Number.isFinite(input.muzzleVelocityFps) &&
-    input.muzzleVelocityFps >= 300;
+    input.muzzleVelocityFps >= mvBound.min;
   const hasCustomBc =
-    typeof input.bcG1 === 'number' && Number.isFinite(input.bcG1) && input.bcG1 >= 0.03;
+    typeof input.bcG1 === 'number' && Number.isFinite(input.bcG1) && input.bcG1 >= bcBound.min;
 
   const muzzleVelocityFps = hasCustomMv
-    ? Math.max(300, Math.min(3500, Math.round(input.muzzleVelocityFps!)))
+    ? clampToBound(Math.round(input.muzzleVelocityFps!), mvBound)
     : estimate.muzzleVelocityFps;
   const bcG1 = hasCustomBc
-    ? Math.max(0.03, Math.min(1.0, Math.round(input.bcG1! * 1000) / 1000))
+    ? clampToBound(Math.round(input.bcG1! * 1000) / 1000, bcBound)
     : estimate.bcG1;
 
   const brandNote = (input.brandNote ?? '').trim();
