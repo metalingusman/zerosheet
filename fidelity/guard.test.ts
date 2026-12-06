@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -46,7 +45,7 @@ describe('fidelity harness invariants', () => {
     expect(match?.[1]).toBe(pwVersion);
   });
 
-  it('writes only PNG files and prunes orphan PNGs in writeBaselineSet without modifying frozen references', () => {
+  it('writes only PNG files and prunes orphan PNGs in writeBaselineSet without modifying source goldens', () => {
     const dir = makeTempDir();
     writeFileSync(join(dir, '99-orphan.png'), Buffer.from('stale'));
     writeFileSync(join(dir, 'keep.txt'), 'not a png');
@@ -67,30 +66,7 @@ describe('fidelity harness invariants', () => {
     expect(readdirSync(dir).sort()).toEqual(['01-test.png', '02-test.png', 'keep.txt']);
   });
 
-  it('refuses UPDATE_GOLDENS=1 against existing frozen .pdf.txt references in a subprocess', () => {
-    const refsDir = resolve('src/lib/goldens/references');
-    const beforeSnapshot = new Map(
-      readdirSync(refsDir)
-        .filter((f) => f.endsWith('.pdf.txt'))
-        .sort()
-        .map((f) => [f, readFileSync(join(refsDir, f), 'utf8')]),
-    );
-    expect(beforeSnapshot.size).toBe(16);
-
-    const run = spawnSync(
-      'npx',
-      ['vitest', 'run', 'src/lib/goldens/pdfGolden.test.ts'],
-      {
-        env: { ...process.env, UPDATE_GOLDENS: '1' },
-        encoding: 'utf8',
-      },
-    );
-
-    expect(run.status).not.toBe(0);
-    expect(run.stdout + run.stderr).toMatch(/will not re-record the frozen PDF reference/);
-
-    for (const [file, content] of beforeSnapshot) {
-      expect(readFileSync(join(refsDir, file), 'utf8')).toBe(content);
-    }
-  }, 15000);
+  it('keeps legacy frozen .pdf.txt reference files retired', () => {
+    expect(existsSync(resolve('src/lib/goldens/references'))).toBe(false);
+  });
 });

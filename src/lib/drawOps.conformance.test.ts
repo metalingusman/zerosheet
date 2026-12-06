@@ -3,11 +3,14 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  emitBannerOps,
   emitCellOps,
+  emitFooterOps,
+  emitHeaderOps,
+  emitNotesOps,
   emitTargetOps,
-  pickSided,
+  PT_PER_IN,
   tripletToPreviewHex,
-  type BadgeOp,
   type CircleOp,
   type DrawOp,
   type FontRole,
@@ -20,28 +23,18 @@ import { drawOpsToPdf } from './pdfGenerator';
 import { renderDrawOp } from '../components/TargetPreview';
 import { serializePreview } from './goldens/previewSerializer';
 import { snapshotPdf } from './goldens/pdfStream';
-import { ALL_RASTER_FIXTURES, GOLDEN_FIXTURES, TEMPLATE_RASTER_FIXTURES, solutionFor } from './goldens/matrix';
+import {
+  ALL_RASTER_FIXTURES,
+  GOLDEN_FIXTURES,
+  solutionFor,
+} from './goldens/matrix';
 import { DEFAULT_CONFIG } from '../data/presets';
 import { solveBallistics } from './ballistics';
-import { BADGE_WIDTH_COEFFICIENTS } from './divergenceRegistry';
 import { computeTargetLayout } from './targetLayout';
-
-/**
- * R15 conformance gate: one synthetic op set goes through both interpreters
- * and each output is checked against the written draw-op contract — the
- * shared inch/top-left coordinate frame, the per-surface unit rules
- * (preview inches / PDF points for dash, inch-first scaling on the PDF
- * side), text anchoring, rect corner handling, the R1 color round-trip, the
- * KTD4 primitive recipes (path == today's drawSvgPath diamond, circle ==
- * today's drawCircle), the R14 badge measurement hook with coefficients
- * sourced from the registry, and R6 WinAnsi sanitization on the PDF side.
- *
- * No sheet section consumes ops until this file is green.
- */
 
 const PAGE_W_IN = 8.5;
 const PAGE_H_IN = 11;
-const PAGE_H_PT = PAGE_H_IN * 72;
+const PAGE_H_PT = PAGE_H_IN * PT_PER_IN;
 
 const INK = [0.05, 0.05, 0.05] as const;
 const MUTED = [0.35, 0.35, 0.35] as const;
@@ -54,8 +47,8 @@ const lineOp: LineOp = {
   x2: 3,
   y2: 4,
   stroke: MUTED,
-  width: { preview: 0.01, pdf: 0.75 / 72 },
-  dash: { preview: [0.04, 0.03], pdf: [3, 2] },
+  width: 0.75 / PT_PER_IN,
+  dash: [3 / PT_PER_IN, 2 / PT_PER_IN],
 };
 
 const rectOp: RectOp = {
@@ -66,7 +59,7 @@ const rectOp: RectOp = {
   height: 0.32,
   fill: WHITE,
   stroke: INK,
-  strokeWidth: { preview: 0.017, pdf: 1.2 / 72 },
+  strokeWidth: 1.2 / PT_PER_IN,
 };
 
 const circleOp: CircleOp = {
@@ -75,11 +68,9 @@ const circleOp: CircleOp = {
   cy: 5,
   r: 0.5,
   stroke: INK,
-  strokeWidth: { preview: 0.014, pdf: 1.0 / 72 },
+  strokeWidth: 1.0 / PT_PER_IN,
 };
 
-// Diamond centered at (2, 6) with half-extent 0.38 in, same vertices today's
-// drawDiamond recipe produces from the center.
 const diamondOp: PathOp = {
   kind: 'path',
   points: [
@@ -91,7 +82,7 @@ const diamondOp: PathOp = {
   origin: [2, 6],
   fill: INK,
   stroke: INK,
-  strokeWidth: { preview: 0.014, pdf: 1.0 / 72 },
+  strokeWidth: 1.0 / PT_PER_IN,
 };
 
 const textOp: TextOp = {
@@ -100,7 +91,7 @@ const textOp: TextOp = {
   x: 1,
   baselineY: 0.62,
   anchor: 'start',
-  size: { preview: 0.21, pdf: 16 / 72 },
+  size: 16 / PT_PER_IN,
   font: 'sansBold',
   fill: INK,
 };
@@ -113,26 +104,6 @@ const centeredTextOp: TextOp = {
   font: 'mono',
 };
 
-const badgeOp: BadgeOp = {
-  kind: 'badge',
-  text: '15 YD ZERO',
-  x: 0.4,
-  top: 0.72,
-  height: { preview: 0.22, pdf: 16 / 72 },
-  fontSize: { preview: 0.125, pdf: 9.5 / 72 },
-  fill: INK,
-  textFill: WHITE,
-  textInsetX: { preview: 0.1, pdf: 7 / 72 },
-  textBaseline: { preview: 0.15, pdf: (16 - 4.5) / 72 },
-  previewWidthRule: {
-    charWidth: BADGE_WIDTH_COEFFICIENTS.previewCharWidth,
-    pad: BADGE_WIDTH_COEFFICIENTS.previewPad,
-    minWidth: BADGE_WIDTH_COEFFICIENTS.previewMinWidth,
-    maxWidth: 6.4,
-  },
-  pdfWidthRule: { padPt: BADGE_WIDTH_COEFFICIENTS.pdfPadPt },
-};
-
 const ALL_OPS: DrawOp[] = [
   lineOp,
   rectOp,
@@ -140,7 +111,6 @@ const ALL_OPS: DrawOp[] = [
   diamondOp,
   textOp,
   centeredTextOp,
-  badgeOp,
 ];
 
 function renderPreview(ops: DrawOp[]): string {
@@ -161,7 +131,7 @@ interface PdfHarness {
 
 async function renderPdf(ops: DrawOp[]): Promise<PdfHarness> {
   const pdfDoc = await PDFDocument.create({ updateMetadata: false });
-  const page = pdfDoc.addPage([PAGE_W_IN * 72, PAGE_H_PT]);
+  const page = pdfDoc.addPage([PAGE_W_IN * PT_PER_IN, PAGE_H_PT]);
   const fonts: Record<FontRole, PDFFont> = {
     sans: await pdfDoc.embedFont(StandardFonts.Helvetica),
     sansBold: await pdfDoc.embedFont(StandardFonts.HelveticaBold),
@@ -170,8 +140,8 @@ async function renderPdf(ops: DrawOp[]): Promise<PdfHarness> {
   };
   drawOpsToPdf(ops, {
     page,
-    px: (xIn) => xIn * 72,
-    py: (yIn) => PAGE_H_PT - yIn * 72,
+    px: (xIn) => xIn * PT_PER_IN,
+    py: (yIn) => PAGE_H_PT - yIn * PT_PER_IN,
     fonts,
   });
   const bytes = await pdfDoc.save();
@@ -180,63 +150,8 @@ async function renderPdf(ops: DrawOp[]): Promise<PdfHarness> {
   return { instructionLines, fonts };
 }
 
-describe('draw-op conformance: preview interpreter', () => {
-  const preview = renderPreview(ALL_OPS);
-  const lines = preview.split('\n');
-
-  it('passes inch geometry through unchanged (shared top-left frame)', () => {
-    expect(lines).toContain(
-      'line stroke=#595959 stroke-dasharray=0.04 0.03 stroke-width=0.01 x1=1 x2=3 y1=2 y2=4',
-    );
-    expect(lines).toContain(
-      'rect fill=#ffffff height=0.32 stroke=#0d0d0d stroke-width=0.017 width=2 x=0.5 y=1.5',
-    );
-    // A stroke-only shape renders fill="none" — the legacy preview rule.
-    expect(lines).toContain(
-      'circle cx=4 cy=5 fill=none r=0.5 stroke=#0d0d0d stroke-width=0.014',
-    );
-  });
-
-  it('renders a closed path op as a diamond polygon', () => {
-    const pathLine = lines.find((l) => l.startsWith('polygon '));
-    expect(pathLine).toContain(
-      `points=2,${6 - 0.38} ${2 + 0.38},6 2,${6 + 0.38} ${2 - 0.38},6`,
-    );
-    expect(pathLine).toContain('fill=#0d0d0d');
-  });
-
-  it('maps text anchor, baseline, size, and font role to SVG attributes', () => {
-    const plain = lines.find((l) => l.startsWith('text') && l.includes('"Range Day × 15 yd"'));
-    expect(plain).toContain('font-size=0.21');
-    expect(plain).toContain('font-weight=700');
-    // SVG defaults are omitted to keep the migrated markup byte-identical to
-    // the pre-refactor preview: 'start' anchors and weight-400 runs carry no
-    // attribute.
-    expect(plain).not.toContain('text-anchor');
-    expect(plain).toContain('y=0.62');
-    const centered = lines.find((l) => l.startsWith('text') && l.includes('"POA"'));
-    expect(centered).toContain('text-anchor=middle');
-    expect(centered).toContain('font-family=ui-monospace, SFMono-Regular, Menlo, monospace');
-  });
-
-  it('resolves the badge width via the character-count estimate rule', () => {
-    // '15 YD ZERO' (10 chars): 10*0.082 + 0.22 = 1.04 -> clamped up to min 1.8
-    const badgeRect = lines.find(
-      (l) => l.startsWith('rect') && l.includes('height=0.22') && l.includes('fill=#0d0d0d'),
-    );
-    expect(badgeRect).toContain('width=1.8');
-    expect(badgeRect).toContain('x=0.4');
-    expect(badgeRect).toContain('y=0.72');
-  });
-
-  it('keeps Unicode glyphs verbatim (no PDF sanitization here)', () => {
-    expect(preview).toContain('Range Day × 15 yd');
-  });
-});
-
 const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
-/** pdf-lib wraps drawLine/drawRectangle/drawSvgPath in a translate cm. */
 function firstTranslate(lines: string[]): { x: number; y: number } {
   const cm = lines.find((l) => /^1 0 0 1 \S+ \S+ cm$/.test(l));
   expect(cm, `no translate cm in:\n${lines.join('\n')}`).toBeDefined();
@@ -244,12 +159,6 @@ function firstTranslate(lines: string[]): { x: number; y: number } {
   return { x: Number(parts[4]), y: Number(parts[5]) };
 }
 
-/**
- * Local-space coordinates of m/l vertex instructions made absolute by the
- * active translate. Handles both axis orientations pdf-lib uses: the plain
- * `1 0 0 1` translate for drawLine/drawRectangle and the `1 0 0 -1` flip
- * drawSvgPath emits (its path coordinates are top-down).
- */
 function absoluteVertices(lines: string[]): Array<[number, number]> {
   let tx = 0;
   let ty = 0;
@@ -268,7 +177,6 @@ function absoluteVertices(lines: string[]): Array<[number, number]> {
     if (vertex) {
       const abs: [number, number] = [tx + Number(vertex[1]), ty + sy * Number(vertex[2])];
       const prev = verts[verts.length - 1];
-      // pdf-lib can repeat the current point before a line; keep one entry
       if (prev && Math.abs(prev[0] - abs[0]) < 1e-9 && Math.abs(prev[1] - abs[1]) < 1e-9) continue;
       verts.push(abs);
     }
@@ -276,25 +184,102 @@ function absoluteVertices(lines: string[]): Array<[number, number]> {
   return verts;
 }
 
+describe('draw-op conformance: preview interpreter', () => {
+  const preview = renderPreview(ALL_OPS);
+  const lines = preview.split('\n');
+
+  it('passes inch geometry, stroke weights, and inch-space dash patterns unchanged', () => {
+    expect(lines).toContain(
+      `line stroke=#595959 stroke-dasharray=${3 / 72} ${2 / 72} stroke-width=${0.75 / 72} x1=1 x2=3 y1=2 y2=4`,
+    );
+    expect(lines).toContain(
+      `rect fill=#ffffff height=0.32 stroke=#0d0d0d stroke-width=${1.2 / 72} width=2 x=0.5 y=1.5`,
+    );
+    expect(lines).toContain(
+      `circle cx=4 cy=5 fill=none r=0.5 stroke=#0d0d0d stroke-width=${1 / 72}`,
+    );
+  });
+
+  it('renders a closed path op as a diamond polygon', () => {
+    const pathLine = lines.find((l) => l.startsWith('polygon '));
+    expect(pathLine).toContain(
+      `points=2,${6 - 0.38} ${2 + 0.38},6 2,${6 + 0.38} ${2 - 0.38},6`,
+    );
+    expect(pathLine).toContain('fill=#0d0d0d');
+  });
+
+  it('maps text anchor, baseline, size, font role, filled circles, unfilled rects, and opacity to SVG attributes', () => {
+    const plain = lines.find((l) => l.startsWith('text') && l.includes('"Range Day × 15 yd"'));
+    expect(plain).toContain(`font-size=${16 / 72}`);
+    expect(plain).toContain('font-weight=700');
+    expect(plain).not.toContain('text-anchor');
+    expect(plain).toContain('y=0.62');
+    const centered = lines.find((l) => l.startsWith('text') && l.includes('"POA"'));
+    expect(centered).toContain('text-anchor=middle');
+    expect(centered).toContain('font-family=ui-monospace, SFMono-Regular, Menlo, monospace');
+
+    const extraOps: DrawOp[] = [
+      {
+        kind: 'rect',
+        x: 1,
+        y: 1,
+        width: 2,
+        height: 1,
+        stroke: INK,
+        strokeWidth: 1.1 / PT_PER_IN,
+        dash: [2 / PT_PER_IN, 1 / PT_PER_IN],
+        opacity: 0.5,
+      },
+      {
+        kind: 'circle',
+        cx: 3,
+        cy: 3,
+        r: 0.25,
+        fill: INK,
+        stroke: MUTED,
+        strokeWidth: 0.9 / PT_PER_IN,
+        dash: [1.5 / PT_PER_IN, 1 / PT_PER_IN],
+        opacity: 0.75,
+      },
+      {
+        kind: 'text',
+        text: 'RIGHT',
+        x: 7.5,
+        baselineY: 2.5,
+        anchor: 'end',
+        size: 6.2 / PT_PER_IN,
+        font: 'sans',
+        fill: MUTED,
+        opacity: 0.8,
+      },
+    ];
+    const extraLines = renderPreview(extraOps).split('\n');
+    expect(extraLines).toContain(
+      `rect fill=none height=1 opacity=0.5 stroke=#0d0d0d stroke-dasharray=${2 / 72} ${1 / 72} stroke-width=${1.1 / 72} width=2 x=1 y=1`,
+    );
+    expect(extraLines).toContain(
+      `circle cx=3 cy=3 fill=#0d0d0d opacity=0.75 r=0.25 stroke=#595959 stroke-dasharray=${1.5 / 72} ${1 / 72} stroke-width=${0.9 / 72}`,
+    );
+    expect(extraLines).toContain(
+      `text fill=#595959 font-family=system-ui, -apple-system, Helvetica, Arial, sans-serif font-size=${6.2 / 72} opacity=0.8 text-anchor=end x=7.5 y=2.5 | "RIGHT"`,
+    );
+  });
+});
+
 describe('draw-op conformance: PDF interpreter', () => {
-  it('converts inches to points once, flipping y from the page bottom', async () => {
+  it('converts inches and inch-space dash patterns to points once, flipping y from the page bottom', async () => {
     const { instructionLines } = await renderPdf([lineOp]);
-    // (1,2)-(3,4) in -> (72, 792-144)-(216, 792-288); drawLine emits absolute
-    // m/l with no cm wrap
     const verts = absoluteVertices(instructionLines);
     expect(close(verts[0][0], 72)).toBe(true);
     expect(close(verts[0][1], 648)).toBe(true);
     expect(close(verts[1][0], 216)).toBe(true);
     expect(close(verts[1][1], 504)).toBe(true);
-    // thickness 0.75 pt (from the op's pdf-inch 0.75/72 * 72), dash array in
-    // points passed through
     const styled = instructionLines.filter((l) => l === '0.75 w' || l === '[ 3 2 ] 0 d');
     expect(styled.length, instructionLines.join('\n')).toBe(2);
   });
 
   it('places rects by top-left inch corners converted to PDF bottom-left', async () => {
     const { instructionLines } = await renderPdf([rectOp]);
-    // x=0.5in, y bottom = 792 - (1.5+0.32)*72, w=144, h=23.04
     const t = firstTranslate(instructionLines);
     expect(close(t.x, 0.5 * 72)).toBe(true);
     expect(close(t.y, PAGE_H_PT - (1.5 + 0.32) * 72)).toBe(true);
@@ -304,14 +289,10 @@ describe('draw-op conformance: PDF interpreter', () => {
     expect(close(verts[2][0], 0.5 * 72 + 2 * 72)).toBe(true);
   });
 
-  it('emits the drawCircle recipe for circle ops (primitive pin, KTD4)', async () => {
+  it('emits the drawCircle recipe for circle ops', async () => {
     const { instructionLines } = await renderPdf([circleOp]);
-    // pdf-lib's drawCircle approximates with bezier curves; pin the recipe's
-    // center and radius against a direct drawCircle call
     const control = await PDFDocument.create({ updateMetadata: false });
     const page: PDFPage = control.addPage([PAGE_W_IN * 72, PAGE_H_PT]);
-    const font = await control.embedFont(StandardFonts.Helvetica);
-    void font;
     page.drawCircle({
       x: 4 * 72,
       y: PAGE_H_PT - 5 * 72,
@@ -325,12 +306,11 @@ describe('draw-op conformance: PDF interpreter', () => {
     expect(instructionLines).toEqual(controlLines);
   });
 
-  it('emits the same drawSvgPath operators for a path diamond as the legacy recipe (primitive pin, KTD4)', async () => {
+  it('emits the same drawSvgPath operators for a path diamond', async () => {
     const { instructionLines } = await renderPdf([diamondOp]);
     const control = await PDFDocument.create({ updateMetadata: false });
     const page = control.addPage([PAGE_W_IN * 72, PAGE_H_PT]);
     const r = 0.38 * 72;
-    // The pre-refactor drawDiamond helper's exact recipe (center-relative):
     page.drawSvgPath(`M 0 ${-r} L ${r} 0 L 0 ${r} L ${-r} 0 Z`, {
       x: 2 * 72,
       y: PAGE_H_PT - 6 * 72,
@@ -341,11 +321,9 @@ describe('draw-op conformance: PDF interpreter', () => {
     const controlLines = (await snapshotPdf(await control.save())).objects.flatMap(
       (o) => o.instructions,
     );
-    // Same operator sequence...
     expect(instructionLines.map((l) => l.split(' ').pop())).toEqual(
       controlLines.map((l) => l.split(' ').pop()),
     );
-    // ...and the same four absolute vertices: top, right, bottom, left.
     const expectVerts: Array<[number, number]> = [
       [144, PAGE_H_PT - (6 - 0.38) * 72],
       [144 + 0.38 * 72, PAGE_H_PT - 6 * 72],
@@ -353,59 +331,63 @@ describe('draw-op conformance: PDF interpreter', () => {
       [144 - 0.38 * 72, PAGE_H_PT - 6 * 72],
     ];
     for (const verts of [controlLines, instructionLines].map(absoluteVertices)) {
-      expect(verts.length, `expected 4 vertices in:\n${verts.map(String).join('\n')}`).toBe(4);
+      expect(verts.length).toBe(4);
       for (let i = 0; i < 4; i += 1) {
         expect(
           Math.hypot(verts[i][0] - expectVerts[i][0], verts[i][1] - expectVerts[i][1]),
-          `vertex ${i}: ${String(verts[i])} vs ${String(expectVerts[i])}`,
         ).toBeLessThan(1e-6);
       }
     }
   });
 
-  it('shifts anchored text by measured font width (R14, interpreter-resident)', async () => {
+  it('shifts anchored text by measured font width', async () => {
     const { instructionLines, fonts } = await renderPdf([centeredTextOp]);
-    const sizePt = 16; // op's pdf side 16/72 in -> *72
+    const sizePt = 16;
     const w = fonts.mono.widthOfTextAtSize('POA', sizePt);
     const xOperand = 4 * 72 - w / 2;
-    // pdf-lib writes the text matrix `1 0 0 1 x y Tm` then `(POA) Tj`.
     const tm = instructionLines.find((l) => l.endsWith(' Tm'));
     expect(tm, instructionLines.join('\n')).toBeDefined();
     const parts = tm!.split(' ');
     expect(close(Number(parts[4]), xOperand)).toBe(true);
   });
 
-  it('measures the badge width with the embedded font (KTD4/R14 hook)', async () => {
-    const { instructionLines, fonts } = await renderPdf([badgeOp]);
-    const w = fonts.sansBold.widthOfTextAtSize('15 YD ZERO', (9.5 / 72) * 72);
-    const widthPt = w + BADGE_WIDTH_COEFFICIENTS.pdfPadPt;
-    // The badge pill is the first shape drawn; its path vertices' x extent
-    // equals the measured width.
-    const verts = absoluteVertices(instructionLines.slice(
-      0,
-      instructionLines.findIndex((l) => l === 'f' || l === 'B') + 1,
-    ));
+  it('emits identical badge pill width on preview and PDF using Standard-14 Helvetica-Bold metrics', async () => {
+    const solution = solveBallistics(DEFAULT_CONFIG);
+    const layout = computeTargetLayout(DEFAULT_CONFIG, solution);
+    const headerOps = emitHeaderOps({ config: DEFAULT_CONFIG, solution, layout });
+    const badgeRect = headerOps.find((op): op is RectOp => op.kind === 'rect' && op.stroke === undefined);
+    expect(badgeRect).toBeDefined();
+
+    const { instructionLines, fonts } = await renderPdf([badgeRect!]);
+    const expectedWidthPt = fonts.sansBold.widthOfTextAtSize(layout.header.modeBadge, 9.5) + 14;
+    expect(close(badgeRect!.width * PT_PER_IN, expectedWidthPt)).toBe(true);
+
+    const preview = renderPreview([badgeRect!]);
+    expect(preview).toContain(`width=${badgeRect!.width}`);
+    const verts = absoluteVertices(instructionLines);
     const xs = verts.map((v) => v[0]);
-    expect(close(Math.max(...xs) - Math.min(...xs), widthPt)).toBe(true);
+    expect(close(Math.max(...xs) - Math.min(...xs), expectedWidthPt)).toBe(true);
   });
 
-  it('sanitizes WinAnsi-unfriendly glyphs for the PDF only (R6)', async () => {
-    const { instructionLines } = await renderPdf([textOp]);
-    const textLine = instructionLines.find((l) => l.endsWith(' Tj'));
-    expect(textLine, instructionLines.join('\n')).toBeDefined();
-    // pdf-lib writes WinAnsi text as a hex string operand.
-    const operand = textLine!.split(' ')[0];
-    expect(operand.startsWith('<') && operand.endsWith('>')).toBe(true);
-    const hex = operand.slice(1, -1);
-    let decoded = '';
-    for (let i = 0; i + 1 < hex.length; i += 2) {
-      decoded += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
-    }
-    expect(decoded).toBe('Range Day x 15 yd');
+  it('sanitizes WinAnsi-unfriendly glyphs identically at emission time for both preview and PDF', async () => {
+    const cfg = { ...DEFAULT_CONFIG, title: 'Range Day × — 15 Yards • 中' };
+    const solution = solveBallistics(cfg);
+    const layout = computeTargetLayout(cfg, solution);
+    const ops = emitHeaderOps({ config: cfg, solution, layout });
+
+    const preview = renderPreview(ops);
+    expect(preview).toContain('RANGE DAY x - 15 YARDS |');
+    expect(preview).not.toContain('•');
+    expect(preview).not.toContain('—');
+    expect(preview).not.toContain('中');
+
+    const { instructionLines } = await renderPdf(ops);
+    const tjLine = instructionLines.find((l) => l.endsWith(' Tj'));
+    expect(tjLine).toBeDefined();
   });
 });
 
-describe('draw-op conformance: R1 palette round-trip', () => {
+describe('draw-op conformance: palette round-trip', () => {
   it('formats every triplet to the preview hex and the identical PDF triplet', async () => {
     const triplets = [
       [0.05, 0.05, 0.05, '#0d0d0d'],
@@ -413,7 +395,6 @@ describe('draw-op conformance: R1 palette round-trip', () => {
       [1, 1, 1, '#ffffff'],
       [0.05, 0.58, 0.72, '#0d94b8'],
       [0.96, 0.62, 0.05, '#f59e0d'],
-      // Cell-region triplets (SHEET_COLORS extended for U4):
       [0.78, 0.78, 0.78, '#c7c7c7'],
       [0.42, 0.42, 0.42, '#6b6b6b'],
       [0.18, 0.22, 0.28, '#2e3847'],
@@ -434,42 +415,20 @@ describe('draw-op conformance: R1 palette round-trip', () => {
   });
 });
 
-describe('draw-op vocabulary: emitted sections', () => {
-  it('emits header, notes, and cell ops for every fixture (footer still legacy)', () => {
-    // U3 migrated the header (KTD3 order: title, badge, subtitle, scale-box
-    // rect, three quarter ticks, label, caption, divider) and the notes line;
-    // U4 appended the target cells (label, grid lines with labels, tick
-    // passes, border, aiming geometry) after them.
-    const headerThenNotesOrder = [
-      'text', // title
-      'badge', // mode badge
-      'text', // subtitle
-      'rect', // scale verification box
-      'line', // quarter tick 1
-      'line', // half tick
-      'line', // quarter tick 3
-      'text', // SCALE CHECK label
-      'text', // PRINT AT 100% caption
-      'line', // header divider
-      'text', // notes fill-in line
-      'text', // notes right label
-    ];
-    // Every fixture draws at least one cell: grid labels (text), grid and
-    // tick lines, the border rect, reference/impact circles, and diamonds.
-    const cellKindSet = new Set(['text', 'line', 'rect', 'circle', 'path']);
+describe('draw-op vocabulary: canonical five-band order and Z-pass layering', () => {
+  it('emits header, banner, cells, footer, and notes in canonical painter order via emitTargetOps', () => {
     for (const fixture of GOLDEN_FIXTURES) {
       const solution = solutionFor(fixture);
       const layout = computeTargetLayout(fixture.config, solution);
-      const ops = emitTargetOps({ config: fixture.config, solution, layout });
-      expect(ops.slice(0, headerThenNotesOrder.length).map((op) => op.kind), fixture.id).toEqual(
-        headerThenNotesOrder,
-      );
-      const cellOps = ops.slice(headerThenNotesOrder.length);
-      expect(cellOps.length, fixture.id).toBeGreaterThan(0);
-      expect(
-        new Set(cellOps.map((op) => op.kind)),
-        fixture.id,
-      ).toEqual(cellKindSet);
+      const input = { config: fixture.config, solution, layout };
+      const expected = [
+        ...emitHeaderOps(input),
+        ...emitBannerOps(input),
+        ...layout.cells.flatMap((cell) => emitCellOps(input, cell)),
+        ...emitFooterOps(input),
+        ...emitNotesOps(input),
+      ];
+      expect(emitTargetOps(input), fixture.id).toEqual(expected);
     }
   });
 
@@ -506,7 +465,7 @@ describe('draw-op vocabulary: emitted sections', () => {
 
       if (layout.isOffsetZero) {
         const poiTextIdx = cellOps.findIndex(
-          (op) => op.kind === 'text' && typeof op.text === 'string' && op.text.startsWith('POI ('),
+          (op) => op.kind === 'text' && op.text.startsWith('POI ('),
         );
         const poiMaskIdx = cellOps.findIndex(
           (op, idx) => idx > borderIdx && idx < poiTextIdx && op.kind === 'rect',
@@ -528,59 +487,59 @@ describe('draw-op vocabulary: emitted sections', () => {
     }
   });
 
-  it('keeps grid-span lines ahead of white mask rects and click labels across all raster fixtures (painter Z-order)', () => {
-    const isCellSpanLine = (op: DrawOp, cell: { x: number; y: number; width: number; height: number }) => {
-      if (op.kind !== 'line') return false;
-      const x1 = pickSided(op.x1, 'preview');
-      const x2 = pickSided(op.x2, 'preview');
-      const y1 = pickSided(op.y1, 'preview');
-      const y2 = pickSided(op.y2, 'preview');
-      const eps = 1e-6;
-      const spansX = Math.abs(x1 - cell.x) < eps && Math.abs(x2 - (cell.x + cell.width)) < eps;
-      const spansY = Math.abs(y1 - cell.y) < eps && Math.abs(y2 - (cell.y + cell.height)) < eps;
-      return spansX || spansY;
-    };
-
+  it('enforces explicit cell Z-pass order (gridLines < gridMasks < gridLabels and calloutMasks < calloutLabels) across all 21 raster fixtures', () => {
     for (const fixture of ALL_RASTER_FIXTURES) {
-      const solution = solutionFor(fixture);
-      const layout = computeTargetLayout(fixture.config, solution);
-      for (const cell of layout.cells) {
-        const cellOps = emitCellOps({ config: fixture.config, solution, layout }, cell);
-        let lastGridSpanLineIdx = -1;
-        let firstMaskRectIdx = cellOps.length;
-        cellOps.forEach((op, idx) => {
-          if (isCellSpanLine(op, cell)) lastGridSpanLineIdx = idx;
-          if (op.kind === 'rect' && op.fill !== undefined && op.stroke === undefined && idx < firstMaskRectIdx) {
-            firstMaskRectIdx = idx;
-          }
-        });
-        if (firstMaskRectIdx < cellOps.length) {
-          expect(
-            lastGridSpanLineIdx,
-            `${fixture.id} (${cell.id}): grid line emitted after mask rect`,
-          ).toBeLessThan(firstMaskRectIdx);
-        }
-      }
-    }
-
-    for (const fixture of TEMPLATE_RASTER_FIXTURES) {
       const solution = solutionFor(fixture);
       const layout = computeTargetLayout(fixture.config, solution);
       const gridStartIdx = fixture.config.layoutMode !== 'single' ? 1 : 0;
       for (const cell of layout.cells) {
         const cellOps = emitCellOps({ config: fixture.config, solution, layout }, cell);
+        if (fixture.config.layoutMode !== 'single') {
+          expect(cellOps[0]?.kind, `${fixture.id} (${cell.id}) cellLabel`).toBe('text');
+        }
         const borderIdx = cellOps.findIndex((op) => op.kind === 'rect' && op.stroke !== undefined);
+        expect(borderIdx, `${fixture.id} (${cell.id}) border rect`).toBeGreaterThan(gridStartIdx);
+
         const gridRegionOps = cellOps.slice(gridStartIdx, borderIdx);
         let lastGridLineIdx = -1;
-        let firstMaskOrTextIdx = gridRegionOps.length;
+        let firstGridMaskIdx = gridRegionOps.length;
+        let lastGridMaskIdx = -1;
+        let firstGridLabelIdx = gridRegionOps.length;
         gridRegionOps.forEach((op, idx) => {
           if (op.kind === 'line') lastGridLineIdx = idx;
-          if ((op.kind === 'rect' || op.kind === 'text') && idx < firstMaskOrTextIdx) {
-            firstMaskOrTextIdx = idx;
+          if (op.kind === 'rect') {
+            firstGridMaskIdx = Math.min(firstGridMaskIdx, idx);
+            lastGridMaskIdx = idx;
           }
+          if (op.kind === 'text') firstGridLabelIdx = Math.min(firstGridLabelIdx, idx);
         });
-        expect(lastGridLineIdx, `${fixture.id} (${cell.id})`).toBeGreaterThan(-1);
-        expect(lastGridLineIdx, `${fixture.id} (${cell.id})`).toBeLessThan(firstMaskOrTextIdx);
+        expect(lastGridLineIdx, `${fixture.id} (${cell.id}) gridLines`).toBeGreaterThan(-1);
+        expect(lastGridLineIdx, `${fixture.id} (${cell.id}) gridLines < gridLabels`).toBeLessThan(
+          firstGridLabelIdx,
+        );
+        if (layout.clickGrid !== null) {
+          expect(lastGridMaskIdx, `${fixture.id} (${cell.id}) gridMasks`).toBeGreaterThan(-1);
+          expect(lastGridLineIdx, `${fixture.id} (${cell.id}) gridLines < gridMasks`).toBeLessThan(
+            firstGridMaskIdx,
+          );
+          expect(lastGridMaskIdx, `${fixture.id} (${cell.id}) gridMasks < gridLabels`).toBeLessThan(
+            firstGridLabelIdx,
+          );
+        }
+
+        const postBorderOps = cellOps.slice(borderIdx + 1);
+        let lastCalloutMaskIdx = -1;
+        let firstCalloutLabelIdx = postBorderOps.length;
+        postBorderOps.forEach((op, idx) => {
+          if (op.kind === 'rect') lastCalloutMaskIdx = idx;
+          if (op.kind === 'text') firstCalloutLabelIdx = Math.min(firstCalloutLabelIdx, idx);
+        });
+        if (lastCalloutMaskIdx !== -1 && firstCalloutLabelIdx < postBorderOps.length) {
+          expect(
+            lastCalloutMaskIdx,
+            `${fixture.id} (${cell.id}) calloutMasks < calloutLabels`,
+          ).toBeLessThan(firstCalloutLabelIdx);
+        }
       }
     }
   });

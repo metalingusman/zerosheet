@@ -47,10 +47,12 @@ For full context before making non-trivial changes, read:
     │   ├── ammoEstimator.ts        # Custom load MV/BC interpolation & compact PDF descriptor builder
     │   ├── ammoEstimator.test.ts   # Custom load estimation & formatting tests
     │   ├── targetLayout.ts         # Single source of truth for 1:1 physical-inch sheet geometry
-    │   ├── divergenceRegistry.ts   # Sole per-surface decision point for every preview/PDF difference
-    │   ├── drawOps.ts              # Emit layer: layout -> ordered typed draw-op stream (inches)
-    │   ├── drawOps.conformance.test.ts # Interpreters conform to the op vocabulary (synthetic fixtures)
-    │   ├── goldens/                # Frozen pre-refactor outputs: PDF streams + preview markup (16 fixtures)
+    │   ├── winAnsi.ts              # Pure-TS WinAnsi sanitizer & Helvetica-Bold AFM width/kerning metrics
+    │   ├── winAnsi.test.ts         # WinAnsi sanitization & Helvetica-Bold parity vs pdf-lib
+    │   ├── poaGeometry.ts          # Single shared Direct/Offset POA diamond geometry source
+    │   ├── drawOps.ts              # Emit layer: layout -> ordered 5-op inch stream with Z-pass layering
+    │   ├── drawOps.conformance.test.ts # Interpreters conform to the 5-op inch vocabulary & Z-order
+    │   ├── goldens/                # 21-fixture matrix, local sheet invariants, & lazy-boundary checks
     │   ├── pdfGenerator.ts         # Exact 72 pt/in vector PDF interpreter of the draw-op stream (pdf-lib, lazy-loaded)
     │   ├── pdfGenerator.test.ts    # Vector PDF page dimensions & multi-mode generation tests
     │   ├── displayScale.ts         # Pistol display-unit bounds, default ladders, & chart axis contract
@@ -122,9 +124,8 @@ Never violate these invariants without an explicit user request and an updated A
 
 1. **One Drawing Architecture (emit-once / interpret-twice)**:
    - `src/lib/targetLayout.ts` is the **single source of truth** for all physical sheet geometry (in inches, top-left origin).
-   - `src/lib/drawOps.ts` turns layout + config into one ordered typed draw-op stream per section (`emitHeaderOps`, `emitBannerOps`, `emitCellOps`, `emitFooterOps`, `emitNotesOps`). Both `src/components/TargetPreview.tsx` (SVG) and `src/lib/pdfGenerator.ts` are **thin interpreters**: they map op vocabulary to SVG/pdf-lib calls and must own **no drawing values** (the one exception is the embedded-font width measurement used for anchors/badge widths).
-   - Every legitimate preview/PDF difference is a labeled `preview`/`pdf` pair in `src/lib/divergenceRegistry.ts` — the **sole per-surface decision point**. Values both surfaces share appear once on the op. PDF point-space escape hatches (`pdf*Pt` fields) exist only where the frozen goldens pin pre-refactor point arithmetic.
-   - Output is frozen by the golden matrix (`src/lib/goldens/`) under its sanctioned comparison rules; the **PDF reference files must never be re-recorded** after capture (restore with `git checkout -- src/lib/goldens/references/*.pdf.txt` if `UPDATE_GOLDENS` ran). Preview references are re-recordable only for a sanctioned draw-order signoff.
+   - `src/lib/drawOps.ts` turns layout + config into one canonical 5-op physical-inch stream (`emitHeaderOps`, `emitBannerOps`, `emitCellOps`, `emitFooterOps`, `emitNotesOps`, composed by `emitTargetOps`) using explicit painter Z-pass buckets, WinAnsi sanitization + Helvetica-Bold AFM metrics (`src/lib/winAnsi.ts`), and shared POA diamond geometry (`src/lib/poaGeometry.ts`). Both `src/components/TargetPreview.tsx` (SVG) and `src/lib/pdfGenerator.ts` are **thin interpreters**: they map the 5-op vocabulary to SVG/pdf-lib calls and own **no drawing values** or per-surface overrides.
+   - Printed visual fidelity is gated by the `21` committed `linux/arm64` 150 DPI PNG baselines in `fidelity/baselines/` (`0` differing pixels in `fidelity/pdfRaster.test.ts`) paired with fast local Vitest invariants (`src/lib/goldens/sheetInvariants.test.ts` and `src/lib/drawOps.conformance.test.ts`). Legacy `.pdf.txt`/`.preview.txt` stream snapshots and `divergenceRegistry.ts` are retired per `ADR-017`.
 2. **Exact Physical Scale (`72 pt/in`)**:
    - All PDF coordinates must remain exact physical inches converted via `PT_PER_IN = 72`.
    - Grid squares must stay true `1.00"` (Imperial) or `25 mm` (`25 / 25.4"`) (Metric), and the top-right scale verification box must remain exact `1.00"` / `25 mm`.
@@ -162,7 +163,7 @@ Every code change must complete the applicable checks below before declaring wor
 2. **Automated Print-Fidelity & Browser Smoke Verification (Required for Any Layout, Typography, Color, Draw-Op, or Export Change)**:
    - Manual scratch-PDF eyeballing is retired. Whenever modifying `src/lib/targetLayout.ts`, `src/lib/drawOps.ts`, `src/lib/pdfGenerator.ts`, `src/components/TargetPreview.tsx`, or upstream formatting/presets that affect sheet output, run `npm run fidelity:all` (or `npm run fidelity:raster` + `npm run fidelity:smoke`) inside the pinned `linux/arm64` container.
    - If an intentional visual change fails raster comparison, inspect the generated `[expected | actual | diff]` PNGs and `summary.png` in `fidelity/test-results/pdf-diffs/`, refresh PNG baselines via the update-only command `npm run fidelity:update`, visually review the updated PNGs, and run `npm run fidelity:raster` separately to confirm `0` differing pixels.
-   - Never reuse `UPDATE_GOLDENS=1` for raster baselines, and never mutate frozen structural references (`src/lib/goldens/references/*.pdf.txt`) unless explicitly amending the structural golden policy.
+   - Never reuse `UPDATE_GOLDENS=1` for raster baselines; refresh `fidelity/baselines/*.png` exclusively through `npm run fidelity:update` after an intentional visual change.
    - Never commit `fidelity/test-results/` or scratch PDFs into the repository.
 3. **Docker Container Verification (Required Before Wrapping Up User-Facing Changes)**:
    - Rebuild and start the container with `docker compose up -d --build`.

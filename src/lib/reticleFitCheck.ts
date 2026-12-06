@@ -1,4 +1,5 @@
 import { normalizeBallisticInputs, simulateTrajectoryForAngle } from './ballistics';
+import { computePoaDiamondGeometry } from './poaGeometry';
 import { computeTargetLayout, type TargetCell, type TargetSheetLayout } from './targetLayout';
 import { formatDistance, formatDistanceValue, formatExactLength, metersToYds } from './units';
 import type { BallisticSolution, TargetConfig } from '../types/target';
@@ -112,26 +113,17 @@ export function computePoaDiamondMetrics(
   cell: Pick<TargetCell, 'symbolScale' | 'poaY' | 'poiY'>,
   isOffsetZero: boolean
 ): PoaDiamondMetrics {
-  const s = cell.symbolScale;
-  let outerRadiusIn: number;
-  let hollowRadiusIn: number;
-  if (isOffsetZero) {
-    const compactOffset = Math.abs(cell.poiY - cell.poaY) < 0.65;
-    const offsetScale = compactOffset ? s * 0.78 : s;
-    outerRadiusIn = 0.3 * offsetScale;
-    hollowRadiusIn = 0.13 * offsetScale;
-  } else {
-    outerRadiusIn = 0.38 * s;
-    hollowRadiusIn = 0.16 * s;
-  }
-
-  const poaOuterTipIn = 2 * outerRadiusIn;
-  const poaHollowTipIn = 2 * hollowRadiusIn;
+  const {
+    poaOuterTipIn,
+    poaHollowTipIn,
+    poaInscribedOuterIn,
+    poaInscribedHollowIn,
+  } = computePoaDiamondGeometry(cell, isOffsetZero);
   return {
     poaOuterTipIn,
     poaHollowTipIn,
-    poaInscribedOuterIn: poaOuterTipIn / Math.SQRT2,
-    poaInscribedHollowIn: poaHollowTipIn / Math.SQRT2,
+    poaInscribedOuterIn,
+    poaInscribedHollowIn,
   };
 }
 
@@ -406,20 +398,17 @@ export function evaluateReticleFitCheck(
   const shootingDistYds = getShootingDistanceYds(config);
   const cell0 = layout.cells[0];
 
-  const defaultMetrics: PoaDiamondMetrics = {
-    poaOuterTipIn: 0.76,
-    poaHollowTipIn: 0.32,
-    poaInscribedOuterIn: 0.76 / Math.SQRT2,
-    poaInscribedHollowIn: 0.32 / Math.SQRT2,
-  };
-
   if (preset.kind === 'off' || !cell0) {
+    const metrics = computePoaDiamondMetrics(
+      cell0 ?? { symbolScale: 1, poaY: 0, poiY: 0 },
+      cell0 ? layout.isOffsetZero : false,
+    );
     return {
       preset,
       shootingDistYds,
       primaryWidthIn: 0,
       ringDiameterIn: null,
-      ...(cell0 ? computePoaDiamondMetrics(cell0, layout.isOffsetZero) : defaultMetrics),
+      ...metrics,
       status: 'off',
       exceedsCellBounds: false,
       oneUpAction: null,

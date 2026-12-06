@@ -19,13 +19,13 @@ The single ordered list of typed drawing operations (lines, circles, rects, text
 The one place that records every deliberate difference between the preview surface and the PDF surface as a labeled preview/pdf pair. It is the sole per-surface decision point: a preview/PDF difference that is not a registry entry is a bug.
 
 ### Golden matrix
-The frozen fixture set and reference outputs that pin both surface renderings, so a refactor that claims to change nothing can be checked mechanically rather than asserted.
+The fixture set and verification gates that pin sheet rendering across ZeroSheet's direct, offset, layout, unit, paper, WinAnsi, and template branches. Combines committed **Raster baselines** in the container suite with fast local structural, scale, Z-order, and preview/PDF parity assertions.
 
 ### Frozen reference
-A golden output, once captured, that must never be regenerated afterwards — the PDF references in particular, whose capture point is the pre-refactor baseline every later change is proved against. Re-recording one silently would destroy the proof the matrix exists to provide.
+Legacy text snapshot of pre-refactor stream output captured during the one-drawing migration and later retired in favor of **Raster baselines** and local sheet invariants.
 
 ### Raster baseline
-A committed PNG image of a fixture PDF rasterized inside the pinned `linux/arm64` container, compared at zero pixel tolerance to catch rendered visual regressions. Sits beside the **Frozen reference** text snapshots in the **Golden matrix**; unlike frozen structural references, raster baselines use a dedicated update-only refresh workflow for intentional visual changes.
+A committed PNG image of a fixture PDF rasterized inside the pinned `linux/arm64` container and compared at zero pixel tolerance to catch rendered visual regressions. Serves as ZeroSheet's sole visual golden gate, refreshed only through a dedicated update-only workflow after intentional visual changes.
 
 ## Target templates
 
