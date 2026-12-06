@@ -1,6 +1,12 @@
 import { findClickOption } from '../data/presets';
-import type { BallisticSolution, HoldoverRow, TargetConfig, TrajectoryPoint } from '../types/target';
-import { computeChartDistanceAxis } from './displayScale';
+import type {
+  BallisticSolution,
+  HoldoverRow,
+  TargetConfig,
+  TrajectoryPoint,
+  UnitSystem,
+} from '../types/target';
+import { computeChartDistanceAxis, type ChartDistanceAxis } from './displayScale';
 import { metersToYds } from './units';
 
 /**
@@ -240,65 +246,127 @@ function makeTrajectoryPoint(
   };
 }
 
-/**
- * Computes full ballistic solution, dense trajectory curve, offset zeroing value, and holdovers.
- */
-export function solveBallistics(config: TargetConfig): BallisticSolution {
+export interface NormalizedBallisticInputs {
+  readonly mv: number;
+  readonly bc: number;
+  readonly hobIn: number;
+  readonly weightGr: number;
+  readonly zeroYds: number;
+  readonly targetYds: number;
+  readonly validHoldovers: number[];
+  readonly maxHoldover: number;
+}
+
+export function normalizeBallisticInputs(config: TargetConfig): NormalizedBallisticInputs {
   const mv = Math.max(200, Math.min(4000, config.muzzleVelocityFps || 1150));
   const bc = Math.max(0.02, Math.min(2.0, config.bcG1 || 0.145));
   const hobIn = Math.max(0.1, Math.min(4.0, config.sightHeightIn || 0.95));
-  const hobFt = hobIn / 12;
+  const weightGr = Math.max(15, Math.min(600, config.bulletWeightGr || 124));
   const zeroYds = Math.max(1, Math.min(200, config.zeroDistanceYds || 15));
   const targetYds =
     config.zeroMode === 'offset'
       ? Math.max(1, Math.min(200, config.targetDistanceYds || 10))
       : zeroYds;
-  const weightGr = Math.max(15, Math.min(600, config.bulletWeightGr || 124));
-
-  const boreAngleRad = solveZeroAngle(mv, bc, hobIn, zeroYds);
-
   const validHoldovers = config.holdoverDistancesYds.filter(
     (d) => Number.isFinite(d) && d > 0 && d <= 250
   );
   const maxHoldover = validHoldovers.reduce((m, d) => Math.max(m, d), 0);
-  const chartAxis = computeChartDistanceAxis(
-    Math.max(maxHoldover, zeroYds, targetYds),
-    config.units
-  );
+  return { mv, bc, hobIn, weightGr, zeroYds, targetYds, validHoldovers, maxHoldover };
+}
 
-  const sampleSet = new Set<number>();
-  const curveGridYds: number[] = [];
-  for (
-    let dDisp = 0;
-    dDisp <= chartAxis.maxDistDisplay;
-    dDisp += chartAxis.sampleStepDisplay
-  ) {
-    const dYds = config.units === 'metric' ? metersToYds(dDisp) : dDisp;
-    curveGridYds.push(dYds);
-    sampleSet.add(dYds);
+export function buildCurveDistancesYds(
+  axis: ChartDistanceAxis,
+  units: UnitSystem
+): number[] {
+  const distances: number[] = [];
+  for (let dDisp = 0; dDisp <= axis.maxDistDisplay; dDisp += axis.sampleStepDisplay) {
+    distances.push(units === 'metric' ? metersToYds(dDisp) : dDisp);
   }
-  sampleSet.add(zeroYds);
-  sampleSet.add(targetYds);
-  for (const d of validHoldovers) {
+  return distances;
+}
+
+export function computeMaxOrdinateIn(
+  mvFps: number,
+  bcG1: number,
+  sightHeightIn: number,
+  boreAngleRad: number,
+  maxDistYds: number
+): number {
+  const dt = 0.0005;
+  const maxDistFt = maxDistYds * 3;
+  let prev: State = {
+    x: 0,
+    y: -sightHeightIn / 12,
+    vx: mvFps * Math.cos(boreAngleRad),
+    vy: mvFps * Math.sin(boreAngleRad),
+    t: 0,
+  };
+  let maxOrdinateIn = -Infinity;
+  const maxSteps = 25000;
+  for (let step = 0; step < maxSteps; step++) {
+    const next = rk4Step(prev, dt, bcG1);
+    const nextIn = next.y * 12;
+    if (nextIn > maxOrdinateIn) {
+      maxOrdinateIn = nextIn;
+    }
+    if (next.x >= maxDistFt || next.y < prev.y) {
+      break;
+    }
+    prev = next;
+  }
+  return Number.isFinite(maxOrdinateIn) ? Math.max(0, maxOrdinateIn) : 0;
+}
+
+export interface SimulatedTrajectoryResult {
+  readonly pointByDist: Map<number, TrajectoryPoint>;
+  readonly curve: TrajectoryPoint[];
+  readonly maxOrdinateIn: number;
+  readonly maxOrdinateDistYds: number;
+  readonly secondaryZeroYds: number | null;
+}
+
+export function simulateTrajectoryForAngle(params: {
+  mvFps: number;
+  bcG1: number;
+  sightHeightIn: number;
+  bulletWeightGr: number;
+  boreAngleRad: number;
+  zeroDistanceYds?: number;
+  curveDistancesYds: readonly number[];
+  extraSampleDistancesYds?: readonly number[];
+}): SimulatedTrajectoryResult {
+  const {
+    mvFps,
+    bcG1,
+    sightHeightIn,
+    bulletWeightGr,
+    boreAngleRad,
+    zeroDistanceYds,
+    curveDistancesYds,
+    extraSampleDistancesYds = [],
+  } = params;
+
+  const hobFt = sightHeightIn / 12;
+  const sampleSet = new Set<number>(curveDistancesYds);
+  for (const d of extraSampleDistancesYds) {
     sampleSet.add(d);
   }
 
   const sortedDists = Array.from(sampleSet).sort((a, b) => a - b);
   const pointByDist = new Map<number, TrajectoryPoint>();
 
-  // Single-pass RK4 integration across all sorted distances
   const dt = 0.0005;
   let prev: State = {
     x: 0,
     y: -hobFt,
-    vx: mv * Math.cos(boreAngleRad),
-    vy: mv * Math.sin(boreAngleRad),
+    vx: mvFps * Math.cos(boreAngleRad),
+    vy: mvFps * Math.sin(boreAngleRad),
     t: 0,
   };
 
   let idx = 0;
   while (idx < sortedDists.length && sortedDists[idx] <= 0) {
-    pointByDist.set(sortedDists[idx], makeTrajectoryPoint(0, prev, weightGr));
+    pointByDist.set(sortedDists[idx], makeTrajectoryPoint(0, prev, bulletWeightGr));
     idx++;
   }
 
@@ -308,20 +376,21 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
 
   const maxSteps = 25000;
   for (let step = 0; step < maxSteps && idx < sortedDists.length; step++) {
-    const next = rk4Step(prev, dt, bc);
+    const next = rk4Step(prev, dt, bcG1);
 
-    // Track max ordinate
     const nextIn = next.y * 12;
     if (nextIn > maxOrdinateIn) {
       maxOrdinateIn = nextIn;
       maxOrdinateDistYds = next.x / 3;
     }
 
-    // Track zero crossings to detect secondary zero (distinct from primary zeroYds)
-    if ((prev.y < 0 && next.y >= 0) || (prev.y > 0 && next.y <= 0)) {
+    if (
+      zeroDistanceYds !== undefined &&
+      ((prev.y < 0 && next.y >= 0) || (prev.y > 0 && next.y <= 0))
+    ) {
       const frac = -prev.y / (next.y - prev.y);
       const crossYds = (prev.x + frac * (next.x - prev.x)) / 3;
-      if (Math.abs(crossYds - zeroYds) > 1.0 && crossYds > 0.5) {
+      if (Math.abs(crossYds - zeroDistanceYds) > 1.0 && crossYds > 0.5) {
         secondaryZeroYds = Math.round(crossYds * 10) / 10;
       }
     }
@@ -336,17 +405,58 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
         vy: prev.vy + frac * (next.vy - prev.vy),
         t: prev.t + frac * (next.t - prev.t),
       };
-      pointByDist.set(sortedDists[idx], makeTrajectoryPoint(sortedDists[idx], interp, weightGr));
+      pointByDist.set(
+        sortedDists[idx],
+        makeTrajectoryPoint(sortedDists[idx], interp, bulletWeightGr)
+      );
       idx++;
     }
     prev = next;
   }
 
   const curve: TrajectoryPoint[] = [];
-  for (const dYds of curveGridYds) {
+  for (const dYds of curveDistancesYds) {
     const pt = pointByDist.get(dYds);
     if (pt) curve.push(pt);
   }
+
+  return {
+    pointByDist,
+    curve,
+    maxOrdinateIn: Number.isFinite(maxOrdinateIn) ? Math.max(0, maxOrdinateIn) : 0,
+    maxOrdinateDistYds: Math.round(maxOrdinateDistYds * 10) / 10,
+    secondaryZeroYds,
+  };
+}
+
+/**
+ * Computes full ballistic solution, dense trajectory curve, offset zeroing value, and holdovers.
+ */
+export function solveBallistics(config: TargetConfig): BallisticSolution {
+  const { mv, bc, hobIn, weightGr, zeroYds, targetYds, validHoldovers, maxHoldover } =
+    normalizeBallisticInputs(config);
+  const hobFt = hobIn / 12;
+
+  const boreAngleRad = solveZeroAngle(mv, bc, hobIn, zeroYds);
+
+  const chartAxis = computeChartDistanceAxis(
+    Math.max(maxHoldover, zeroYds, targetYds),
+    config.units
+  );
+
+  const curveGridYds = buildCurveDistancesYds(chartAxis, config.units);
+
+  const { pointByDist, curve, maxOrdinateIn, maxOrdinateDistYds, secondaryZeroYds } =
+    simulateTrajectoryForAngle({
+      mvFps: mv,
+      bcG1: bc,
+      sightHeightIn: hobIn,
+      bulletWeightGr: weightGr,
+      boreAngleRad,
+      zeroDistanceYds: zeroYds,
+      curveDistancesYds: curveGridYds,
+      extraSampleDistancesYds: [zeroYds, targetYds, ...validHoldovers],
+    });
 
   const clickOption = findClickOption(config.clickValueId);
   const hasClicks = clickOption && clickOption.valuePerClick > 0;

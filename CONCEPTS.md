@@ -34,3 +34,11 @@ A curated, named zeroing-sheet definition registered in ZeroSheet that owns its 
 
 ### Click-calibrated grid
 A **Target template** whose physical square size is computed directly from the active shooting distance and optic click value using a clean printable multiple (1, 2, 5, or 10 clicks per square), labeling axes in clicks so shooters count squares and dial without mental conversion.
+
+## Fit-check workbench
+
+### Reticle fit-check
+A non-printing, 1:1 angular sight-picture overlay rendered only on the live web preview (outside the **Draw-op stream**). Red-dot reticles compare dot diameter against the primary cell's inscribed **POA** diamond widths to flag occlusion before printing, while the approximate iron front sight blade renders as a rising front post for informational scale reference.
+
+### MPBR corridor
+The continuous distance span `[near .. far]` over which a pistol's bullet path remains within a chosen vertical vital-zone tolerance around line of sight, starting at the near crossing rather than the muzzle whenever height-over-bore begins below the lower tolerance limit.

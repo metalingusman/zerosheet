@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Download, type Page, type Response } from '@playwright/test';
-import { PDFDocument } from 'pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from 'pdf-lib';
 
 function isAssetJsResponse(res: Response): boolean {
   return res.status() === 200 && /\/assets\/[^/]+\.js(?:$|\?)/.test(res.url());
@@ -18,7 +18,7 @@ async function expectDownloadedPdfDimensions(
   download: Download,
   expectedWidthPt: number,
   expectedHeightPt: number,
-): Promise<void> {
+): Promise<Buffer> {
   const pdfBytes = await readDownloadBytes(download);
   expect(pdfBytes.toString('ascii', 0, 5)).toBe('%PDF-');
 
@@ -27,6 +27,23 @@ async function expectDownloadedPdfDimensions(
   const page0 = pdfDoc.getPage(0);
   expect(page0.getWidth()).toBeCloseTo(expectedWidthPt, 0);
   expect(page0.getHeight()).toBeCloseTo(expectedHeightPt, 0);
+  return pdfBytes;
+}
+
+async function extractPageContentStreamsText(pdfBytes: Buffer): Promise<string[]> {
+  const pdfDoc = await PDFDocument.load(pdfBytes);
+  const page0 = pdfDoc.getPage(0);
+  const contents = page0.node.Contents();
+  const refsOrStreams =
+    contents instanceof PDFArray ? contents.asArray() : contents ? [contents] : [];
+  const texts: string[] = [];
+  for (const item of refsOrStreams) {
+    const resolved = pdfDoc.context.lookup(item);
+    if (resolved instanceof PDFRawStream) {
+      texts.push(Buffer.from(decodePDFRawStream(resolved).decode()).toString('latin1'));
+    }
+  }
+  return texts;
 }
 
 const PDF_LIB_BUNDLE_MARKERS = /\b(?:PDFDocument|StandardFonts)\b/;
@@ -300,6 +317,125 @@ test.describe('ZeroSheet built app smoke', () => {
     await dialog.locator('#custom-mv-input').fill('343');
     await dialog.getByRole('button', { name: 'Save Changes' }).click();
     await expect(dialog).toBeHidden();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('supports Reticle Fit-Check overlays, 1-click fixes, MPBR Zero Advisor, and keeps PDF/URL unaffected', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors, assetJsUrls, readAssetJsBodies } = attachTrackers(page);
+
+    await page.goto('/');
+
+    const previewSection = page.locator('section[aria-labelledby="preview-heading"]');
+    const previewSvg = previewSection.locator('svg[role="img"][aria-label^="Live 1-to-1 preview of"]');
+    const chartSection = page.locator('section[aria-labelledby="trajectory-heading"]');
+
+    // Default state: both workbench tools are Off
+    const reticleSelect = page.locator('#reticle-fit-select');
+    await expect(reticleSelect).toHaveValue('off');
+    await expect(previewSvg.locator('[data-reticle-overlay]')).toHaveCount(0);
+    await expect(chartSection.getByRole('button', { name: /MPBR Zero Advisor: Off/i })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect(chartSection.locator('[data-mpbr-corridor]')).toHaveCount(0);
+
+    // AE1: 25 yd Direct Zero 1-up + 6 MOA dot -> full occlusion + 5 yd Offset Zero partial fallback
+    const zeroInput = page.locator('#zero-distance');
+    await zeroInput.fill('25');
+    await reticleSelect.selectOption('dot-6');
+    await expect(previewSection).toContainText('Preview only — does not print');
+    await expect(previewSection).toContainText('Full occlusion');
+    await expect(previewSvg.locator('[data-reticle-overlay="dot-6"]')).toHaveCount(1);
+
+    const offsetFixBtn = previewSection.getByRole('button', {
+      name: /Use 5 yd Offset Zero \(reduces to partial occlusion\)/i,
+    });
+    await expect(offsetFixBtn).toBeVisible();
+    await offsetFixBtn.click();
+    await expect(page.getByRole('radio', { name: /Offset Zero/i })).toBeChecked();
+    await expect(zeroInput).toHaveValue('25');
+    await expect(page.locator('#target-distance')).toHaveValue('5');
+    await expect(previewSection).toContainText('Partial occlusion');
+
+    // AE2: 10 yd Direct Zero 4-up + 2 MOA dot -> partial occlusion -> 1-up clears cleanly
+    await page.getByRole('radio', { name: /Direct Zero/i }).check();
+    await zeroInput.fill('10');
+    await page.getByRole('radio', { name: /4-Up/i }).check();
+    await reticleSelect.selectOption('dot-2');
+    await expect(previewSection).toContainText('Partial occlusion');
+    await expect(previewSection.getByRole('button', { name: /Offset Zero/i })).toHaveCount(0);
+    const oneUpBtn = previewSection.getByRole('button', {
+      name: /Switch to 1-up layout \(clears hollow center\)/i,
+    });
+    await oneUpBtn.click();
+    await expect(previewSection).toContainText('Clear');
+
+    // AE3: Approximate iron front blade is informational only with no occlusion shortcuts
+    await reticleSelect.selectOption('iron-blade');
+    await expect(previewSvg.locator('[data-reticle-overlay="iron-blade"]')).toHaveCount(1);
+    await expect(previewSection).toContainText('Approximate (~0.125" blade @ 26"');
+    await expect(previewSection).not.toContainText('Full occlusion');
+
+    // AE4: MPBR Advisor defaults to ±1.0", extends chart > 50 yd, previews near zero, Apply disables button
+    await page.getByRole('radio', { name: /Offset Zero/i }).check();
+    await zeroInput.fill('15');
+    await page.locator('#target-distance').fill('7');
+    await chartSection.getByRole('button', { name: /MPBR Zero Advisor: Off/i }).click();
+    await expect(chartSection.locator('[data-mpbr-corridor="standard"]')).toHaveCount(1);
+    await expect(chartSection.locator('[data-mpbr-preview-curve="true"]')).toHaveCount(1);
+    await expect(chartSection.locator('svg text').filter({ hasText: /^60yd$/ })).toHaveCount(1);
+
+    const applyMpbrBtn = chartSection.getByRole('button', { name: /^Apply \d+ yd zero$/i });
+    await applyMpbrBtn.click();
+    await expect(chartSection.getByRole('button', { name: 'At recommended zero' })).toBeDisabled();
+    await expect(page.getByRole('radio', { name: /Offset Zero/i })).toBeChecked();
+    await expect(page.locator('#target-distance')).toHaveValue('7');
+
+    // AE5: Metric tolerances & lazy PDF boundary intact even with both workbench tools active
+    await page.getByRole('radio', { name: /Metric \(m \/ cm\)/i }).check();
+    for (const tolLabel of ['±20 mm', '±25 mm', '±40 mm']) {
+      await expect(chartSection.getByRole('button', { name: tolLabel })).toBeVisible();
+    }
+
+    const preClickAssets = new Set(assetJsUrls);
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('banner').getByRole('button', { name: 'Download PDF' }).click();
+    const download = await downloadPromise;
+    const pdfBytesWithWorkbench = await expectDownloadedPdfDimensions(download, 612, 792);
+
+    const postClickBodies = await readAssetJsBodies();
+    const newlyLoadedEntries = [...postClickBodies.entries()].filter(
+      ([url]) => !preClickAssets.has(url),
+    );
+    expect(newlyLoadedEntries.some(([, body]) => PDF_LIB_BUNDLE_MARKERS.test(body))).toBe(true);
+
+    // Workbench controls must stay out of URL query params and localStorage config
+    expect(new URL(page.url()).search).toBe('');
+    const storedConfigRaw = await page.evaluate(() =>
+      window.localStorage.getItem('pistol-zero-last-config-v1'),
+    );
+    expect(storedConfigRaw).toBeTruthy();
+    const storedConfig = JSON.parse(storedConfigRaw!);
+    expect(storedConfig).not.toHaveProperty('reticlePreset');
+    expect(storedConfig).not.toHaveProperty('mpbrEnabled');
+    expect(storedConfig).not.toHaveProperty('mpbrToleranceId');
+
+    // PDF page content stream must be byte-for-byte identical with workbench tools Off
+    await reticleSelect.selectOption('off');
+    await chartSection.getByRole('button', { name: /MPBR Zero Advisor: On/i }).click();
+    const baselineDownloadPromise = page.waitForEvent('download');
+    await page.getByRole('banner').getByRole('button', { name: 'Download PDF' }).click();
+    const baselineDownload = await baselineDownloadPromise;
+    const pdfBytesWithoutWorkbench = await expectDownloadedPdfDimensions(baselineDownload, 612, 792);
+
+    const streamsWith = await extractPageContentStreamsText(pdfBytesWithWorkbench);
+    const streamsWithout = await extractPageContentStreamsText(pdfBytesWithoutWorkbench);
+    expect(streamsWith.length).toBeGreaterThan(0);
+    expect(streamsWith).toEqual(streamsWithout);
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

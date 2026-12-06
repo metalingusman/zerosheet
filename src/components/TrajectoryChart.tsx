@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react';
+import { Crosshair } from 'lucide-react';
 import type { BallisticSolution, TargetConfig, TrajectoryPoint } from '../types/target';
 import { computeChartDistanceAxis } from '../lib/displayScale';
+import {
+  getMpbrToleranceOptions,
+  solveMpbrAdvisor,
+  type MpbrToleranceId,
+} from '../lib/mpbr';
 import { resolveClickGridForConfig } from '../lib/targetTemplates';
 import {
   formatDistance,
@@ -15,25 +21,48 @@ import {
 interface TrajectoryChartProps {
   config: TargetConfig;
   solution: BallisticSolution;
+  onApplyZero?: (patch: Partial<TargetConfig>, announcement: string) => void;
 }
 
-export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
+export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryChartProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [mpbrEnabled, setMpbrEnabled] = useState(false);
+  const [mpbrToleranceId, setMpbrToleranceId] = useState<MpbrToleranceId>('standard');
+
+  const mpbr = useMemo(() => {
+    if (!mpbrEnabled) return null;
+    return solveMpbrAdvisor(config, mpbrToleranceId, solution.boreAngleRad);
+  }, [mpbrEnabled, config, mpbrToleranceId, solution.boreAngleRad]);
+
+  const toChartY = (offsetIn: number) =>
+    config.units === 'metric' ? inToCm(offsetIn) : offsetIn;
 
   const chartData = useMemo(() => {
-    const pts = solution.curve;
+    const pts = mpbr ? mpbr.activeExtendedCurve : solution.curve;
     if (pts.length < 2) return null;
 
-    const furthestActiveYds = Math.max(
-      pts[pts.length - 1].distanceYds,
-      config.zeroDistanceYds,
-      config.zeroMode === 'offset' ? config.targetDistanceYds : 0
-    );
-    const axis = computeChartDistanceAxis(furthestActiveYds, config.units);
+    const axis = mpbr
+      ? mpbr.extendedAxis
+      : computeChartDistanceAxis(
+          Math.max(
+            pts[pts.length - 1].distanceYds,
+            config.zeroDistanceYds,
+            config.zeroMode === 'offset' ? config.targetDistanceYds : 0
+          ),
+          config.units
+        );
     const maxDist = axis.maxDistYds;
-    const rawOffsets = pts.map((p) => (config.units === 'metric' ? inToCm(p.poiOffsetIn) : p.poiOffsetIn));
-    const minVal = Math.min(...rawOffsets, -1);
-    const maxVal = Math.max(...rawOffsets, 1);
+    const rawOffsets = pts.map((p) => toChartY(p.poiOffsetIn));
+    const recOffsets =
+      mpbr && !mpbr.isAtRecommendedZero
+        ? mpbr.recommendedCurve.map((p) => toChartY(p.poiOffsetIn))
+        : [];
+    const tolBounds = mpbr
+      ? [-mpbr.tolerance.toleranceChartUnit, mpbr.tolerance.toleranceChartUnit]
+      : [];
+
+    const minVal = Math.min(...rawOffsets, ...recOffsets, ...tolBounds, -1);
+    const maxVal = Math.max(...rawOffsets, ...recOffsets, ...tolBounds, 1);
     const pad = Math.max(0.5, (maxVal - minVal) * 0.15);
     const yMin = Math.floor((minVal - pad) * 2) / 2;
     const yMax = Math.ceil((maxVal + pad) * 2) / 2;
@@ -50,12 +79,19 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
     const xOf = (d: number) => padL + (d / maxDist) * plotW;
     const yOf = (val: number) => padT + ((yMax - val) / Math.max(yMax - yMin, 0.1)) * plotH;
 
-    const pathD = pts
-      .map((p, i) => {
-        const val = config.units === 'metric' ? inToCm(p.poiOffsetIn) : p.poiOffsetIn;
-        return `${i === 0 ? 'M' : 'L'} ${xOf(p.distanceYds).toFixed(1)} ${yOf(val).toFixed(1)}`;
-      })
-      .join(' ');
+    const toPathD = (curvePts: readonly TrajectoryPoint[]) =>
+      curvePts
+        .map((p, i) => {
+          const val = toChartY(p.poiOffsetIn);
+          return `${i === 0 ? 'M' : 'L'} ${xOf(p.distanceYds).toFixed(1)} ${yOf(val).toFixed(1)}`;
+        })
+        .join(' ');
+
+    const pathD = toPathD(pts);
+    const recPathD =
+      mpbr && !mpbr.isAtRecommendedZero && mpbr.recommendedCurve.length >= 2
+        ? toPathD(mpbr.recommendedCurve)
+        : null;
 
     // Nice Y-axis grid ticks
     const ySpan = yMax - yMin;
@@ -83,10 +119,12 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
       xOf,
       yOf,
       pathD,
+      recPathD,
       yTicks,
       xTicks,
     };
   }, [
+    mpbr,
     solution.curve,
     config.units,
     config.zeroDistanceYds,
@@ -117,8 +155,7 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
       : chartData.pts.find((p) => Math.abs(p.distanceYds - config.zeroDistanceYds) < 0.6) ??
         chartData.pts[Math.floor(chartData.pts.length / 2)];
 
-  const activeVal =
-    config.units === 'metric' ? inToCm(activePoint.poiOffsetIn) : activePoint.poiOffsetIn;
+  const activeVal = toChartY(activePoint.poiOffsetIn);
   const hold = formatHoldInstruction(activePoint.poiOffsetIn, config.units);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -141,11 +178,15 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
 
   const zeroX = chartData.xOf(config.zeroDistanceYds);
   const zeroY = chartData.yOf(0);
-  const offsetTargetVal =
-    config.units === 'metric' ? inToCm(solution.targetOffsetIn) : solution.targetOffsetIn;
+  const offsetTargetVal = toChartY(solution.targetOffsetIn);
   const offsetX = chartData.xOf(config.targetDistanceYds);
   const offsetY = chartData.yOf(offsetTargetVal);
   const unitSuffix = config.units === 'metric' ? 'cm' : '"';
+
+  const toleranceOptions = getMpbrToleranceOptions(config.units);
+  const statsMaxOrdinateIn = mpbr ? mpbr.activeMaxOrdinateIn : solution.maxOrdinateIn;
+  const statsMaxOrdinateDistYds = mpbr ? mpbr.activeMaxOrdinateDistYds : solution.maxOrdinateDistYds;
+  const statsSecondaryZeroYds = mpbr ? mpbr.activeSecondaryZeroYds : solution.secondaryZeroYds;
 
   return (
     <section
@@ -190,6 +231,96 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
         </div>
       </div>
 
+      <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={mpbrEnabled}
+              onClick={() => setMpbrEnabled((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                mpbrEnabled
+                  ? 'border-emerald-700 bg-emerald-700 text-white'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
+              MPBR Zero Advisor: {mpbrEnabled ? 'On' : 'Off'}
+            </button>
+
+            {mpbrEnabled && (
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Vital-zone corridor tolerance">
+                <span className="mr-1 text-[11px] font-medium text-slate-600">Corridor:</span>
+                {toleranceOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={mpbrToleranceId === opt.id}
+                    onClick={() => setMpbrToleranceId(opt.id)}
+                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                      mpbrToleranceId === opt.id
+                        ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
+                        : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {mpbrEnabled && mpbr && (
+            <button
+              type="button"
+              disabled={mpbr.isAtRecommendedZero || !onApplyZero}
+              onClick={() => onApplyZero?.(mpbr.applyPatch, mpbr.applyAnnouncement)}
+              className="inline-flex items-center rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-default disabled:bg-slate-200 disabled:text-slate-600"
+            >
+              {mpbr.applyLabel}
+            </button>
+          )}
+        </div>
+
+        {mpbrEnabled && mpbr && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200/80 pt-2 text-[11px] text-slate-700">
+            <div>
+              <span className="font-semibold text-slate-900">
+                Active ({formatDistanceShort(config.zeroDistanceYds, config.units)}):
+              </span>{' '}
+              {mpbr.activeSpan ? (
+                <span className="font-mono">
+                  {formatDistance(mpbr.activeSpan.nearYds, config.units)} ..{' '}
+                  {formatDistance(mpbr.activeSpan.farYds, config.units)}
+                </span>
+              ) : (
+                <span>Outside corridor</span>
+              )}
+              {mpbr.activeSpan?.cappedByOvershoot && (
+                <span className="ml-1.5 inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                  capped by +{mpbr.tolerance.label.replace(/^±/, '')} overshoot
+                </span>
+              )}
+            </div>
+
+            <div>
+              <span className="font-semibold text-emerald-800">
+                Recommended near zero ({formatDistance(mpbr.recommendedZeroYds, config.units)}):
+              </span>{' '}
+              <span className="font-mono">
+                {formatDistance(mpbr.recommendedSpan.nearYds, config.units)} ..{' '}
+                {formatDistance(mpbr.recommendedSpan.farYds, config.units)}
+              </span>
+              {mpbr.recommendedFarZeroYds !== null && (
+                <span className="ml-1.5 text-slate-500">
+                  (far zero ~{formatDistance(mpbr.recommendedFarZeroYds, config.units)})
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       <svg
         viewBox={`0 0 ${chartData.width} ${chartData.height}`}
         className="w-full touch-none select-none"
@@ -198,6 +329,17 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
         role="img"
         aria-label="Ballistic trajectory curve comparing bullet path against line of sight"
       >
+        <defs>
+          <clipPath id="trajectory-plot-clip">
+            <rect
+              x={chartData.padL}
+              y={chartData.padT}
+              width={chartData.plotW}
+              height={chartData.plotH}
+            />
+          </clipPath>
+        </defs>
+
         {/* Horizontal gridlines */}
         {chartData.yTicks.map((yt) => {
           const y = chartData.yOf(yt);
@@ -268,14 +410,65 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
           LINE OF SIGHT (POA)
         </text>
 
-        {/* Trajectory curve */}
-        <path
-          d={chartData.pathD}
-          fill="none"
-          stroke="#0891b2"
-          strokeWidth={2.5}
-          strokeLinejoin="round"
-        />
+        <g clipPath="url(#trajectory-plot-clip)">
+          {mpbr && (
+            <g data-mpbr-corridor={mpbr.tolerance.id}>
+              <rect
+                x={chartData.padL}
+                y={chartData.yOf(mpbr.tolerance.toleranceChartUnit)}
+                width={chartData.plotW}
+                height={Math.max(
+                  0,
+                  chartData.yOf(-mpbr.tolerance.toleranceChartUnit) -
+                    chartData.yOf(mpbr.tolerance.toleranceChartUnit)
+                )}
+                fill="rgba(16, 185, 129, 0.12)"
+              />
+              <line
+                x1={chartData.padL}
+                y1={chartData.yOf(mpbr.tolerance.toleranceChartUnit)}
+                x2={chartData.width - chartData.padR}
+                y2={chartData.yOf(mpbr.tolerance.toleranceChartUnit)}
+                stroke="#059669"
+                strokeWidth={1}
+                strokeDasharray="4 4"
+                opacity={0.7}
+              />
+              <line
+                x1={chartData.padL}
+                y1={chartData.yOf(-mpbr.tolerance.toleranceChartUnit)}
+                x2={chartData.width - chartData.padR}
+                y2={chartData.yOf(-mpbr.tolerance.toleranceChartUnit)}
+                stroke="#059669"
+                strokeWidth={1}
+                strokeDasharray="4 4"
+                opacity={0.7}
+              />
+            </g>
+          )}
+
+          {chartData.recPathD && (
+            <path
+              data-mpbr-preview-curve="true"
+              d={chartData.recPathD}
+              fill="none"
+              stroke="#059669"
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              strokeLinejoin="round"
+              opacity={0.8}
+            />
+          )}
+
+          {/* Trajectory curve */}
+          <path
+            d={chartData.pathD}
+            fill="none"
+            stroke="#0891b2"
+            strokeWidth={2.5}
+            strokeLinejoin="round"
+          />
+        </g>
 
         {/* Zero distance marker */}
         <g>
@@ -344,17 +537,17 @@ export function TrajectoryChart({ config, solution }: TrajectoryChartProps) {
         <div>
           <span className="text-slate-500">Max Rise Above LOS: </span>
           <span className="font-mono font-semibold text-slate-800">
-            {formatSignedOffset(solution.maxOrdinateIn, config.units)}
+            {formatSignedOffset(statsMaxOrdinateIn, config.units)}
           </span>{' '}
           <span className="text-slate-500">
-            @ {formatDistanceShort(solution.maxOrdinateDistYds, config.units)}
+            @ {formatDistanceShort(statsMaxOrdinateDistYds, config.units)}
           </span>
         </div>
         <div>
           <span className="text-slate-500">2nd Zero Crossing: </span>
           <span className="font-mono font-semibold text-slate-800">
-            {solution.secondaryZeroYds !== null
-              ? formatDistance(solution.secondaryZeroYds, config.units)
+            {statsSecondaryZeroYds !== null
+              ? formatDistance(statsSecondaryZeroYds, config.units)
               : 'Single peak'}
           </span>
         </div>
