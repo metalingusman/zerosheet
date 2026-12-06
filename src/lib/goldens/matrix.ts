@@ -221,9 +221,58 @@ export const TEMPLATE_RASTER_FIXTURES: GoldenFixture[] = [
   },
 ];
 
+export const AIMING_MARK_RASTER_FIXTURES: GoldenFixture[] = [
+  {
+    id: '22-direct-large-bw',
+    description: 'Classic Diamond Grid: direct zero, 25 yd, Large aiming mark, Imperial, Letter, single, B&W',
+    config: {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'direct',
+      zeroDistanceYds: 25,
+      aimingMarkSize: 'large',
+    },
+  },
+  {
+    id: '23-direct-xl-bw',
+    description: 'Classic Diamond Grid: direct zero, 25 yd, XL aiming mark, Imperial, Letter, single, B&W',
+    config: {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'direct',
+      zeroDistanceYds: 25,
+      aimingMarkSize: 'xl',
+    },
+  },
+  {
+    id: '24-click-xl-color',
+    description: 'Click-Calibrated Grid: direct zero, 25 yd, 1 MOA, XL aiming mark, Imperial, Letter, single, high-vis color',
+    config: {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated',
+      zeroMode: 'direct',
+      zeroDistanceYds: 25,
+      clickValueId: '1-moa',
+      aimingMarkSize: 'xl',
+      colorMode: 'color',
+    },
+  },
+  {
+    id: '25-direct-xl-four-up-a4',
+    description: 'Classic Diamond Grid: direct zero, 25 yd, XL aiming mark, Imperial, A4, four-up, B&W (cell-span clamp)',
+    config: {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'direct',
+      zeroDistanceYds: 25,
+      aimingMarkSize: 'xl',
+      paperSize: 'a4',
+      layoutMode: 'four-up',
+    },
+  },
+];
+
 export const ALL_RASTER_FIXTURES: GoldenFixture[] = [
   ...GOLDEN_FIXTURES,
   ...TEMPLATE_RASTER_FIXTURES,
+  ...AIMING_MARK_RASTER_FIXTURES,
 ];
 
 export function solutionFor(fixture: GoldenFixture): BallisticSolution {
