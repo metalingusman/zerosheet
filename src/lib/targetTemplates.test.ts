@@ -5,6 +5,7 @@ import {
   DEFAULT_TEMPLATE_ID,
   getTargetTemplate,
   isTargetTemplateId,
+  resolveClickGridForConfig,
   resolveEffectiveTemplateId,
   resolveTemplateUiTransition,
   TARGET_TEMPLATES,
@@ -166,5 +167,20 @@ describe('resolveTemplateUiTransition (bidirectional Iron Sights guard)', () => 
     expect(viaSight.nextConfig.templateId).toBe('classic-diamond');
     expect(viaSight.nextConfig.sightPresetId).toBe('iron-sights');
     expect(viaSight.notice).toContain('Classic Diamond');
+  });
+
+  it('resolveClickGridForConfig uses altTargetDistanceYds in alt-ammo mode', () => {
+    const res = resolveClickGridForConfig({
+      templateId: 'click-calibrated',
+      clickValueId: '1-moa',
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      targetDistanceYds: 25,
+      altTargetDistanceYds: 10,
+    });
+    expect(res.templateId).toBe('click-calibrated');
+    expect(res.clickGrid).not.toBeNull();
+    expect(res.clickGrid!.clicksPerSquare).toBe(5);
+    expect(res.clickGrid!.gridStepIn).toBeCloseTo(0.5236, 4);
   });
 });

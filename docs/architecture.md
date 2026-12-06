@@ -26,9 +26,9 @@ flowchart LR
 
 ### Internal Canonical Units
 `TargetConfig` always stores numeric values in canonical Imperial units regardless of the user's selected display unit system:
-- Distances (`zeroDistanceYds`, `targetDistanceYds`, `holdoverDistancesYds`): **yards**
-- Sight height (`sightHeightIn`): **inches**
-- Muzzle velocity (`muzzleVelocityFps`): **feet per second (fps)**
+- Distances (`zeroDistanceYds`, `targetDistanceYds`, `altTargetDistanceYds`, `altTestDistanceYds`, `holdoverDistancesYds`): **yards**
+- Sight height & measured shift (`sightHeightIn`, `altMeasuredElevIn`, `altMeasuredWindIn`): **inches**
+- Muzzle velocity (`muzzleVelocityFps`, `altMuzzleVelocityFps`): **feet per second (fps)**
 - Bullet weight (`bulletWeightGr`): **grains**
 - Drag (`bcG1`): dimensionless G1 ballistic coefficient ($\text{lb/in}^2$)
 
@@ -63,13 +63,18 @@ where $C_{d,\text{G1}}(M)$ is linearly interpolated across a 50-point standard G
    - `maxOrdinateIn` / `maxOrdinateDistYds` and `secondaryZeroYds` (when a second line-of-sight crossing occurs more than `1.0 yd` from primary zero).
    - `clicksPerGridSquare` at the shooting distance (`gridSquareSizeIn` = `1.00"` Imperial or `25 / 25.4"` Metric).
 
+5. **Alternate Ammo POI Prediction (`zeroMode: 'alt-ammo'`)**:
+   - **Pure G1** solves the primary zero bore elevation $\theta_0$ for the zeroed load at `zeroDistanceYds`, then simulates the alternate load at the fixed angle $\theta_0$ (withholding actionable click adjustments as `null` due to barrel time & recoil impulse uncertainty).
+   - **Measured Shift Calibration**: When `altMeasuredElevIn` / `altMeasuredWindIn` are provided at `altTestDistanceYds` matching `altShiftBinding`, `solveTargetOffsetAngle` secant-solves the alternate vertical bore adjustment so $y_{\text{alt}}(T_{\text{test}}) = \text{measuredElevIn}$, projects linear angular windage $y_h(d) = d \cdot \tan(\theta_h)$, computes shooting-distance-anchored `RTZ` clicks back to the primary zero optic setting, and marks distances beyond `testDist + 0.05 yd` (for `testDist < 9.95 yd`) or `2 * testDist + 0.05 yd` as `isExtrapolated`.
+
 ### 2.3 Sign Conventions (Critical)
 | Quantity | Positive (`+`) | Negative (`-`) |
 | --- | --- | --- |
 | `poiOffsetIn` | Bullet hits **HIGH** (above POA) | Bullet hits **LOW** (below POA) |
-| Sight Hold (`formatHoldInstruction`) | **HOLD LOW** (`HOLD -X LO`) | **HOLD HIGH** (`HOLD +X HI`) |
-| `clicksToZero` | Dial **UP** (`+` clicks, compensating for low POI) | Dial **DOWN** (`-` clicks, compensating for high POI) |
-| Offset PDF `poiY` vs `poaY` (top-left inches) | `poiY < poaY` (POI drawn **above** POA) | `poiY > poaY` (POI drawn **below** POA) |
+| `windageOffsetIn` | Bullet hits **RIGHT** of POA | Bullet hits **LEFT** of POA |
+| Sight Hold (`formatHoldInstruction` / `formatWindageHoldInstruction`) | **HOLD LOW** (`HOLD -X LO`) / **HOLD LEFT** (`HOLD X LEFT`) | **HOLD HIGH** (`HOLD +X HI`) / **HOLD RIGHT** (`HOLD X RIGHT`) |
+| `clicksToZero` / `windageClicksToZero` | Dial **UP** / Dial **RIGHT** (`+`) | Dial **DOWN** / Dial **LEFT** (`-`) |
+| Offset / Alt Ammo `poiX`, `poiY` (top-left inches) | `poiX > poaX` (right) / `poiY < poaY` (above) | `poiX < poaX` (left) / `poiY > poaY` (below) |
 
 ---
 
@@ -100,7 +105,7 @@ When a user creates a custom load without specifying muzzle velocity or G1 BC:
 - **Margins & vertical bands**: `0.40"` safe printer margin on all edges; fixed-height Header (`0.82"`), Instruction Banner (`0.44"`), optional Footer Holdover Table (`0.96"`–`1.18"`), and bottom Notes line (`0.26"`). The remaining vertical area is allocated to `Single` (`1×1`), `2-Up` (`1×2`), or `4-Up` (`2×2`) target cells.
 - **Cell snapping**: Each cell width/height snaps to exact `0.5 × gridStepIn` increments (`halfCols = floor(availW / gridStepIn) / 2`, clamped to `>= 1` half-square on Classic Diamond and `>= 0.5` when Click-Calibrated Grid is active) so the center axes lie on exact grid intersections while maximizing usable space on `2-Up` and `4-Up` sheets. Axis labels render strictly inside cell bounds to prevent border/corner collisions.
 - **Target Template Registry (`src/lib/targetTemplates.ts`)**: `TargetConfig.templateId` selects `'classic-diamond'` (default, `1.00"` / `25 mm` grid) or `'click-calibrated'`. For `'click-calibrated'`, `computeClickGridSpec()` computes `singleClickIn = shootingDistYds * 36 * tan(clickAngleRad)` at the active shooting distance (`targetDistanceYds` in Offset mode, `zeroDistanceYds` in Direct mode), selects the smallest click multiple in `[1, 2, 5, 10, 20, 25, 50]` reaching `>= 0.25"`, draws bold major lines every `5` or `10` squares (minimum `>= 0.50"` separation), and labels axes in clicks (`+5c`, `-5c`). In Offset mode, horizontal click gridlines and the bold `0c` axis anchor directly to `cell.poiY` so vertical click labels measure dialing offsets straight from POI, with white `RectOp` masks emitted in a second pass after grid lines (and behind `POI (...)`) to prevent line strikethrough. `resolveEffectiveTemplateId()` falls back deterministically to `'classic-diamond'` if Click-Calibrated Grid is paired with `'none'` (Iron Sights) or an unrecognized `clickValueId`, while `resolveTemplateUiTransition()` manages interactive bidirectional Iron Sights transitions in `TargetForm.tsx`.
-- **Offset centering**: In offset mode, `poaY = gridCenterY + effectiveOffset / 2` and `poiY = gridCenterY - effectiveOffset / 2`, keeping both symbols balanced around cell center. When `|poiY - poaY| < 0.65"`, symbol radii scale down slightly (`0.78×`) to preserve clear separation.
+- **Offset / Alt Ammo centering**: In offset mode, `poaY = gridCenterY + effectiveOffset / 2` and `poiY = gridCenterY - effectiveOffset / 2`, keeping both symbols balanced around cell center. In `'alt-ammo'` mode (`Alt Ammo`), `(poaX, poaY)` and `(poiX, poiY)` center symmetrically in 2D with proportional ray clamping (`[CLAMPED - NOT TO SCALE]`) when either axis exceeds safe margins, `Standard` aiming marks remain locked (preserving saved Direct sizes), non-colliding `POA (AIM)` / `ALT POI` callouts render cleanly, and `Click-Calibrated Grid` anchors both `0c` axes on `ALT POI` `(poiX, poiY)` when separated (`>= 0.02"`) and unclamped (or `POA` when coinciding or clamped). When 2D separation `< 0.65"`, symbol radii scale down slightly (`0.78×`) to preserve clear separation.
 
 ### 4.2 Dual Renderers (Draw-Op v2)
 - **Single Inch Stream (`src/lib/drawOps.ts`, `src/lib/winAnsi.ts`, `src/lib/poaGeometry.ts`)**: `emitTargetOps()` composes `header -> banner -> cells -> footer -> notes` using 5 pure physical-inch primitives (`LineOp`, `RectOp`, `CircleOp`, `PathOp`, `TextOp`) flattened from explicit Z-pass layering buckets. All text runs are WinAnsi-sanitized before emission via `sanitizePdfText()`, mode-badge pill widths use pure-TS Standard-14 Helvetica-Bold glyph widths and AFM kerning pairs (`measureHelveticaBoldWidthIn()`), and POA diamond dimensions share one source (`computePoaDiamondGeometry()`) between `drawOps.ts` and `reticleFitCheck.ts`—resolving Direct Zero `Standard` (`0.76"`), `Large` (`1.90"`), and `XL (25 yd+)` (`3.20"`) marks with `min(cell.width, cell.height) / 2 - 0.32"` cell-span clamping on `2-Up`/`4-Up` while holding `isSheetOffsetZero()` sheets at `Standard`.
@@ -132,10 +137,14 @@ On app startup (`loadInitialState` in `App.tsx`), resolution precedence is:
 | --- | --- | --- |
 | `t` | `title` | Optional sheet title |
 | `u` | `units` | `i` (imperial) or `m` (metric) |
-| `zm` | `zeroMode` | `d` (direct) or `o` (offset) |
+| `zm` | `zeroMode` | `d` (direct), `o` (offset), or `a` (alt-ammo) |
 | `zd` | `zeroDistanceYds` | Yards, up to 2 decimals (`15`, `25`) |
 | `td` | `targetDistanceYds` | Yards (included when `zm=o`) |
+| `atd` | `altTargetDistanceYds` | Yards (included when `zm=a`) |
 | `ap` | `ammoPresetId` | Preset ID (`9mm-124` or `custom-...`) |
+| `aap` | `altAmmoPresetId` | Alternate preset ID (`9mm-100-frn` or `custom-...`, when `zm=a`) |
+| `amv`, `abc`, `agr`, `acal`, `ald` | `altMuzzleVelocityFps`, `altBcG1`, `altBulletWeightGr`, `altCaliberLabel`, `altLoadDescriptor` | Alternate load fields (when `zm=a`) |
+| `atd0`, `ame`, `amw` | `altTestDistanceYds`, `altMeasuredElevIn`, `altMeasuredWindIn` | Optional measured shift test distance + signed offsets (when `zm=a` & Measured; synthesizes `altShiftBinding` on decode) |
 | `mv` | `muzzleVelocityFps` | Integer fps (`1075`) |
 | `bc` | `bcG1` | Up to 3 decimals (`0.152`) |
 | `gr` | `bulletWeightGr` | Integer grains (`135`) |

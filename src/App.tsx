@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Crosshair, Download, ExternalLink, Printer } from 'lucide-react';
-import { DEFAULT_CONFIG, findAmmoPreset } from './data/presets';
+import {
+  DEFAULT_ALT_AMMO_FIELDS,
+  DEFAULT_CONFIG,
+  ammoPresetToConfigPatch,
+  findAmmoPreset,
+} from './data/presets';
 import { solveBallistics } from './lib/ballistics';
 import {
   applyBackupImport,
   decodeConfigFromQuery,
   encodeConfigToQuery,
+  isAltShiftBindingValid,
   loadCustomLoads,
   loadLastConfig,
   loadProfiles,
@@ -46,6 +52,7 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [templateNotice, setTemplateNotice] = useState<string | null>(null);
+  const [shiftInvalidationNotice, setShiftInvalidationNotice] = useState<string | null>(null);
   const [reticlePreset, setReticlePreset] = useState<ReticlePresetId>('off');
 
   const handleApplyWorkbenchPatch = (patch: Partial<TargetConfig>, announcement: string) => {
@@ -56,6 +63,7 @@ export default function App() {
   // Dialog states
   const [loadDialogOpen, setLoadDialogOpen] = useState(false);
   const [editingLoad, setEditingLoad] = useState<AmmoPreset | null>(null);
+  const [customLoadTargetSlot, setCustomLoadTargetSlot] = useState<'zeroed' | 'alternate'>('zeroed');
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
 
   const solution = useMemo(() => solveBallistics(config), [config]);
@@ -65,7 +73,37 @@ export default function App() {
   }, [config]);
 
   const updateConfig = (patch: Partial<TargetConfig>) => {
-    const { nextConfig, notice } = resolveTemplateUiTransition(config, patch, templateNotice);
+    const { nextConfig: transitioned, notice } = resolveTemplateUiTransition(
+      config,
+      patch,
+      templateNotice,
+    );
+
+    let nextConfig = transitioned;
+    const hasStoredShift =
+      nextConfig.altMeasuredElevIn != null || nextConfig.altMeasuredWindIn != null;
+    const isExplicitShiftClear =
+      patch.altMeasuredElevIn === null && patch.altMeasuredWindIn === null;
+    const isNewShiftCommit = Boolean(patch.altShiftBinding);
+
+    if (isExplicitShiftClear || isNewShiftCommit) {
+      setShiftInvalidationNotice(null);
+    } else if (
+      nextConfig.zeroMode === 'alt-ammo' &&
+      hasStoredShift &&
+      !isAltShiftBindingValid(nextConfig)
+    ) {
+      nextConfig = {
+        ...nextConfig,
+        altMeasuredElevIn: null,
+        altMeasuredWindIn: null,
+        altShiftBinding: undefined,
+      };
+      setShiftInvalidationNotice(
+        'Cleared measured shift because load, zero distance, or sight height changed. Re-confirm on paper or use the Pure G1 estimate.',
+      );
+    }
+
     setConfig(nextConfig);
     setTemplateNotice(notice);
   };
@@ -90,9 +128,11 @@ export default function App() {
       .replace(/^-|-$/g, '');
     const zeroTag = formatDistanceShort(config.zeroDistanceYds, config.units);
     const modeTag =
-      config.zeroMode === 'offset'
-        ? `${zeroTag}-zero-at-${formatDistanceShort(config.targetDistanceYds, config.units)}`
-        : `${zeroTag}-zero`;
+      config.zeroMode === 'alt-ammo'
+        ? `alt-${zeroTag}-zero-at-${formatDistanceShort(config.altTargetDistanceYds ?? config.zeroDistanceYds, config.units)}`
+        : config.zeroMode === 'offset'
+          ? `${zeroTag}-zero-at-${formatDistanceShort(config.targetDistanceYds, config.units)}`
+          : `${zeroTag}-zero`;
     return `zerosheet-${slug}-${modeTag}.pdf`;
   };
 
@@ -145,15 +185,23 @@ export default function App() {
     setCustomLoads(updated);
     saveCustomLoads(updated);
 
-    // Immediately select and apply the saved custom load
-    updateConfig({
-      ammoPresetId: savedLoad.id,
-      caliberLabel: savedLoad.caliber,
-      bulletWeightGr: savedLoad.grain,
-      muzzleVelocityFps: savedLoad.muzzleVelocityFps,
-      bcG1: savedLoad.bcG1,
-      loadDescriptor: savedLoad.compactDescriptor ?? '',
-    });
+    const applyZeroed = isEdit
+      ? config.ammoPresetId === savedLoad.id
+      : customLoadTargetSlot === 'zeroed';
+    const applyAlt = isEdit
+      ? config.altAmmoPresetId === savedLoad.id
+      : customLoadTargetSlot === 'alternate';
+
+    const patch: Partial<TargetConfig> = {};
+    if (applyZeroed || (!applyAlt && !isEdit)) {
+      Object.assign(patch, ammoPresetToConfigPatch(savedLoad, 'zeroed'));
+    }
+    if (applyAlt) {
+      Object.assign(patch, ammoPresetToConfigPatch(savedLoad, 'alternate'));
+    }
+    if (Object.keys(patch).length > 0) {
+      updateConfig(patch);
+    }
 
     announce(
       isEdit ? `Updated custom load "${savedLoad.label}"` : `Added custom load "${savedLoad.label}"`,
@@ -167,18 +215,17 @@ export default function App() {
     setCustomLoads(updated);
     saveCustomLoads(updated);
 
+    const patch: Partial<TargetConfig> = {};
     if (config.ammoPresetId === id) {
       const fallback = findAmmoPreset(DEFAULT_CONFIG.ammoPresetId);
-      if (fallback) {
-        updateConfig({
-          ammoPresetId: fallback.id,
-          caliberLabel: fallback.caliber,
-          bulletWeightGr: fallback.grain,
-          muzzleVelocityFps: fallback.muzzleVelocityFps,
-          bcG1: fallback.bcG1,
-          loadDescriptor: fallback.compactDescriptor ?? '',
-        });
-      }
+      if (fallback) Object.assign(patch, ammoPresetToConfigPatch(fallback, 'zeroed'));
+    }
+    if (config.altAmmoPresetId === id) {
+      const altFallback = findAmmoPreset(DEFAULT_ALT_AMMO_FIELDS.altAmmoPresetId);
+      if (altFallback) Object.assign(patch, ammoPresetToConfigPatch(altFallback, 'alternate'));
+    }
+    if (Object.keys(patch).length > 0) {
+      updateConfig(patch);
     }
 
     if (target) {
@@ -223,6 +270,7 @@ export default function App() {
   const handleLoadProfile = (profile: SavedProfile) => {
     setConfig(sanitizeConfig(profile.config));
     setTemplateNotice(null);
+    setShiftInvalidationNotice(null);
     announce(`Loaded profile "${profile.name}"`, true);
   };
 
@@ -321,12 +369,16 @@ export default function App() {
             customLoads={customLoads}
             templateNotice={templateNotice}
             onDismissTemplateNotice={() => setTemplateNotice(null)}
+            shiftInvalidationNotice={shiftInvalidationNotice}
+            onDismissShiftInvalidationNotice={() => setShiftInvalidationNotice(null)}
             onChange={updateConfig}
-            onAddCustomLoad={() => {
+            onAddCustomLoad={(slot = 'zeroed') => {
+              setCustomLoadTargetSlot(slot);
               setEditingLoad(null);
               setLoadDialogOpen(true);
             }}
-            onEditCustomLoad={(load) => {
+            onEditCustomLoad={(load, slot = 'zeroed') => {
+              setCustomLoadTargetSlot(slot);
               setEditingLoad(load);
               setLoadDialogOpen(true);
             }}

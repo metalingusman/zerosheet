@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Plus, RotateCcw, X } from 'lucide-react';
-import type { BallisticSolution, TargetConfig } from '../types/target';
+import type { AltHoldoverRow, BallisticSolution, TargetConfig } from '../types/target';
 import { getDefaultHoldoverDistancesYds, getDisplayBounds } from '../lib/displayScale';
 import {
+  formatClickAdjustment,
   formatDistance,
   formatDistanceShort,
   formatHoldInstruction,
+  formatSignedHorizontalOffset,
   formatSignedOffset,
   formatVelocity,
+  formatWindageHoldInstruction,
+  getWindageThresholdIn,
   metersToYds,
 } from '../lib/units';
 
@@ -21,7 +25,24 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
   const [newDist, setNewDist] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const altSol = config.zeroMode === 'alt-ammo' ? solution.altSolution : undefined;
+  const isAltAmmo = altSol !== undefined;
   const hasClicks = solution.clicksPerGridSquare !== null;
+  const isPureG1WithClicks = isAltAmmo && altSol.basis === 'pure-g1' && hasClicks;
+  const windageThresholdIn = getWindageThresholdIn(config.units);
+  const hasWindageColumn =
+    isAltAmmo &&
+    altSol.altHoldovers.some((row) => Math.abs(row.windageOffsetIn) >= windageThresholdIn);
+
+  const rtzParts: string[] = [];
+  if (isAltAmmo && altSol.hasMeasuredShift && hasClicks) {
+    if (altSol.rtzElevClicks !== null && Math.abs(altSol.rtzElevClicks) >= 0.05) {
+      rtzParts.push(formatClickAdjustment(altSol.rtzElevClicks, 'elev'));
+    }
+    if (altSol.rtzWindClicks !== null && Math.abs(altSol.rtzWindClicks) >= 0.05) {
+      rtzParts.push(formatClickAdjustment(altSol.rtzWindClicks, 'wind'));
+    }
+  }
 
   const handleAddDistance = (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,6 +161,32 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
         </p>
       )}
 
+      {isPureG1WithClicks && (
+        <p
+          role="note"
+          className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+        >
+          <strong>Pure G1 estimate:</strong> Excludes barrel time and recoil impulse variance. Dial clicks and Return-to-Zero adjustments are withheld (<span className="font-mono">— (confirm live)</span>) until you enter a measured group shift.
+        </p>
+      )}
+
+      {isAltAmmo && altSol.hasMeasuredShift && hasClicks && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-200 bg-cyan-50/70 px-3 py-2 text-xs text-slate-900">
+          <span>
+            <strong>
+              Return to {formatDistance(config.zeroDistanceYds, config.units)} Primary Zero
+            </strong>{' '}
+            (from {formatDistance(altSol.shootingDistanceYds, config.units)} zeroed alt optic):{' '}
+            <span className="font-mono font-bold text-cyan-950">
+              {rtzParts.length > 0 ? `Dial ${rtzParts.join(', ')}` : '0 (dead-on)'}
+            </span>
+          </span>
+          <span className="rounded bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
+            {altSol.shootingExtrapolated ? 'Extrapolated' : 'Measured'}
+          </span>
+        </div>
+      )}
+
       {/* Accessible responsive table */}
       <div
         tabIndex={0}
@@ -154,14 +201,14 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
                 Distance
               </th>
               <th scope="col" className="px-3 py-2.5 font-semibold">
-                POI Offset
+                {isAltAmmo ? (hasWindageColumn ? 'Alt POI (V / H)' : 'Alt POI') : 'POI Offset'}
               </th>
               <th scope="col" className="px-3 py-2.5 font-semibold">
-                Sight Hold
+                {hasWindageColumn ? 'Sight Hold (V / H)' : 'Sight Hold'}
               </th>
               {hasClicks && (
                 <th scope="col" className="px-3 py-2.5 font-semibold">
-                  Dial Clicks
+                  {hasWindageColumn ? 'Dial Clicks (V / H)' : 'Dial Clicks'}
                 </th>
               )}
               <th scope="col" className="px-3 py-2.5 font-semibold">
@@ -173,63 +220,126 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
             </tr>
           </thead>
           <tbody>
-            {solution.holdovers.map((row) => {
+            {(isAltAmmo ? altSol.altHoldovers : solution.holdovers).map((row) => {
               const hold = formatHoldInstruction(row.poiOffsetIn, config.units);
-              const rowBg = row.isZeroDistance
-                ? 'bg-emerald-50/80'
-                : row.isTargetDistance
+              const altRow = isAltAmmo ? (row as AltHoldoverRow) : null;
+              const windHold = altRow
+                ? formatWindageHoldInstruction(altRow.windageOffsetIn, config.units)
+                : null;
+              const isExtrapolated = Boolean(altRow?.isExtrapolated);
+
+              let rowBg: string;
+              let thBg: string;
+              if (isAltAmmo) {
+                rowBg = row.isTargetDistance
                   ? 'bg-amber-50/70'
-                  : 'bg-white odd:bg-slate-50/40';
+                  : row.isZeroDistance
+                    ? 'bg-slate-50'
+                    : 'bg-white odd:bg-slate-50/40';
+                thBg = row.isTargetDistance
+                  ? 'bg-amber-50'
+                  : row.isZeroDistance
+                    ? 'bg-slate-50'
+                    : 'bg-white';
+              } else {
+                rowBg = row.isZeroDistance
+                  ? 'bg-emerald-50/80'
+                  : row.isTargetDistance
+                    ? 'bg-amber-50/70'
+                    : 'bg-white odd:bg-slate-50/40';
+                thBg = row.isZeroDistance
+                  ? 'bg-emerald-50'
+                  : row.isTargetDistance
+                    ? 'bg-amber-50'
+                    : 'bg-white';
+              }
 
               return (
                 <tr key={row.distanceYds} className={rowBg}>
                   <th
                     scope="row"
-                    className={`px-3 py-2 font-mono font-semibold text-slate-900 ${
-                      row.isZeroDistance
-                        ? 'bg-emerald-50'
-                        : row.isTargetDistance
-                          ? 'bg-amber-50'
-                          : 'bg-white'
-                    }`}
+                    className={`px-3 py-2 font-mono font-semibold text-slate-900 ${thBg}`}
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span>{formatDistance(row.distanceYds, config.units)}</span>
-                      {row.isZeroDistance && (
-                        <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
-                          Zero
-                        </span>
-                      )}
-                      {row.isTargetDistance && !row.isZeroDistance && (
-                        <span className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
-                          Target
-                        </span>
+                      {isAltAmmo ? (
+                        <>
+                          {row.isTargetDistance && (
+                            <span className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                              Target
+                            </span>
+                          )}
+                          {row.isZeroDistance && (
+                            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-800">
+                              Primary Zero
+                            </span>
+                          )}
+                          {isExtrapolated && (
+                            <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900">
+                              Extrapolated
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {row.isZeroDistance && (
+                            <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                              Zero
+                            </span>
+                          )}
+                          {row.isTargetDistance && !row.isZeroDistance && (
+                            <span className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                              Target
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
                   </th>
                   <td data-label="POI Offset" className="px-3 py-2 font-mono text-slate-800">
-                    {formatSignedOffset(row.poiOffsetIn, config.units)}
+                    <div>{formatSignedOffset(row.poiOffsetIn, config.units)}</div>
+                    {hasWindageColumn && altRow && (
+                      <div className="mt-0.5 text-xs text-slate-600">
+                        {formatSignedHorizontalOffset(altRow.windageOffsetIn, config.units)}
+                      </div>
+                    )}
                   </td>
                   <td data-label="Sight Hold" className="px-3 py-2">
-                    <span
-                      className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${
-                        hold.direction === 'dead-on'
-                          ? 'bg-emerald-100 text-emerald-900'
-                          : hold.direction === 'hold-high'
-                            ? 'bg-amber-100 text-amber-950'
-                            : 'bg-cyan-100 text-cyan-950'
-                      }`}
-                    >
-                      {hold.shortText}
-                    </span>
+                    <div className="flex flex-col items-start gap-1">
+                      <span
+                        className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ${
+                          hold.direction === 'dead-on'
+                            ? 'bg-emerald-100 text-emerald-900'
+                            : hold.direction === 'hold-high'
+                              ? 'bg-amber-100 text-amber-950'
+                              : 'bg-cyan-100 text-cyan-950'
+                        }`}
+                      >
+                        {hold.shortText}
+                      </span>
+                      {hasWindageColumn && windHold && windHold.direction !== 'dead-on' && (
+                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-800">
+                          {windHold.shortText}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   {hasClicks && (
                     <td data-label="Dial Clicks" className="px-3 py-2 font-mono text-slate-700">
-                      {row.clicksToZero === null
-                        ? '—'
-                        : Math.abs(row.clicksToZero) < 0.05
-                          ? '0'
-                          : `${Math.abs(row.clicksToZero).toFixed(1)} ${row.clicksToZero > 0 ? 'UP' : 'DN'}`}
+                      {isPureG1WithClicks || row.clicksToZero === null ? (
+                        <span className="text-xs text-slate-500">— (confirm live)</span>
+                      ) : (
+                        <>
+                          <div>{formatClickAdjustment(row.clicksToZero, 'elev')}</div>
+                          {hasWindageColumn &&
+                            altRow &&
+                            altRow.windageClicksToZero !== null && (
+                              <div className="mt-0.5 text-xs text-slate-600">
+                                {formatClickAdjustment(altRow.windageClicksToZero, 'wind')}
+                              </div>
+                            )}
+                        </>
+                      )}
                     </td>
                   )}
                   <td data-label="Velocity" className="px-3 py-2 font-mono text-slate-600">

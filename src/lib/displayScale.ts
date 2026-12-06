@@ -19,6 +19,8 @@ export interface DisplayBounds {
   readonly sightHeight: NumericBound;
   readonly bcG1: NumericBound;
   readonly bulletWeightGr: NumericBound;
+  readonly altTestDistance: NumericBound;
+  readonly altMeasuredOffset: NumericBound;
 }
 
 export interface ChartDistanceTick {
@@ -44,6 +46,8 @@ export const PISTOL_CANONICAL_BOUNDS = {
   sightHeightIn: { min: 0.2, max: 3.5, step: 0.05 },
   bcG1: { min: 0.03, max: 1.5, step: 0.005 },
   bulletWeightGr: { min: 15, max: 500, step: 1 },
+  altTestDistanceYds: { min: 3, max: 150, step: 1 },
+  altMeasuredOffsetIn: { min: -24, max: 24, step: 0.05 },
 } as const satisfies Record<string, NumericBound>;
 
 const METRIC_DISPLAY_BOUNDS: DisplayBounds = {
@@ -54,6 +58,8 @@ const METRIC_DISPLAY_BOUNDS: DisplayBounds = {
   sightHeight: { min: 5.5, max: 88.5, step: 0.5 },
   bcG1: PISTOL_CANONICAL_BOUNDS.bcG1,
   bulletWeightGr: PISTOL_CANONICAL_BOUNDS.bulletWeightGr,
+  altTestDistance: { min: 3, max: 135, step: 1 },
+  altMeasuredOffset: { min: -60, max: 60, step: 0.5 },
 };
 
 const IMPERIAL_DISPLAY_BOUNDS: DisplayBounds = {
@@ -64,7 +70,21 @@ const IMPERIAL_DISPLAY_BOUNDS: DisplayBounds = {
   sightHeight: PISTOL_CANONICAL_BOUNDS.sightHeightIn,
   bcG1: PISTOL_CANONICAL_BOUNDS.bcG1,
   bulletWeightGr: PISTOL_CANONICAL_BOUNDS.bulletWeightGr,
+  altTestDistance: PISTOL_CANONICAL_BOUNDS.altTestDistanceYds,
+  altMeasuredOffset: PISTOL_CANONICAL_BOUNDS.altMeasuredOffsetIn,
 };
+
+/**
+ * Single source of truth for the active shooting/target distance in yards across Direct,
+ * Offset, and Alt Ammo modes.
+ */
+export function getShootingDistanceYds(
+  config: Pick<TargetConfig, 'zeroMode' | 'zeroDistanceYds' | 'targetDistanceYds' | 'altTargetDistanceYds'>
+): number {
+  if (config.zeroMode === 'offset') return config.targetDistanceYds;
+  if (config.zeroMode === 'alt-ammo') return config.altTargetDistanceYds ?? 10;
+  return config.zeroDistanceYds;
+}
 
 /**
  * Returns display-unit-aware input bounds whose metric limits stay inside canonical Imperial clamps.

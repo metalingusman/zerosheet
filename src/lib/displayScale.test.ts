@@ -6,10 +6,12 @@ import {
   getDefaultHoldoverDistancesYds,
   getDisplayBounds,
   getEffectiveInputBounds,
+  getShootingDistanceYds,
   isDefaultHoldoverLadder,
   resolveUnitSwitchPatch,
 } from './displayScale';
-import { metersToYds, mmToIn, mpsToFps } from './units';
+import { DEFAULT_CONFIG } from '../data/presets';
+import { cmToIn, metersToYds, mmToIn, mpsToFps } from './units';
 
 describe('displayScale contract', () => {
   it('keeps every Metric display ceiling and floor strictly inside canonical Imperial bounds', () => {
@@ -159,5 +161,27 @@ describe('displayScale contract', () => {
     expect(computeChartDistanceAxis(0, 'metric').maxDistDisplay).toBe(50);
     expect(computeChartDistanceAxis(-5, 'metric').maxDistDisplay).toBe(50);
     expect(computeChartDistanceAxis(Number.NaN, 'imperial').maxDistDisplay).toBe(50);
+  });
+
+  it('bounds alt-ammo measured shifts inside canonical ±24in and resolves shooting distance', () => {
+    const metric = getDisplayBounds('metric');
+    expect(metersToYds(metric.altTestDistance.min)).toBeGreaterThanOrEqual(
+      PISTOL_CANONICAL_BOUNDS.altTestDistanceYds.min
+    );
+    expect(metersToYds(metric.altTestDistance.max)).toBeLessThanOrEqual(
+      PISTOL_CANONICAL_BOUNDS.altTestDistanceYds.max
+    );
+    expect(cmToIn(metric.altMeasuredOffset.min)).toBeGreaterThanOrEqual(
+      PISTOL_CANONICAL_BOUNDS.altMeasuredOffsetIn.min
+    );
+    expect(cmToIn(metric.altMeasuredOffset.max)).toBeLessThanOrEqual(
+      PISTOL_CANONICAL_BOUNDS.altMeasuredOffsetIn.max
+    );
+
+    expect(getShootingDistanceYds({ ...DEFAULT_CONFIG, zeroMode: 'direct', zeroDistanceYds: 25 })).toBe(25);
+    expect(getShootingDistanceYds({ ...DEFAULT_CONFIG, zeroMode: 'offset', targetDistanceYds: 12 })).toBe(12);
+    expect(
+      getShootingDistanceYds({ ...DEFAULT_CONFIG, zeroMode: 'alt-ammo', targetDistanceYds: 12, altTargetDistanceYds: 7 })
+    ).toBe(7);
   });
 });

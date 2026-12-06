@@ -1,6 +1,17 @@
-import { AIMING_MARK_OPTIONS, findAimingMarkOption } from '../data/presets';
-import { normalizeBallisticInputs, simulateTrajectoryForAngle } from './ballistics';
-import { computePoaDiamondGeometry } from './poaGeometry';
+import {
+  AIMING_MARK_OPTIONS,
+  DEFAULT_ALT_AMMO_FIELDS,
+  findAimingMarkOption,
+} from '../data/presets';
+import {
+  hasActiveMeasuredShift,
+  isDistanceExtrapolated,
+  normalizeBallisticInputs,
+  simulateTrajectoryForAngle,
+  solveTargetOffsetAngle,
+} from './ballistics';
+import { getShootingDistanceYds } from './displayScale';
+import { computePoaDiamondGeometry, isCellSeparated } from './poaGeometry';
 import { computeTargetLayout, type TargetCell, type TargetSheetLayout } from './targetLayout';
 import { formatDistance, formatDistanceValue, formatExactLength, metersToYds } from './units';
 import type { AimingMarkSize, BallisticSolution, TargetConfig } from '../types/target';
@@ -121,10 +132,6 @@ function findReticlePreset(id: ReticlePresetId): ReticlePreset {
   return RETICLE_PRESETS.find((p) => p.id === id) ?? RETICLE_PRESETS[0];
 }
 
-function getShootingDistanceYds(config: TargetConfig): number {
-  return config.zeroMode === 'offset' ? config.targetDistanceYds : config.zeroDistanceYds;
-}
-
 export function moaSubtensionIn(moa: number, distanceYds: number): number {
   const rad = ((moa / 60) * Math.PI) / 180;
   return distanceYds * 36 * Math.tan(rad);
@@ -140,7 +147,7 @@ export function ironBladeSubtensionIn(
 
 export function computePoaDiamondMetrics(
   cell: Pick<TargetCell, 'symbolScale' | 'poaY' | 'poiY'> &
-    Partial<Pick<TargetCell, 'width' | 'height'>>,
+    Partial<Pick<TargetCell, 'width' | 'height' | 'poaX' | 'poiX'>>,
   isOffsetZero: boolean,
   aimingMarkSize: AimingMarkSize = 'standard',
 ): PoaDiamondMetrics {
@@ -241,6 +248,13 @@ interface OffsetCandidate {
   readonly reducesFullToPartial: boolean;
 }
 
+function effectiveMarkSize(
+  config: Pick<TargetConfig, 'aimingMarkSize'>,
+  layout: Pick<TargetSheetLayout, 'isAltAmmo'>,
+): AimingMarkSize {
+  return layout.isAltAmmo ? 'standard' : config.aimingMarkSize;
+}
+
 function buildOffsetCandidateDistances(
   baseConfig: TargetConfig
 ): Array<{ distDisp: number; distYds: number }> {
@@ -249,10 +263,10 @@ function buildOffsetCandidateDistances(
     baseConfig.units === 'metric' ? PRACTICAL_OFFSET_FLOOR_M : PRACTICAL_OFFSET_FLOOR_YDS;
   const zeroDisp = formatDistanceValue(baseConfig.zeroDistanceYds, baseConfig.units);
   const currentShootDisp = formatDistanceValue(shootingDistYds, baseConfig.units);
-  const maxCandDisp = Math.min(
-    Math.floor(zeroDisp - 0.05),
-    Math.floor(currentShootDisp - 0.05)
-  );
+  const maxCandDisp =
+    baseConfig.zeroMode === 'alt-ammo'
+      ? Math.floor(currentShootDisp - 0.05)
+      : Math.min(Math.floor(zeroDisp - 0.05), Math.floor(currentShootDisp - 0.05));
 
   const candidates: Array<{ distDisp: number; distYds: number }> = [];
   for (let dDisp = maxCandDisp; dDisp >= floorDisp; dDisp -= 1) {
@@ -289,33 +303,100 @@ function precomputeCandidateOffsets(
   return offsetsByYds;
 }
 
-function findBestOffsetCandidate(
+function precomputeAltCandidateSolutions(
   baseConfig: TargetConfig,
   solution: BallisticSolution,
-  preset: ReticlePreset,
   candidates: ReadonlyArray<{ distYds: number }>,
-  offsetsByYds: ReadonlyMap<number, number>
-): OffsetCandidate | null {
+): Map<number, BallisticSolution> {
+  const solutionsByYds = new Map<number, BallisticSolution>();
+  if (candidates.length === 0 || !solution.altSolution) return solutionsByYds;
+
+  const altMv = Math.max(
+    200,
+    Math.min(4000, baseConfig.altMuzzleVelocityFps || DEFAULT_ALT_AMMO_FIELDS.altMuzzleVelocityFps),
+  );
+  const altBc = Math.max(0.02, Math.min(2.0, baseConfig.altBcG1 || DEFAULT_ALT_AMMO_FIELDS.altBcG1));
+  const altWeightGr = Math.max(
+    15,
+    Math.min(600, baseConfig.altBulletWeightGr || DEFAULT_ALT_AMMO_FIELDS.altBulletWeightGr),
+  );
+  const { hobIn } = normalizeBallisticInputs(baseConfig);
+  const hasMeasured = hasActiveMeasuredShift(baseConfig);
+  const testDistYds = solution.altSolution.testDistanceYds;
+  const obsElevIn =
+    hasMeasured && typeof baseConfig.altMeasuredElevIn === 'number'
+      ? baseConfig.altMeasuredElevIn
+      : 0;
+  const obsWindIn =
+    hasMeasured && typeof baseConfig.altMeasuredWindIn === 'number'
+      ? baseConfig.altMeasuredWindIn
+      : 0;
+
+  const altBoreAngleRad =
+    hasMeasured && testDistYds !== null
+      ? solveTargetOffsetAngle(altMv, altBc, hobIn, testDistYds, obsElevIn)
+      : solution.boreAngleRad;
+
+  const sim = simulateTrajectoryForAngle({
+    mvFps: altMv,
+    bcG1: altBc,
+    sightHeightIn: hobIn,
+    bulletWeightGr: altWeightGr,
+    boreAngleRad: altBoreAngleRad,
+    zeroDistanceYds: 0,
+    curveDistancesYds: [],
+    extraSampleDistancesYds: candidates.map((c) => c.distYds),
+  });
+
+  for (const { distYds } of candidates) {
+    const pt = sim.pointByDist.get(distYds);
+    const shootingPoiOffsetIn = pt ? pt.poiOffsetIn : 0;
+    const shootingWindageOffsetIn =
+      testDistYds !== null && testDistYds > 0 ? obsWindIn * (distYds / testDistYds) : 0;
+    const shootingExtrapolated =
+      hasMeasured && testDistYds !== null ? isDistanceExtrapolated(distYds, testDistYds) : false;
+
+    solutionsByYds.set(distYds, {
+      ...solution,
+      targetOffsetIn: shootingPoiOffsetIn,
+      altSolution: {
+        ...solution.altSolution,
+        basis: !hasMeasured ? 'pure-g1' : shootingExtrapolated ? 'extrapolated' : 'measured',
+        shootingDistanceYds: distYds,
+        shootingPoiOffsetIn,
+        shootingWindageOffsetIn,
+        shootingExtrapolated,
+      },
+    });
+  }
+  return solutionsByYds;
+}
+
+function findBestDistanceCandidate(params: {
+  baseConfig: TargetConfig;
+  preset: ReticlePreset;
+  candidates: ReadonlyArray<{ distYds: number }>;
+  evaluateCandidate: (distYds: number) => {
+    candLayout: TargetSheetLayout;
+    candCell: TargetCell | undefined;
+    isEligible: boolean;
+  };
+}): OffsetCandidate | null {
+  const { baseConfig, preset, candidates, evaluateCandidate } = params;
   if (candidates.length === 0) return null;
 
   let bestPartial: OffsetCandidate | null = null;
 
   for (const { distYds } of candidates) {
-    const candCfg: TargetConfig = {
-      ...baseConfig,
-      zeroMode: 'offset',
-      targetDistanceYds: distYds,
-    };
-    const candSol: BallisticSolution = {
-      ...solution,
-      targetOffsetIn: offsetsByYds.get(distYds) ?? 0,
-    };
-    const candLayout = computeTargetLayout(candCfg, candSol);
-    const candCell = candLayout.cells[0];
-    if (!candCell || !candLayout.isOffsetZero || candLayout.offsetExceedsGrid) continue;
+    const { candLayout, candCell, isEligible } = evaluateCandidate(distYds);
+    if (!candCell || !isEligible || candLayout.offsetExceedsGrid) continue;
 
     const candDotWidthIn = computePrimaryWidthIn(preset, distYds);
-    const candMetrics = computePoaDiamondMetrics(candCell, candLayout.isOffsetZero);
+    const candMetrics = computePoaDiamondMetrics(
+      candCell,
+      isCellSeparated(candCell, candLayout),
+      'standard',
+    );
     const candStatus = classifyDotOcclusion(candDotWidthIn, candMetrics);
     const distLabel = formatDistance(distYds, baseConfig.units);
 
@@ -357,46 +438,81 @@ function resolveFullOcclusionFix(params: {
   noPracticalFixNote: string | null;
 } {
   const { config, solution, preset, primaryWidthIn, singleLayoutStatus } = params;
-  const zeroLabel = formatDistance(config.zeroDistanceYds, config.units);
   const candidates = buildOffsetCandidateDistances(config);
-  const offsetsByYds = precomputeCandidateOffsets(config, solution, candidates);
+  const oneUpEliminatesFull = singleLayoutStatus !== null && singleLayoutStatus !== 'full';
+  const isAlt = config.zeroMode === 'alt-ammo';
+  const zeroLabel = formatDistance(config.zeroDistanceYds, config.units);
 
-  const offsetCand = findBestOffsetCandidate(config, solution, preset, candidates, offsetsByYds);
-  if (offsetCand) {
-    const outcomeLabel = formatOffsetOutcomeLabel(offsetCand.reducesFullToPartial);
+  const precomputedAlt = isAlt ? precomputeAltCandidateSolutions(config, solution, candidates) : null;
+  const precomputedOffsets = isAlt ? null : precomputeCandidateOffsets(config, solution, candidates);
+
+  const pickCandidate = (targetConfig: TargetConfig) =>
+    findBestDistanceCandidate({
+      baseConfig: targetConfig,
+      preset,
+      candidates,
+      evaluateCandidate: (distYds) => {
+        if (isAlt && precomputedAlt) {
+          const candCfg: TargetConfig = {
+            ...targetConfig,
+            zeroMode: 'alt-ammo',
+            altTargetDistanceYds: distYds,
+          };
+          const candSol = precomputedAlt.get(distYds) ?? solution;
+          const candLayout = computeTargetLayout(candCfg, candSol);
+          return { candLayout, candCell: candLayout.cells[0], isEligible: true };
+        }
+        const candCfg: TargetConfig = {
+          ...targetConfig,
+          zeroMode: 'offset',
+          targetDistanceYds: distYds,
+        };
+        const candSol: BallisticSolution = {
+          ...solution,
+          targetOffsetIn: precomputedOffsets?.get(distYds) ?? 0,
+        };
+        const candLayout = computeTargetLayout(candCfg, candSol);
+        return { candLayout, candCell: candLayout.cells[0], isEligible: candLayout.isOffsetZero };
+      },
+    });
+
+  const directCand = pickCandidate(config);
+  if (directCand) {
+    const outcomeLabel = formatOffsetOutcomeLabel(directCand.reducesFullToPartial);
     return {
       offsetAction: {
-        label: `Use ${offsetCand.distLabel} Offset Zero (${outcomeLabel})`,
-        patch: { zeroMode: 'offset', targetDistanceYds: offsetCand.distYds },
-        announcement: `Set Offset Zero to ${offsetCand.distLabel} target while preserving ${zeroLabel} zero (${outcomeLabel}).`,
-        reducesFullToPartial: offsetCand.reducesFullToPartial,
+        label: isAlt
+          ? `Use ${directCand.distLabel} shooting distance (${outcomeLabel})`
+          : `Use ${directCand.distLabel} Offset Zero (${outcomeLabel})`,
+        patch: isAlt
+          ? { altTargetDistanceYds: directCand.distYds }
+          : { zeroMode: 'offset', targetDistanceYds: directCand.distYds },
+        announcement: isAlt
+          ? `Set Alt Ammo shooting distance to ${directCand.distLabel} (${outcomeLabel}).`
+          : `Set Offset Zero to ${directCand.distLabel} target while preserving ${zeroLabel} zero (${outcomeLabel}).`,
+        reducesFullToPartial: directCand.reducesFullToPartial,
       },
       combinedAction: null,
       noPracticalFixNote: null,
     };
   }
 
-  const oneUpEliminatesFull = singleLayoutStatus !== null && singleLayoutStatus !== 'full';
   if (config.layoutMode !== 'single' && !oneUpEliminatesFull) {
-    const combinedCand = findBestOffsetCandidate(
-      { ...config, layoutMode: 'single' },
-      solution,
-      preset,
-      candidates,
-      offsetsByYds
-    );
+    const combinedCand = pickCandidate({ ...config, layoutMode: 'single' });
     if (combinedCand) {
       const outcomeLabel = formatOffsetOutcomeLabel(combinedCand.reducesFullToPartial);
       return {
         offsetAction: null,
         combinedAction: {
-          label: `Switch to 1-up + ${combinedCand.distLabel} Offset Zero (${outcomeLabel})`,
-          patch: {
-            layoutMode: 'single',
-            zeroMode: 'offset',
-            targetDistanceYds: combinedCand.distYds,
-          },
-          announcement: `Switched to 1-up and ${combinedCand.distLabel} Offset Zero while preserving ${zeroLabel} zero (${outcomeLabel}).`,
+          label: isAlt
+            ? `Switch to 1-up + ${combinedCand.distLabel} shooting distance (${outcomeLabel})`
+            : `Switch to 1-up + ${combinedCand.distLabel} Offset Zero (${outcomeLabel})`,
+          patch: isAlt
+            ? { layoutMode: 'single', altTargetDistanceYds: combinedCand.distYds }
+            : { layoutMode: 'single', zeroMode: 'offset', targetDistanceYds: combinedCand.distYds },
+          announcement: isAlt
+            ? `Switched to 1-up and ${combinedCand.distLabel} Alt Ammo shooting distance (${outcomeLabel}).`
+            : `Switched to 1-up and ${combinedCand.distLabel} Offset Zero while preserving ${zeroLabel} zero (${outcomeLabel}).`,
           reducesFullToPartial: combinedCand.reducesFullToPartial,
         },
         noPracticalFixNote: null,
@@ -410,12 +526,14 @@ function resolveFullOcclusionFix(params: {
 
   const floorLabel = formatDistance(
     config.units === 'metric' ? metersToYds(PRACTICAL_OFFSET_FLOOR_M) : PRACTICAL_OFFSET_FLOOR_YDS,
-    config.units
+    config.units,
   );
   return {
     offsetAction: null,
     combinedAction: null,
-    noPracticalFixNote: `No practical Offset Zero distance at or above ${floorLabel} eliminates full occlusion for ${preset.shortLabel} (${formatExactLength(primaryWidthIn, config.units)}).`,
+    noPracticalFixNote: isAlt
+      ? `No practical Alt Ammo shooting distance at or above ${floorLabel} eliminates full occlusion for ${preset.shortLabel} (${formatExactLength(primaryWidthIn, config.units)}).`
+      : `No practical Offset Zero distance at or above ${floorLabel} eliminates full occlusion for ${preset.shortLabel} (${formatExactLength(primaryWidthIn, config.units)}).`,
   };
 }
 
@@ -428,12 +546,14 @@ export function evaluateReticleFitCheck(
   const preset = findReticlePreset(presetId);
   const shootingDistYds = getShootingDistanceYds(config);
   const cell0 = layout.cells[0];
+  const separated = cell0 ? isCellSeparated(cell0, layout) : false;
+  const markSize = effectiveMarkSize(config, layout);
 
   if (preset.kind === 'off' || !cell0) {
     const metrics = computePoaDiamondMetrics(
       cell0 ?? { symbolScale: 1, poaY: 0, poiY: 0 },
-      cell0 ? layout.isOffsetZero : false,
-      config.aimingMarkSize,
+      separated,
+      markSize,
     );
     return {
       preset,
@@ -452,7 +572,7 @@ export function evaluateReticleFitCheck(
     };
   }
 
-  const metrics = computePoaDiamondMetrics(cell0, layout.isOffsetZero, config.aimingMarkSize);
+  const metrics = computePoaDiamondMetrics(cell0, separated, markSize);
   const primaryWidthIn = computePrimaryWidthIn(preset, shootingDistYds);
   const ringDiameterIn = preset.ringMoa ? moaSubtensionIn(preset.ringMoa, shootingDistYds) : null;
   const exceedsCellBounds = checkExceedsCellBounds(cell0, preset, primaryWidthIn, ringDiameterIn);
@@ -493,7 +613,7 @@ export function evaluateReticleFitCheck(
   const largerPresets =
     currentIdx >= 0 ? AIMING_MARK_OPTIONS.slice(currentIdx + 1).map((opt) => opt.id) : [];
 
-  if (status === 'full' && !layout.isOffsetZero) {
+  if (status === 'full' && !layout.isOffsetZero && !layout.isAltAmmo) {
     const sameLayoutFix = findNonFullEnlargedPreset(cell0, largerPresets, primaryWidthIn);
     if (sameLayoutFix) {
       aimingMarkAction = {
@@ -516,8 +636,8 @@ export function evaluateReticleFitCheck(
     if (singleCell) {
       const singleMetrics = computePoaDiamondMetrics(
         singleCell,
-        singleLayout.isOffsetZero,
-        config.aimingMarkSize,
+        isCellSeparated(singleCell, singleLayout),
+        effectiveMarkSize(singleCfg, singleLayout),
       );
       singleLayoutStatus = classifyDotOcclusion(primaryWidthIn, singleMetrics);
       if (occlusionRank(singleLayoutStatus) < currentRank) {
@@ -534,7 +654,7 @@ export function evaluateReticleFitCheck(
   const oneUpEliminatesFull = singleLayoutStatus !== null && singleLayoutStatus !== 'full';
 
   if (status === 'full' && !aimingMarkAction) {
-    if (!layout.isOffsetZero && !oneUpEliminatesFull && singleCell) {
+    if (!layout.isOffsetZero && !layout.isAltAmmo && !oneUpEliminatesFull && singleCell) {
       const combinedFix = findNonFullEnlargedPreset(singleCell, largerPresets, primaryWidthIn);
       if (combinedFix) {
         fullOcclusionFix = {
@@ -564,7 +684,9 @@ export function evaluateReticleFitCheck(
   let partialAdvisoryText: string | null = null;
   if (status === 'partial' && !oneUpAction) {
     const outerLabel = formatExactLength(metrics.poaInscribedOuterIn, config.units);
-    if (!layout.isOffsetZero && config.aimingMarkSize !== 'xl') {
+    if (layout.isAltAmmo) {
+      partialAdvisoryText = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel}); frame the diamond edges at your shooting distance.`;
+    } else if (!layout.isOffsetZero && config.aimingMarkSize !== 'xl') {
       const suggestedSizes =
         config.aimingMarkSize === 'standard' ? 'Large or XL (25 yd+)' : 'XL (25 yd+)';
       partialAdvisoryText = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel}); try ${suggestedSizes} aiming mark sizing for wider framing, or switch to an Offset Zero manually.`;

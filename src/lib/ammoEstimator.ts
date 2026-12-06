@@ -15,24 +15,26 @@ export interface BallisticEstimate {
 export function estimatePistolBallistics(
   caliber: string,
   grain: number,
-  bulletProfileId?: string
+  bulletProfileId?: string,
+  jacketTypeId?: string
 ): BallisticEstimate {
   const safeGr = clampToBound(
     Number.isFinite(grain) ? grain : 124,
     PISTOL_CANONICAL_BOUNDS.bulletWeightGr
   );
   const profileOpt = BULLET_PROFILES.find((p) => p.id === bulletProfileId);
-  const bcFactor = profileOpt?.bcFactor ?? 0.95;
+  const jacketOpt = JACKET_TYPES.find((j) => j.id === jacketTypeId);
+  const bcFactor = (profileOpt?.bcFactor ?? 0.95) * (jacketOpt?.bcFactor ?? 1.0);
+  const mvFactor = jacketOpt?.mvFactor ?? 1.0;
 
   const normCal = caliber.trim().toLowerCase();
-  // Match standard pressure presets of the same caliber (exclude +P spikes from baseline interpolation)
-  const sameCal = AMMO_PRESETS.filter(
-    (p) => p.caliber.toLowerCase() === normCal && !p.id.endsWith('-p')
+  const standardLeadCoreAnchors = AMMO_PRESETS.filter(
+    (p) => p.caliber.toLowerCase() === normCal && !p.id.endsWith('-p') && !p.isFrangible
   ).sort((a, b) => a.grain - b.grain);
 
   // Deduplicate by grain (average if multiple loads share the same weight, e.g. .22 LR SV/HV)
   const anchors: Array<{ grain: number; mv: number; bc: number }> = [];
-  for (const p of sameCal) {
+  for (const p of standardLeadCoreAnchors) {
     const existing = anchors.find((a) => a.grain === p.grain);
     if (existing) {
       existing.mv = (existing.mv + p.muzzleVelocityFps) / 2;
@@ -85,7 +87,7 @@ export function estimatePistolBallistics(
   }
 
   // Round velocity to nearest 5 fps and BC to 3 decimal places within sane bounds
-  const roundedMv = Math.max(600, Math.min(2200, Math.round(estMv / 5) * 5));
+  const roundedMv = Math.max(600, Math.min(2200, Math.round((estMv * mvFactor) / 5) * 5));
   const roundedBc = Math.max(0.06, Math.min(0.35, Math.round(baseBc * bcFactor * 1000) / 1000));
 
   return {
@@ -182,7 +184,12 @@ export function buildCustomAmmoPreset(input: {
         ? jacketObj.label
         : (input.jacketTypeLabel ?? '').trim();
 
-  const estimate = estimatePistolBallistics(caliber, grain, input.bulletProfileId);
+  const estimate = estimatePistolBallistics(
+    caliber,
+    grain,
+    input.bulletProfileId,
+    input.jacketTypeId
+  );
   const hasCustomMv =
     typeof input.muzzleVelocityFps === 'number' &&
     Number.isFinite(input.muzzleVelocityFps) &&
@@ -219,6 +226,7 @@ export function buildCustomAmmoPreset(input: {
     muzzleVelocityFps,
     bcG1,
     isCustom: true,
+    isFrangible: Boolean(jacketObj?.isFrangible),
     bulletProfileId: input.bulletProfileId || 'none',
     bulletProfileLabel: resolvedProfileLabel,
     jacketTypeId: input.jacketTypeId || 'none',

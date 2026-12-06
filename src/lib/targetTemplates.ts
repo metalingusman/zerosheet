@@ -1,4 +1,5 @@
 import { findClickOption, formatClickOptionShortLabel } from '../data/presets';
+import { getShootingDistanceYds } from './displayScale';
 import type {
   ClickGridSpec,
   ClickValueOption,
@@ -125,14 +126,14 @@ export function resolveClickGridForConfig(
   config: Pick<
     TargetConfig,
     'templateId' | 'clickValueId' | 'zeroMode' | 'targetDistanceYds' | 'zeroDistanceYds'
-  >,
+  > &
+    Partial<Pick<TargetConfig, 'altTargetDistanceYds'>>,
 ): { templateId: TargetTemplateId; clickGrid: ClickGridSpec | null } {
   const templateId = resolveEffectiveTemplateId(config);
   if (templateId !== 'click-calibrated') {
     return { templateId, clickGrid: null };
   }
-  const shootingDistYds =
-    config.zeroMode === 'offset' ? config.targetDistanceYds : config.zeroDistanceYds;
+  const shootingDistYds = getShootingDistanceYds(config);
   return {
     templateId,
     clickGrid: computeClickGridSpec({

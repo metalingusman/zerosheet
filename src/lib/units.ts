@@ -122,3 +122,67 @@ export function formatExactLength(inches: number, units: UnitSystem): string {
 export function formatSightHeight(inches: number, units: UnitSystem): string {
   return formatExactLength(inches, units);
 }
+
+export function getWindageThresholdIn(units: UnitSystem): number {
+  return units === 'metric' ? cmToIn(0.05) : 0.02;
+}
+
+export function formatSignedHorizontalOffset(inches: number, units: UnitSystem): string {
+  const val = units === 'metric' ? inToCm(inches) : inches;
+  const threshold = units === 'metric' ? 0.05 : 0.02;
+  if (Math.abs(val) < threshold) {
+    return units === 'metric' ? '0.0 cm' : '0.00"';
+  }
+  const dir = val > 0 ? 'R' : 'L';
+  const sign = val > 0 ? '+' : '-';
+  const abs = Math.abs(val);
+  return units === 'metric' ? `${sign}${abs.toFixed(1)} cm ${dir}` : `${sign}${abs.toFixed(2)}" ${dir}`;
+}
+
+export function formatWindageHoldInstruction(
+  windageOffsetIn: number,
+  units: UnitSystem
+): {
+  direction: 'dead-on' | 'hold-left' | 'hold-right';
+  shortText: string;
+  pdfText: string;
+} {
+  const val = units === 'metric' ? inToCm(windageOffsetIn) : windageOffsetIn;
+  const threshold = units === 'metric' ? 0.08 : 0.03;
+  if (Math.abs(val) < threshold) {
+    return {
+      direction: 'dead-on',
+      shortText: '',
+      pdfText: '',
+    };
+  }
+  const absStr = units === 'metric' ? `${Math.abs(val).toFixed(1)} cm` : `${Math.abs(val).toFixed(2)}"`;
+  const hitsLeft = windageOffsetIn < 0;
+  if (hitsLeft) {
+    return {
+      direction: 'hold-right',
+      shortText: `Hold ${absStr} RIGHT`,
+      pdfText: `HLD ${absStr} R`,
+    };
+  }
+  return {
+    direction: 'hold-left',
+    shortText: `Hold ${absStr} LEFT`,
+    pdfText: `HLD ${absStr} L`,
+  };
+}
+
+export function formatClickAdjustment(
+  clicks: number,
+  axis: 'elev' | 'wind',
+  compact = false
+): string {
+  if (Math.abs(clicks) < 0.05) return '0';
+  const mag = Math.abs(clicks).toFixed(1);
+  if (axis === 'elev') {
+    const dir = clicks > 0 ? (compact ? 'U' : 'UP') : compact ? 'D' : 'DN';
+    return `${mag} ${dir}`;
+  }
+  const dir = clicks > 0 ? 'R' : 'L';
+  return `${mag} ${dir}`;
+}
