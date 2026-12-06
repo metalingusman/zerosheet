@@ -1,4 +1,9 @@
-import { DEFAULT_CONFIG, findAmmoPreset, findSightPreset } from '../data/presets';
+import {
+  DEFAULT_CONFIG,
+  findAmmoPreset,
+  findSightPreset,
+  isAimingMarkSize,
+} from '../data/presets';
 import type { AmmoPreset, BackupPayload, SavedProfile, TargetConfig } from '../types/target';
 import { PISTOL_CANONICAL_BOUNDS, clampToBound, type NumericBound } from './displayScale';
 import {
@@ -151,11 +156,7 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
   if (merged.colorMode !== 'bw' && merged.colorMode !== 'color') {
     merged.colorMode = 'bw';
   }
-  if (
-    merged.aimingMarkSize !== 'standard' &&
-    merged.aimingMarkSize !== 'large' &&
-    merged.aimingMarkSize !== 'xl'
-  ) {
+  if (!isAimingMarkSize(merged.aimingMarkSize)) {
     merged.aimingMarkSize = 'standard';
   }
 

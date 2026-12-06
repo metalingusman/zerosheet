@@ -1,4 +1,31 @@
-import type { AmmoPreset, ClickValueOption, PaperSizeId, SightPreset, TargetConfig } from '../types/target';
+import type {
+  AimingMarkSize,
+  AmmoPreset,
+  ClickValueOption,
+  PaperSizeId,
+  SightPreset,
+  TargetConfig,
+} from '../types/target';
+
+export interface AimingMarkOption {
+  id: AimingMarkSize;
+  label: string;
+  description: string;
+}
+
+export const AIMING_MARK_OPTIONS: readonly AimingMarkOption[] = [
+  { id: 'standard', label: 'Standard', description: 'Default 0.76" diamond' },
+  { id: 'large', label: 'Large', description: '1.90" bold diamond · 2–3.25 MOA' },
+  { id: 'xl', label: 'XL (25 yd+)', description: '3.20" bold diamond · 3.25–6 MOA' },
+];
+
+export function isAimingMarkSize(value: unknown): value is AimingMarkSize {
+  return AIMING_MARK_OPTIONS.some((opt) => opt.id === value);
+}
+
+export function findAimingMarkOption(size: AimingMarkSize): AimingMarkOption {
+  return AIMING_MARK_OPTIONS.find((opt) => opt.id === size) ?? AIMING_MARK_OPTIONS[0];
+}
 
 export interface BulletOption {
   id: string;

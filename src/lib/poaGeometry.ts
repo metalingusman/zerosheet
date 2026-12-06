@@ -80,72 +80,63 @@ export function computePoaDiamondGeometry(
   const compactOffset = isOffsetZero && Math.abs(cell.poiY - cell.poaY) < COMPACT_OFFSET_SEPARATION_IN;
   const offsetScale = compactOffset ? s * COMPACT_OFFSET_SCALE_FACTOR : s;
 
+  let effectiveAimingMarkSize: AimingMarkSize = 'standard';
+  let outerRadiusIn: number;
+  let hollowRadiusIn: number;
+  let outerBracket: PoaOuterBracketGeometry | null = null;
+
   if (isOffsetZero || aimingMarkSize === 'standard') {
-    const outerRadiusIn = isOffsetZero
+    outerRadiusIn = isOffsetZero
       ? OFFSET_POA_OUTER_RADIUS_IN * offsetScale
       : DIRECT_POA_OUTER_RADIUS_IN * s;
-    const hollowRadiusIn = isOffsetZero
+    hollowRadiusIn = isOffsetZero
       ? OFFSET_POA_HOLLOW_RADIUS_IN * offsetScale
       : DIRECT_POA_HOLLOW_RADIUS_IN * s;
+  } else {
+    effectiveAimingMarkSize = aimingMarkSize;
+    const preset = ENLARGED_PRESETS[aimingMarkSize];
+    const nominalOuter = preset.outerRadiusIn * s;
+    const nominalHollow = preset.hollowRadiusIn * s;
+    const nominalGap = preset.bracketGapIn * s;
+    const nominalLen = preset.bracketLengthIn * s;
+    const nominalTotal = nominalOuter + nominalGap + nominalLen;
 
-    const poaOuterTipIn = 2 * outerRadiusIn;
-    const poaHollowTipIn = 2 * hollowRadiusIn;
+    let clampScale = 1;
+    if (cell.width !== undefined && cell.height !== undefined) {
+      const maxExtent = Math.max(
+        MIN_CLAMPED_EXTENT_IN,
+        Math.min(cell.width, cell.height) / 2 - CELL_LABEL_CLEARANCE_IN,
+      );
+      if (nominalTotal > maxExtent) {
+        clampScale = maxExtent / nominalTotal;
+      }
+    }
 
-    return {
-      effectiveAimingMarkSize: 'standard',
-      outerRadiusIn,
-      hollowRadiusIn,
-      offsetScale,
-      compactOffset,
-      poaOuterTipIn,
-      poaHollowTipIn,
-      poaInscribedOuterIn: poaOuterTipIn / Math.SQRT2,
-      poaInscribedHollowIn: poaHollowTipIn / Math.SQRT2,
-      outerBracket: null,
+    outerRadiusIn = nominalOuter * clampScale;
+    hollowRadiusIn = nominalHollow * clampScale;
+    const gapIn = nominalGap * clampScale;
+    const lenIn = nominalLen * clampScale;
+    const strokePt = Math.max(1.6, preset.bracketStrokePt * Math.min(1, s * clampScale * 1.1));
+    outerBracket = {
+      startIn: outerRadiusIn + gapIn,
+      endIn: outerRadiusIn + gapIn + lenIn,
+      strokeWidthIn: strokePt * PT_TO_IN,
     };
   }
-
-  const preset = ENLARGED_PRESETS[aimingMarkSize];
-  const nominalOuter = preset.outerRadiusIn * s;
-  const nominalHollow = preset.hollowRadiusIn * s;
-  const nominalGap = preset.bracketGapIn * s;
-  const nominalLen = preset.bracketLengthIn * s;
-  const nominalTotal = nominalOuter + nominalGap + nominalLen;
-
-  let clampScale = 1;
-  if (cell.width !== undefined && cell.height !== undefined) {
-    const maxExtent = Math.max(
-      MIN_CLAMPED_EXTENT_IN,
-      Math.min(cell.width, cell.height) / 2 - CELL_LABEL_CLEARANCE_IN,
-    );
-    if (nominalTotal > maxExtent) {
-      clampScale = maxExtent / nominalTotal;
-    }
-  }
-
-  const outerRadiusIn = nominalOuter * clampScale;
-  const hollowRadiusIn = nominalHollow * clampScale;
-  const gapIn = nominalGap * clampScale;
-  const lenIn = nominalLen * clampScale;
-  const strokePt = Math.max(1.6, preset.bracketStrokePt * Math.min(1, s * clampScale * 1.1));
 
   const poaOuterTipIn = 2 * outerRadiusIn;
   const poaHollowTipIn = 2 * hollowRadiusIn;
 
   return {
-    effectiveAimingMarkSize: aimingMarkSize,
+    effectiveAimingMarkSize,
     outerRadiusIn,
     hollowRadiusIn,
     offsetScale,
-    compactOffset: false,
+    compactOffset,
     poaOuterTipIn,
     poaHollowTipIn,
     poaInscribedOuterIn: poaOuterTipIn / Math.SQRT2,
     poaInscribedHollowIn: poaHollowTipIn / Math.SQRT2,
-    outerBracket: {
-      startIn: outerRadiusIn + gapIn,
-      endIn: outerRadiusIn + gapIn + lenIn,
-      strokeWidthIn: strokePt * PT_TO_IN,
-    },
+    outerBracket,
   };
 }

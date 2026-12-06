@@ -36,9 +36,14 @@ export function ReticleFitCheckBar({
   const outerLabel = fit ? formatExactLength(fit.poaInscribedOuterIn, config.units) : '';
   const hollowLabel = fit ? formatExactLength(fit.poaInscribedHollowIn, config.units) : '';
 
-  const hasActions = Boolean(
-    fit?.aimingMarkAction || fit?.oneUpAction || fit?.offsetAction || fit?.combinedAction,
-  );
+  const actionButtons = fit
+    ? [
+        { key: 'aimingMark', action: fit.aimingMarkAction, secondary: false },
+        { key: 'oneUp', action: fit.oneUpAction, secondary: true },
+        { key: 'offset', action: fit.offsetAction, secondary: false },
+        { key: 'combined', action: fit.combinedAction, secondary: false },
+      ].flatMap((entry) => (entry.action ? [{ ...entry, action: entry.action }] : []))
+    : [];
 
   return (
     <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2.5 text-xs">
@@ -132,50 +137,22 @@ export function ReticleFitCheckBar({
             <p className="text-[11px] text-amber-900">{fit.partialAdvisoryText}</p>
           )}
 
-          {(hasActions || fit.noPracticalFixNote) && (
+          {(actionButtons.length > 0 || fit.noPracticalFixNote) && (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              {fit.aimingMarkAction && (
+              {actionButtons.map(({ key, action, secondary }) => (
                 <button
+                  key={key}
                   type="button"
-                  onClick={() =>
-                    onApplyFix(fit.aimingMarkAction!.patch, fit.aimingMarkAction!.announcement)
+                  onClick={() => onApplyFix(action.patch, action.announcement)}
+                  className={
+                    secondary
+                      ? 'inline-flex items-center rounded-md border border-cyan-700 bg-white px-2.5 py-1 text-xs font-semibold text-cyan-800 hover:bg-cyan-50'
+                      : 'inline-flex items-center rounded-md bg-cyan-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-cyan-800'
                   }
-                  className="inline-flex items-center rounded-md bg-cyan-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-cyan-800"
                 >
-                  {fit.aimingMarkAction.label}
+                  {action.label}
                 </button>
-              )}
-              {fit.oneUpAction && (
-                <button
-                  type="button"
-                  onClick={() => onApplyFix(fit.oneUpAction!.patch, fit.oneUpAction!.announcement)}
-                  className="inline-flex items-center rounded-md border border-cyan-700 bg-white px-2.5 py-1 text-xs font-semibold text-cyan-800 hover:bg-cyan-50"
-                >
-                  {fit.oneUpAction.label}
-                </button>
-              )}
-              {fit.offsetAction && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onApplyFix(fit.offsetAction!.patch, fit.offsetAction!.announcement)
-                  }
-                  className="inline-flex items-center rounded-md bg-cyan-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-cyan-800"
-                >
-                  {fit.offsetAction.label}
-                </button>
-              )}
-              {fit.combinedAction && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onApplyFix(fit.combinedAction!.patch, fit.combinedAction!.announcement)
-                  }
-                  className="inline-flex items-center rounded-md bg-cyan-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-cyan-800"
-                >
-                  {fit.combinedAction.label}
-                </button>
-              )}
+              ))}
               {fit.noPracticalFixNote && (
                 <span className="text-[11px] font-medium text-rose-900">
                   {fit.noPracticalFixNote}

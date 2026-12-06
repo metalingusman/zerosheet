@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
+  AIMING_MARK_OPTIONS,
   AMMO_PRESETS,
   CLICK_VALUE_OPTIONS,
   PAPER_SIZES,
@@ -9,7 +10,6 @@ import {
   findSightPreset,
 } from '../data/presets';
 import type {
-  AimingMarkSize,
   AmmoPreset,
   BallisticSolution,
   ColorMode,
@@ -58,28 +58,6 @@ interface TargetFormProps {
 }
 
 const QUICK_DISTANCES = [7, 10, 15, 25];
-
-const AIMING_MARK_OPTIONS: ReadonlyArray<{
-  id: AimingMarkSize;
-  label: string;
-  description: string;
-}> = [
-  {
-    id: 'standard',
-    label: 'Standard',
-    description: 'Default 0.76" diamond',
-  },
-  {
-    id: 'large',
-    label: 'Large',
-    description: '1.90" bold diamond · 2–3.25 MOA',
-  },
-  {
-    id: 'xl',
-    label: 'XL (25 yd+)',
-    description: '3.20" bold diamond · 3.25–6 MOA',
-  },
-];
 
 export function TargetForm({
   config,
@@ -610,7 +588,6 @@ export function TargetForm({
           </div>
         </fieldset>
 
-        {/* Aiming Mark Size */}
         <fieldset
           className="mb-3.5"
           aria-describedby={isOffsetZero ? 'aiming-mark-size-note' : undefined}

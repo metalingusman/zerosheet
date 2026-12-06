@@ -1,3 +1,4 @@
+import { AIMING_MARK_OPTIONS, findAimingMarkOption } from '../data/presets';
 import { normalizeBallisticInputs, simulateTrajectoryForAngle } from './ballistics';
 import { computePoaDiamondGeometry } from './poaGeometry';
 import { computeTargetLayout, type TargetCell, type TargetSheetLayout } from './targetLayout';
@@ -60,10 +61,30 @@ export interface ReticleFitResult {
   readonly noPracticalFixNote: string | null;
 }
 
-const AIMING_MARK_ORDER: readonly AimingMarkSize[] = ['standard', 'large', 'xl'];
-
-function aimingMarkLabel(size: Exclude<AimingMarkSize, 'standard'>): string {
-  return size === 'xl' ? 'XL (25 yd+)' : 'Large';
+function findNonFullEnlargedPreset(
+  cell: TargetCell,
+  largerPresets: readonly AimingMarkSize[],
+  primaryWidthIn: number,
+): {
+  size: AimingMarkSize;
+  sizeLabel: string;
+  outcomeDesc: string;
+  reducesFullToPartial: boolean;
+} | null {
+  for (const size of largerPresets) {
+    const candMetrics = computePoaDiamondMetrics(cell, false, size);
+    const candStatus = classifyDotOcclusion(primaryWidthIn, candMetrics);
+    if (candStatus !== 'full') {
+      return {
+        size,
+        sizeLabel: findAimingMarkOption(size).label,
+        outcomeDesc:
+          candStatus === 'clear' ? 'clears hollow center' : 'reduces to partial occlusion',
+        reducesFullToPartial: candStatus === 'partial',
+      };
+    }
+  }
+  return null;
 }
 
 const PRACTICAL_OFFSET_FLOOR_YDS = 5;
@@ -462,7 +483,33 @@ export function evaluateReticleFitCheck(
   let singleLayoutStatus: 'clear' | 'partial' | 'full' | null = null;
   let singleCell: TargetCell | undefined;
 
-  if ((status === 'partial' || status === 'full') && config.layoutMode !== 'single') {
+  let fullOcclusionFix: {
+    offsetAction: ReticleFixAction | null;
+    combinedAction: ReticleFixAction | null;
+    noPracticalFixNote: string | null;
+  } = { offsetAction: null, combinedAction: null, noPracticalFixNote: null };
+
+  const currentIdx = AIMING_MARK_OPTIONS.findIndex((opt) => opt.id === config.aimingMarkSize);
+  const largerPresets =
+    currentIdx >= 0 ? AIMING_MARK_OPTIONS.slice(currentIdx + 1).map((opt) => opt.id) : [];
+
+  if (status === 'full' && !layout.isOffsetZero) {
+    const sameLayoutFix = findNonFullEnlargedPreset(cell0, largerPresets, primaryWidthIn);
+    if (sameLayoutFix) {
+      aimingMarkAction = {
+        label: `Use ${sameLayoutFix.sizeLabel} aiming mark (${sameLayoutFix.outcomeDesc})`,
+        patch: { aimingMarkSize: sameLayoutFix.size },
+        announcement: `Set aiming mark size to ${sameLayoutFix.sizeLabel} (${sameLayoutFix.outcomeDesc}).`,
+        reducesFullToPartial: sameLayoutFix.reducesFullToPartial,
+      };
+    }
+  }
+
+  const needsSingleEval =
+    config.layoutMode !== 'single' &&
+    (status === 'partial' || (status === 'full' && !aimingMarkAction));
+
+  if (needsSingleEval) {
     const singleCfg: TargetConfig = { ...config, layoutMode: 'single' };
     const singleLayout = computeTargetLayout(singleCfg, solution);
     singleCell = singleLayout.cells[0];
@@ -484,72 +531,26 @@ export function evaluateReticleFitCheck(
     }
   }
 
-  let fullOcclusionFix: {
-    offsetAction: ReticleFixAction | null;
-    combinedAction: ReticleFixAction | null;
-    noPracticalFixNote: string | null;
-  } = { offsetAction: null, combinedAction: null, noPracticalFixNote: null };
+  const oneUpEliminatesFull = singleLayoutStatus !== null && singleLayoutStatus !== 'full';
 
-  if (status === 'full') {
-    if (!layout.isOffsetZero) {
-      const largerPresets = AIMING_MARK_ORDER.slice(
-        AIMING_MARK_ORDER.indexOf(config.aimingMarkSize) + 1,
-      ) as Array<Exclude<AimingMarkSize, 'standard'>>;
-
-      for (const candSize of largerPresets) {
-        const candMetrics = computePoaDiamondMetrics(cell0, false, candSize);
-        const candStatus = classifyDotOcclusion(primaryWidthIn, candMetrics);
-        if (candStatus !== 'full') {
-          const reducesFullToPartial = candStatus === 'partial';
-          const outcomeDesc =
-            candStatus === 'clear' ? 'clears hollow center' : 'reduces to partial occlusion';
-          const sizeLabel = aimingMarkLabel(candSize);
-          aimingMarkAction = {
-            label: `Use ${sizeLabel} aiming mark (${outcomeDesc})`,
-            patch: { aimingMarkSize: candSize },
-            announcement: `Set aiming mark size to ${sizeLabel} (${outcomeDesc}).`,
-            reducesFullToPartial,
-          };
-          oneUpAction = null;
-          break;
-        }
-      }
-
-      if (!aimingMarkAction && config.layoutMode !== 'single') {
-        const oneUpEliminatesFull = singleLayoutStatus !== null && singleLayoutStatus !== 'full';
-        if (!oneUpEliminatesFull && singleCell) {
-          for (const candSize of largerPresets) {
-            const candMetrics = computePoaDiamondMetrics(singleCell, false, candSize);
-            const candStatus = classifyDotOcclusion(primaryWidthIn, candMetrics);
-            if (candStatus !== 'full') {
-              const reducesFullToPartial = candStatus === 'partial';
-              const outcomeDesc =
-                candStatus === 'clear' ? 'clears hollow center' : 'reduces to partial occlusion';
-              const sizeLabel = aimingMarkLabel(candSize);
-              oneUpAction = null;
-              fullOcclusionFix = {
-                offsetAction: null,
-                combinedAction: {
-                  label: `Switch to 1-up + ${sizeLabel} aiming mark (${outcomeDesc})`,
-                  patch: { layoutMode: 'single', aimingMarkSize: candSize },
-                  announcement: `Switched to 1-up with ${sizeLabel} aiming mark (${outcomeDesc}).`,
-                  reducesFullToPartial,
-                },
-                noPracticalFixNote: null,
-              };
-              break;
-            }
-          }
-        }
+  if (status === 'full' && !aimingMarkAction) {
+    if (!layout.isOffsetZero && !oneUpEliminatesFull && singleCell) {
+      const combinedFix = findNonFullEnlargedPreset(singleCell, largerPresets, primaryWidthIn);
+      if (combinedFix) {
+        fullOcclusionFix = {
+          offsetAction: null,
+          combinedAction: {
+            label: `Switch to 1-up + ${combinedFix.sizeLabel} aiming mark (${combinedFix.outcomeDesc})`,
+            patch: { layoutMode: 'single', aimingMarkSize: combinedFix.size },
+            announcement: `Switched to 1-up with ${combinedFix.sizeLabel} aiming mark (${combinedFix.outcomeDesc}).`,
+            reducesFullToPartial: combinedFix.reducesFullToPartial,
+          },
+          noPracticalFixNote: null,
+        };
       }
     }
 
-    const resolvedViaAimingOrOneUp =
-      aimingMarkAction !== null ||
-      fullOcclusionFix.combinedAction !== null ||
-      (singleLayoutStatus !== null && singleLayoutStatus !== 'full');
-
-    if (!resolvedViaAimingOrOneUp) {
+    if (!fullOcclusionFix.combinedAction && !oneUpEliminatesFull) {
       fullOcclusionFix = resolveFullOcclusionFix({
         config,
         solution,
@@ -563,10 +564,10 @@ export function evaluateReticleFitCheck(
   let partialAdvisoryText: string | null = null;
   if (status === 'partial' && !oneUpAction) {
     const outerLabel = formatExactLength(metrics.poaInscribedOuterIn, config.units);
-    if (!layout.isOffsetZero && config.aimingMarkSize === 'standard') {
-      partialAdvisoryText = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel}); try Large or XL (25 yd+) aiming mark sizing for wider framing, or switch to an Offset Zero manually.`;
-    } else if (!layout.isOffsetZero && config.aimingMarkSize === 'large') {
-      partialAdvisoryText = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel}); try XL (25 yd+) aiming mark sizing for wider framing, or switch to an Offset Zero manually.`;
+    if (!layout.isOffsetZero && config.aimingMarkSize !== 'xl') {
+      const suggestedSizes =
+        config.aimingMarkSize === 'standard' ? 'Large or XL (25 yd+)' : 'XL (25 yd+)';
+      partialAdvisoryText = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel}); try ${suggestedSizes} aiming mark sizing for wider framing, or switch to an Offset Zero manually.`;
     } else {
       partialAdvisoryText = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel}); frame the diamond edges or switch to an Offset Zero manually if desired.`;
     }

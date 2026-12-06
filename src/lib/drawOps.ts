@@ -235,40 +235,32 @@ function emitEnlargedDirectAimingOps(opts: {
   const { outerRadiusIn, hollowRadiusIn, outerBracket } = poaGeom;
   const step = cell.gridStepIn;
 
-  // Keep the 2-PathOp diamond contract, then restore clipped grid continuity and band ticks on top.
   layers.aiming.push(...poaDiamondOps(cell, poaGeom, colors));
 
   const maxHollowIdx = Math.floor((hollowRadiusIn - 0.01) / step);
-  for (let i = -maxHollowIdx; i <= maxHollowIdx; i += 1) {
-    const dx = i * step;
-    const halfSpan = hollowRadiusIn - Math.abs(dx);
-    if (halfSpan <= 0.01) continue;
-    const isAxis = i === 0;
-    const isMajor = isAxis || i % majorStepSquares === 0;
+  const pushHollowGridLine = (axis: 'vertical' | 'horizontal', idx: number) => {
+    const offset = idx * step;
+    const halfSpan = hollowRadiusIn - Math.abs(offset);
+    if (halfSpan <= 0.01) return;
+    const isAxis = idx === 0;
+    const isMajor = isAxis || idx % majorStepSquares === 0;
     const stroke = isMajor ? colors.gridAxis : colors.gridLine;
     const width = isAxis ? pt(0.75) : isMajor ? pt(0.55) : pt(0.35);
-    const gx = cell.poaX + dx;
-    // Bottom-to-top vertical direction preserves 150 DPI Poppler AA parity.
-    layers.aiming.push({
-      kind: 'line',
-      x1: gx,
-      y1: cell.poaY + halfSpan,
-      x2: gx,
-      y2: cell.poaY - halfSpan,
-      stroke,
-      width,
-    });
-  }
-
-  for (let j = -maxHollowIdx; j <= maxHollowIdx; j += 1) {
-    const dy = j * step;
-    const halfSpan = hollowRadiusIn - Math.abs(dy);
-    if (halfSpan <= 0.01) continue;
-    const isAxis = j === 0;
-    const isMajor = isAxis || j % majorStepSquares === 0;
-    const stroke = isMajor ? colors.gridAxis : colors.gridLine;
-    const width = isAxis ? pt(0.75) : isMajor ? pt(0.55) : pt(0.35);
-    const gy = cell.poaY - dy;
+    if (axis === 'vertical') {
+      const gx = cell.poaX + offset;
+      // Bottom-to-top vertical direction preserves 150 DPI Poppler AA parity.
+      layers.aiming.push({
+        kind: 'line',
+        x1: gx,
+        y1: cell.poaY + halfSpan,
+        x2: gx,
+        y2: cell.poaY - halfSpan,
+        stroke,
+        width,
+      });
+      return;
+    }
+    const gy = cell.poaY - offset;
     layers.aiming.push({
       kind: 'line',
       x1: cell.poaX - halfSpan,
@@ -278,6 +270,13 @@ function emitEnlargedDirectAimingOps(opts: {
       stroke,
       width,
     });
+  };
+
+  for (let i = -maxHollowIdx; i <= maxHollowIdx; i += 1) {
+    pushHollowGridLine('vertical', i);
+  }
+  for (let j = -maxHollowIdx; j <= maxHollowIdx; j += 1) {
+    pushHollowGridLine('horizontal', j);
   }
 
   const maxBandStep = Math.floor((outerRadiusIn - 0.04) / step);
@@ -286,36 +285,52 @@ function emitEnlargedDirectAimingOps(opts: {
   const minBandSpan = 0.12;
   const tickWidth = pt(0.8);
 
-  const pushBandTickVertical = (x: number, segStart: number, segEnd: number) => {
+  const pushBandTick = (
+    axis: 'vertical' | 'horizontal',
+    fixedCoord: number,
+    segStart: number,
+    segEnd: number,
+  ) => {
     const span = segEnd - segStart;
     if (span < minBandSpan) return;
     const len = Math.min(maxTickLen, span - 2 * tickMargin);
     const mid = (segStart + segEnd) / 2;
-    layers.aiming.push({
-      kind: 'line',
-      x1: x,
-      y1: mid + len / 2,
-      x2: x,
-      y2: mid - len / 2,
-      stroke: colors.white,
-      width: tickWidth,
-    });
+    layers.aiming.push(
+      axis === 'vertical'
+        ? {
+            kind: 'line',
+            x1: fixedCoord,
+            y1: mid + len / 2,
+            x2: fixedCoord,
+            y2: mid - len / 2,
+            stroke: colors.white,
+            width: tickWidth,
+          }
+        : {
+            kind: 'line',
+            x1: mid - len / 2,
+            y1: fixedCoord,
+            x2: mid + len / 2,
+            y2: fixedCoord,
+            stroke: colors.white,
+            width: tickWidth,
+          },
+    );
   };
 
-  const pushBandTickHorizontal = (y: number, segStart: number, segEnd: number) => {
-    const span = segEnd - segStart;
-    if (span < minBandSpan) return;
-    const len = Math.min(maxTickLen, span - 2 * tickMargin);
-    const mid = (segStart + segEnd) / 2;
-    layers.aiming.push({
-      kind: 'line',
-      x1: mid - len / 2,
-      y1: y,
-      x2: mid + len / 2,
-      y2: y,
-      stroke: colors.white,
-      width: tickWidth,
-    });
+  const emitBandTicksForLine = (
+    axis: 'vertical' | 'horizontal',
+    fixedCoord: number,
+    centerCoord: number,
+    outerReach: number,
+    hollowReach: number,
+  ) => {
+    if (hollowReach > 0.01) {
+      pushBandTick(axis, fixedCoord, centerCoord - outerReach, centerCoord - hollowReach);
+      pushBandTick(axis, fixedCoord, centerCoord + hollowReach, centerCoord + outerReach);
+    } else {
+      pushBandTick(axis, fixedCoord, centerCoord - outerReach, centerCoord + outerReach);
+    }
   };
 
   for (let k = -maxBandStep; k <= maxBandStep; k += 1) {
@@ -324,22 +339,8 @@ function emitEnlargedDirectAimingOps(opts: {
     const absOff = Math.abs(offset);
     const outerReach = outerRadiusIn - absOff;
     const hollowReach = hollowRadiusIn - absOff;
-
-    const gx = cell.poaX + offset;
-    if (hollowReach > 0.01) {
-      pushBandTickVertical(gx, cell.poaY - outerReach, cell.poaY - hollowReach);
-      pushBandTickVertical(gx, cell.poaY + hollowReach, cell.poaY + outerReach);
-    } else {
-      pushBandTickVertical(gx, cell.poaY - outerReach, cell.poaY + outerReach);
-    }
-
-    const gy = cell.poaY - offset;
-    if (hollowReach > 0.01) {
-      pushBandTickHorizontal(gy, cell.poaX - outerReach, cell.poaX - hollowReach);
-      pushBandTickHorizontal(gy, cell.poaX + hollowReach, cell.poaX + outerReach);
-    } else {
-      pushBandTickHorizontal(gy, cell.poaX - outerReach, cell.poaX + outerReach);
-    }
+    emitBandTicksForLine('vertical', cell.poaX + offset, cell.poaY, outerReach, hollowReach);
+    emitBandTicksForLine('horizontal', cell.poaY - offset, cell.poaX, outerReach, hollowReach);
   }
 
   if (outerBracket) {
