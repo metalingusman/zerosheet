@@ -12,6 +12,8 @@ export type ClickUnit = 'moa' | 'mrad';
 
 export type TargetTemplateId = 'classic-diamond' | 'click-calibrated';
 
+export type AimingMarkSize = 'standard' | 'large' | 'xl';
+
 export interface ClickGridSpec {
   /** Physical size of 1 optic click at the active shooting distance, in inches */
   singleClickIn: number;
@@ -92,6 +94,8 @@ export interface TargetConfig {
   clickValueId: string;
   /** Selected target template ID */
   templateId: TargetTemplateId;
+  /** Printed Direct Zero aiming-mark size preset */
+  aimingMarkSize: AimingMarkSize;
   /** Paper size */
   paperSize: PaperSizeId;
   /** Number of target zones on the sheet */

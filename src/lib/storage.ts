@@ -151,6 +151,13 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
   if (merged.colorMode !== 'bw' && merged.colorMode !== 'color') {
     merged.colorMode = 'bw';
   }
+  if (
+    merged.aimingMarkSize !== 'standard' &&
+    merged.aimingMarkSize !== 'large' &&
+    merged.aimingMarkSize !== 'xl'
+  ) {
+    merged.aimingMarkSize = 'standard';
+  }
 
   // Resolve effective template before defaulting invalid clickValueId
   const rawClickValueId = merged.clickValueId;
@@ -231,6 +238,9 @@ export function encodeConfigToQuery(config: TargetConfig): string {
   if (config.templateId !== DEFAULT_TEMPLATE_ID) {
     params.set('tpl', config.templateId);
   }
+  if (config.aimingMarkSize !== 'standard') {
+    params.set('am', config.aimingMarkSize);
+  }
   params.set('ht', config.includeHoldoverTable ? '1' : '0');
   params.set(
     'hd',
@@ -286,6 +296,7 @@ export function decodeConfigFromQuery(
   if (params.has('lm')) partial.layoutMode = params.get('lm') as TargetConfig['layoutMode'];
   if (params.has('cm')) partial.colorMode = params.get('cm') as TargetConfig['colorMode'];
   if (params.has('tpl')) partial.templateId = params.get('tpl') as TargetConfig['templateId'];
+  if (params.has('am')) partial.aimingMarkSize = params.get('am') as TargetConfig['aimingMarkSize'];
   if (params.has('ht')) partial.includeHoldoverTable = params.get('ht') !== '0';
   if (params.has('hd')) {
     const hdStr = params.get('hd') ?? '';

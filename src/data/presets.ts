@@ -289,6 +289,7 @@ export const DEFAULT_CONFIG: TargetConfig = {
   sightHeightIn: 0.95,
   clickValueId: '1-moa',
   templateId: 'classic-diamond',
+  aimingMarkSize: 'standard',
   paperSize: 'letter',
   layoutMode: 'single',
   colorMode: 'bw',
