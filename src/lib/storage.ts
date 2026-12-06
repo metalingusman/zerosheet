@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG, findAmmoPreset, findSightPreset } from '../data/presets';
 import type { AmmoPreset, BackupPayload, SavedProfile, TargetConfig } from '../types/target';
+import { PISTOL_CANONICAL_BOUNDS, clampToBound, type NumericBound } from './displayScale';
 import {
   DEFAULT_TEMPLATE_ID,
   isValidClickValueId,
@@ -52,7 +53,15 @@ export function sanitizeCustomLoad(raw: unknown): AmmoPreset | null {
   const mv = Number(obj.muzzleVelocityFps);
   const bc = Number(obj.bcG1);
 
-  if (!caliber || !Number.isFinite(grain) || grain < 15 || grain > 500) return null;
+  const { bulletWeightGr, muzzleVelocityFps, bcG1 } = PISTOL_CANONICAL_BOUNDS;
+  if (
+    !caliber ||
+    !Number.isFinite(grain) ||
+    grain < bulletWeightGr.min ||
+    grain > bulletWeightGr.max
+  ) {
+    return null;
+  }
 
   return {
     id:
@@ -62,8 +71,8 @@ export function sanitizeCustomLoad(raw: unknown): AmmoPreset | null {
     caliber,
     label: label || `${caliber} — ${Math.round(grain)} gr`,
     grain: Math.round(grain * 10) / 10,
-    muzzleVelocityFps: clampNum(mv, 300, 3500, 1100),
-    bcG1: clampNum(bc, 0.03, 1.5, 0.145),
+    muzzleVelocityFps: clampNum(mv, muzzleVelocityFps, 1100),
+    bcG1: clampNum(bc, bcG1, 0.145),
     compactDescriptor:
       typeof obj.compactDescriptor === 'string' ? obj.compactDescriptor.trim().slice(0, 24) : '',
     isCustom: true,
@@ -153,12 +162,22 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
     merged.clickValueId = DEFAULT_CONFIG.clickValueId;
   }
 
-  merged.zeroDistanceYds = clampNum(merged.zeroDistanceYds, 1, 150, 15);
-  merged.targetDistanceYds = clampNum(merged.targetDistanceYds, 1, 150, 10);
-  merged.muzzleVelocityFps = clampNum(merged.muzzleVelocityFps, 300, 3500, 1150);
-  merged.bcG1 = clampNum(merged.bcG1, 0.03, 1.5, 0.145);
-  merged.bulletWeightGr = clampNum(merged.bulletWeightGr, 15, 500, 124);
-  merged.sightHeightIn = clampNum(merged.sightHeightIn, 0.2, 3.5, 0.95);
+  const {
+    zeroDistanceYds,
+    targetDistanceYds,
+    holdoverDistanceYds,
+    muzzleVelocityFps,
+    bcG1,
+    bulletWeightGr,
+    sightHeightIn,
+  } = PISTOL_CANONICAL_BOUNDS;
+
+  merged.zeroDistanceYds = clampNum(merged.zeroDistanceYds, zeroDistanceYds, 15);
+  merged.targetDistanceYds = clampNum(merged.targetDistanceYds, targetDistanceYds, 10);
+  merged.muzzleVelocityFps = clampNum(merged.muzzleVelocityFps, muzzleVelocityFps, 1150);
+  merged.bcG1 = clampNum(merged.bcG1, bcG1, 0.145);
+  merged.bulletWeightGr = clampNum(merged.bulletWeightGr, bulletWeightGr, 124);
+  merged.sightHeightIn = clampNum(merged.sightHeightIn, sightHeightIn, 0.95);
   merged.loadDescriptor =
     typeof merged.loadDescriptor === 'string' ? merged.loadDescriptor.trim().slice(0, 24) : '';
 
@@ -167,7 +186,10 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
   } else {
     merged.holdoverDistancesYds = merged.holdoverDistancesYds
       .map((d) => Number(d))
-      .filter((d) => Number.isFinite(d) && d >= 1 && d <= 200);
+      .filter(
+        (d) =>
+          Number.isFinite(d) && d >= holdoverDistanceYds.min && d <= holdoverDistanceYds.max
+      );
     if (merged.holdoverDistancesYds.length === 0) {
       merged.holdoverDistancesYds = [...DEFAULT_CONFIG.holdoverDistancesYds];
     }
@@ -176,10 +198,10 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
   return merged;
 }
 
-function clampNum(val: unknown, min: number, max: number, fallback: number): number {
+function clampNum(val: unknown, bound: NumericBound, fallback: number): number {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, n));
+  return clampToBound(n, bound);
 }
 
 /**

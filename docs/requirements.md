@@ -15,7 +15,7 @@ It is designed for everyday pistol shooters—both casual range shooters (who kn
 ## 2. Functional Requirements (v1)
 
 ### 2.1 Zeroing Modes
-- **FR-1 Direct Zeroing**: Generate a target where Point of Aim equals Point of Impact (`POA = POI`) at the user's chosen zero distance (quick presets `7`, `10`, `15`, `25` plus arbitrary input from `1` to `150`).
+- **FR-1 Direct Zeroing**: Generate a target where Point of Aim equals Point of Impact (`POA = POI`) at the user's chosen zero distance (quick presets `7`, `10`, `15`, `25` plus arbitrary input from `1` to `150` in Imperial or `1` to `135` m on Metric user edits inside the canonical `150 yd` limit).
 - **FR-2 Offset (Reduced-Distance) Zeroing**: Allow the user to specify a desired zero distance `Z` and a different shooting/range distance `T` (e.g., zero for `25 yd` while shooting on a `10 yd` indoor lane). The target must print distinct **POA** (aim point) and **POI** (shifted impact zone) markers separated by the exact physical vertical offset `y(T)` calculated by the ballistic solver.
 - **FR-3 Offset Overflow Guard**: If an extreme zero/target combination exceeds the physical grid height of the selected layout (e.g., `4-up`), clamp visual rendering cleanly inside the grid and display an explicit warning advising the user to switch to `Single` layout or `11×17"` paper.
 
@@ -40,7 +40,7 @@ It is designed for everyday pistol shooters—both casual range shooters (who kn
   - High-contrast aiming geometry engineered so red/green optic dots do not wash out (hollow white center inside solid diamond frame, alignment wings, `1"` and `2"` reference rings in direct mode; distinct POA diamond + double-ring POI target + leader callouts in offset mode).
   - Click-adjustment key (`1 grid square = X clicks @ Y distance` or click-grid calibration key) and quick adjustment reminder (`Hitting LOW? Dial UP`) when optic clicks are enabled.
 - **FR-11 Sheet Customization**:
-  - Units: Imperial default (`yd`, `in`, `fps`, `MOA`) with Metric toggle (`m`, `cm`/`mm`, `m/s`, `MRAD`).
+  - Units: Imperial default (`yd`, `in`, `fps`, `MOA`) with Metric toggle (`m`, `cm`/`mm`, `m/s`, `MRAD`) that preserves physical zero/target distances, optic click presets, carried-over values, and any user-customized holdover distances (swapping only unmodified default ladders cleanly).
   - Paper sizes: US Letter (`8.5 × 11"`), A4 (`210 × 297 mm`), and Ledger/Tabloid (`11 × 17"`).
   - Target layouts: `Single`, `2-Up`, and `4-Up`.
   - Color modes: Printer-friendly **B&W** default and **High-Vis Cyan/Amber** color mode (avoiding red to preserve red-dot visibility).
@@ -50,8 +50,8 @@ It is designed for everyday pistol shooters—both casual range shooters (who kn
 
 ### 2.4 Interactive Web UI, Persistence & Portability
 - **FR-13 Live 1:1 Target Preview**: Render a live SVG preview powered by the exact same layout engine as the PDF generator so visual changes update instantaneously with WYSIWYG parity.
-- **FR-14 Interactive Trajectory Chart**: Plot bullet path vs. line of sight with zero-crossing and offset-target markers plus pointer hover inspection showing POI offset, hold instruction, and velocity at any distance.
-- **FR-15 Customizable Holdover Table**: Display smart pistol defaults (`3, 5, 7, 10, 15, 25, 50` yd/m) with inline add/remove/reset controls that immediately update both the UI table and the printed PDF footer.
+- **FR-14 Interactive Trajectory Chart**: Plot bullet path vs. line of sight with zero-crossing and offset-target markers, scaled to round display-unit X-axis intervals (`10`/`20` `yd` or `m`, minimum `50`-unit span), plus pointer hover inspection showing POI offset, hold instruction, and velocity at any distance.
+- **FR-15 Customizable Holdover Table**: Display smart pistol defaults (`3, 5, 7, 10, 15, 25, 50` in the active unit) with inline add/remove/reset controls (`1–200 yd` Imperial, `1–180 m` Metric) that immediately update both the UI table and the printed PDF footer.
 - **FR-16 Saved Pistol Profiles**: Save, load, and delete named pistol configurations in `localStorage`, plus automatic restoration of the last active configuration.
 - **FR-17 Shareable URLs**: Encode the complete target configuration (including selected template, custom velocity, BC, and compact load descriptor) into URL query parameters for bookmarking and sharing, safely falling back to Classic Diamond Grid when a shared config has a missing/unknown template or pairs Click-Calibrated Grid with Iron Sights.
 - **FR-18 Portable JSON Backup & Restore**: Export both **Custom Ammo Loads** and **Saved Pistol Profiles** into a single versioned `.json` file, and import backups on another browser or computer with **Merge (skip duplicates)** or **Replace** modes and schema validation.

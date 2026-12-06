@@ -158,4 +158,31 @@ describe('Storage, URL Codec, and Backup Export/Import', () => {
     expect(directSanitized.templateId).toBe('classic-diamond');
     expect(directSanitized.clickValueId).toBe('none');
   });
+
+  it('enforces canonical pistol bounds cleanly in sanitizeConfig and custom-load parsing', () => {
+    const clamped = sanitizeConfig({
+      zeroDistanceYds: 500,
+      targetDistanceYds: 0,
+      muzzleVelocityFps: 5000,
+      bcG1: 2.5,
+      bulletWeightGr: 999,
+      sightHeightIn: 10,
+      holdoverDistancesYds: [0.5, 10, 200, 250],
+    });
+    expect(clamped.zeroDistanceYds).toBe(150);
+    expect(clamped.targetDistanceYds).toBe(1);
+    expect(clamped.muzzleVelocityFps).toBe(3500);
+    expect(clamped.bcG1).toBe(1.5);
+    expect(clamped.bulletWeightGr).toBe(500);
+    expect(clamped.sightHeightIn).toBe(3.5);
+    expect(clamped.holdoverDistancesYds).toEqual([10, 200]);
+
+    const customHighBc = buildCustomAmmoPreset({
+      caliber: '9mm Luger',
+      grain: 124,
+      muzzleVelocityFps: 1200,
+      bcG1: 1.25,
+    });
+    expect(customHighBc.bcG1).toBe(1.25);
+  });
 });

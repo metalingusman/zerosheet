@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../data/presets';
 import { solveBallistics } from './ballistics';
+import { metersToYds } from './units';
 
 describe('G1 Pistol External Ballistics Engine', () => {
   it('zeroes accurately at the specified zero distance (direct mode)', () => {
@@ -133,5 +134,30 @@ describe('G1 Pistol External Ballistics Engine', () => {
     });
 
     expect(sol45.holdovers[0].poiOffsetIn).toBeLessThan(sol9.holdovers[0].poiOffsetIn);
+  });
+
+  it('samples Metric trajectory curves to a 50 m floor and round meter tick bounds without altering holdovers', () => {
+    const shortMetric = solveBallistics({
+      ...DEFAULT_CONFIG,
+      units: 'metric',
+      zeroDistanceYds: metersToYds(15),
+      holdoverDistancesYds: [5, 10, 25].map((m) => metersToYds(m)),
+    });
+    expect(shortMetric.curve[shortMetric.curve.length - 1].distanceYds).toBeCloseTo(
+      metersToYds(50),
+      4
+    );
+
+    const sixtyMetric = solveBallistics({
+      ...DEFAULT_CONFIG,
+      units: 'metric',
+      zeroDistanceYds: metersToYds(25),
+      holdoverDistancesYds: [10, 25, 60].map((m) => metersToYds(m)),
+    });
+    expect(sixtyMetric.curve[sixtyMetric.curve.length - 1].distanceYds).toBeCloseTo(
+      metersToYds(60),
+      4
+    );
+    expect(sixtyMetric.holdovers[2].distanceYds).toBeCloseTo(metersToYds(60), 4);
   });
 });
