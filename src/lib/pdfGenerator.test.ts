@@ -4,6 +4,7 @@ import { DEFAULT_CONFIG } from '../data/presets';
 import { solveBallistics } from './ballistics';
 import { snapshotPdf } from './goldens/pdfStream';
 import { generateTargetPdf, sanitizePdfText } from './pdfGenerator';
+import { computeAltShiftBinding } from './storage';
 import { computeTargetLayout, type TargetCell } from './targetLayout';
 import type { TargetConfig } from '../types/target';
 
@@ -373,5 +374,148 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     expect(xlInstr).toContain('115.2');
     expect(xlInstr).toContain('39.6');
     expect(standardBytes.byteLength).toBeGreaterThan(1500);
+  });
+
+  it('generates Alt Ammo Pure G1 PDF without click dial row and includes barrel-time caveat', async () => {
+    const cfg: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 10,
+      ammoPresetId: '9mm-135-csj',
+      muzzleVelocityFps: 1125,
+      bcG1: 0.145,
+      bulletWeightGr: 135,
+      caliberLabel: '9mm Luger',
+      loadDescriptor: 'FN CSJ',
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+      clickValueId: '1-moa',
+    };
+    const sol = solveBallistics(cfg);
+    const layout = computeTargetLayout(cfg, sol);
+    expect(layout.header.modeBadge).toContain('PURE G1');
+    expect(layout.footerTable.hasClicks).toBe(false);
+    expect(layout.footerTable.summaryLine).toContain('withheld until shift measured');
+    expect(layout.instructionBanner.secondaryText).toContain('clicks withheld');
+
+    const bytes = await generateTargetPdf(cfg, sol);
+    const parsed = await PDFDocument.load(bytes);
+    expect(parsed.getPage(0).getWidth()).toBeCloseTo(612, 1);
+    const instr = (await snapshotPdf(bytes)).objects.flatMap((o) => o.instructions);
+    const labels = extractPdfTextDraws(instr).map((t) => t.text);
+    expect(labels.some((t) => t.includes('PURE G1'))).toBe(true);
+    expect(labels.some((t) => t.startsWith('Zeroed: 9mm Luger 135gr'))).toBe(true);
+    expect(labels.some((t) => t.startsWith('Shooting: 9mm Luger 100gr'))).toBe(true);
+    expect(labels).not.toContain('DIAL (U/D)');
+  });
+
+  it('generates Alt Ammo Measured 2D PDF with stacked V/H footer cells, RTZ summary, and hidden-footer banner clicks', async () => {
+    const baseMeasured: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      ammoPresetId: '9mm-135-csj',
+      muzzleVelocityFps: 1125,
+      bcG1: 0.145,
+      bulletWeightGr: 135,
+      caliberLabel: '9mm Luger',
+      loadDescriptor: 'FN CSJ',
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+      clickValueId: '1-moa',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -1.25,
+      altMeasuredWindIn: 0.45,
+    };
+    baseMeasured.altShiftBinding = computeAltShiftBinding(baseMeasured);
+
+    const sol = solveBallistics(baseMeasured);
+    const layout = computeTargetLayout(baseMeasured, sol);
+    expect(layout.isAltAmmo).toBe(true);
+    expect(layout.footerTable.hasClicks).toBe(true);
+    expect(layout.footerTable.hasWindage).toBe(true);
+    expect(layout.footerTable.summaryLine).toContain('RTZ from 15 yd (Measured) to 25 yd primary zero');
+    expect(layout.cells[0].poiX).toBeGreaterThan(layout.cells[0].poaX);
+    expect(layout.cells[0].poiY).toBeGreaterThan(layout.cells[0].poaY);
+
+    const bytes = await generateTargetPdf(baseMeasured, sol);
+    const instr = (await snapshotPdf(bytes)).objects.flatMap((o) => o.instructions);
+    const labels = extractPdfTextDraws(instr).map((t) => t.text);
+    expect(labels).toContain('ALT POI (V/H)');
+    expect(labels).toContain('DIAL (V/H)');
+    expect(labels.some((t) => t.startsWith('ALT POI (1.25" LOW, 0.45" R)'))).toBe(true);
+    expect(labels.some((t) => t.startsWith('RTZ from 15 yd (Measured)'))).toBe(true);
+
+    // Hidden footer table surfaces click & RTZ adjustments directly in instruction banner
+    const hiddenFooterCfg: TargetConfig = { ...baseMeasured, includeHoldoverTable: false };
+    const hiddenLayout = computeTargetLayout(hiddenFooterCfg, sol);
+    expect(hiddenLayout.footerTable.visible).toBe(false);
+    expect(hiddenLayout.instructionBanner.tertiaryText).toContain('Dial for alt:');
+    expect(hiddenLayout.instructionBanner.tertiaryText).toContain('RTZ to 25 yd primary zero:');
+  });
+
+  it('clamps oversized Alt Ammo 2D separation proportionally with [CLAMPED - NOT TO SCALE] and keeps A4 text within width', async () => {
+    const bigShiftCfg: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      units: 'metric',
+      paperSize: 'a4',
+      layoutMode: 'four-up',
+      templateId: 'click-calibrated',
+      clickValueId: '0.1-mrad',
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25 / 0.9144,
+      altTargetDistanceYds: 15 / 0.9144,
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+      altTestDistanceYds: 15 / 0.9144,
+      altMeasuredElevIn: -6,
+      altMeasuredWindIn: 4,
+    };
+    bigShiftCfg.altShiftBinding = computeAltShiftBinding(bigShiftCfg);
+    const sol = solveBallistics(bigShiftCfg);
+    const layout = computeTargetLayout(bigShiftCfg, sol);
+    expect(layout.offsetExceedsGrid).toBe(true);
+    expect(layout.instructionBanner.primaryText).toContain('[CLAMPED - NOT TO SCALE]');
+
+    // Preserve true ray direction vector (dx / dy ratio preserved on clamp)
+    const cell = layout.cells[0];
+    const drawnDx = cell.poiX - cell.poaX;
+    const drawnDy = cell.poaY - cell.poiY; // positive = HIGH, negative = LOW
+    expect(drawnDx / drawnDy).toBeCloseTo(
+      sol.altSolution!.shootingWindageOffsetIn / sol.altSolution!.shootingPoiOffsetIn,
+      4,
+    );
+
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const lines = [
+      { text: layout.header.subtitle, font, size: 7.8, maxW: layout.header.width * 72 },
+      { text: layout.header.secondarySubtitle ?? '', font, size: 7.8, maxW: layout.header.width * 72 },
+      { text: layout.instructionBanner.primaryText, font: bold, size: 8.2, maxW: layout.instructionBanner.width * 72 - 16 },
+      { text: layout.instructionBanner.secondaryText, font, size: 7.4, maxW: layout.instructionBanner.width * 72 - 16 },
+      { text: layout.footerTable.summaryLine ?? '', font: bold, size: 7.0, maxW: layout.footerTable.width * 72 },
+    ];
+    for (const item of lines) {
+      const sanitized = sanitizePdfText(item.text);
+      expect(item.font.widthOfTextAtSize(sanitized, item.size)).toBeLessThan(item.maxW);
+    }
+
+    const bytes = await generateTargetPdf(bigShiftCfg, sol);
+    expect(bytes.byteLength).toBeGreaterThan(1500);
   });
 });

@@ -493,4 +493,70 @@ test.describe('ZeroSheet built app smoke', () => {
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test('supports Alt Ammo Pure G1 -> Measured 2D shift -> bound invalidation, preserves Direct XL mark, and exports lazy PDF', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors, assetJsUrls, readAssetJsBodies } = attachTrackers(page);
+
+    await page.goto('/');
+
+    // Save XL aiming mark in Direct mode, then verify Alt Ammo locks UI selector and restores XL on return
+    await page.locator('input[name="aimingMarkSize"][value="xl"]').check();
+    await page.getByRole('radio', { name: /Alt Ammo/i }).check();
+
+    const previewSvg = page.locator('svg[role="img"][aria-label^="Live 1-to-1 preview of"]');
+    await expect(previewSvg).toHaveAttribute('aria-label', /ALT AMMO @ 10 YD.*PURE G1/);
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeDisabled();
+    await expect(page.locator('#aiming-mark-size-note')).toContainText('Alt Ammo prints the Standard diamond');
+
+    // Pure G1 holds clicks & hides MPBR
+    const chartSection = page.locator('section[aria-labelledby="trajectory-heading"]');
+    await expect(chartSection.getByRole('button', { name: /MPBR Zero Advisor/i })).toHaveCount(0);
+    await expect(chartSection.locator('[data-zeroed-comparison-curve="true"]')).toHaveCount(1);
+
+    const holdoverSection = page.locator('section[aria-labelledby="holdover-table-heading"]');
+    await expect(holdoverSection).toContainText('Primary Zero');
+    await expect(holdoverSection).toContainText('— (confirm live)');
+
+    // Enter a measured 2D shift -> switches badge to Measured and unlocks RTZ summary bar
+    await page.locator('#alt-target-distance').fill('15');
+    await page.locator('#alt-test-distance').fill('15');
+    await page.locator('#alt-measured-elev').fill('-1.25');
+    await page.locator('#alt-measured-wind').fill('+0.4');
+    await page.locator('#alt-measured-wind').blur();
+
+    await expect(previewSvg).toHaveAttribute('aria-label', /ALT AMMO @ 15 YD.*MEASURED/);
+    await expect(holdoverSection).toContainText('Return to 15 yd Primary Zero');
+    await expect(holdoverSection).not.toContainText('— (confirm live)');
+
+    // Bound-field change (zero distance) clears stale measured shift with dismissible role="status" notice
+    await page.locator('#zero-distance').fill('25');
+    await expect(page.getByText(/Cleared measured shift because load, zero distance, or sight height changed/)).toBeVisible();
+    await expect(previewSvg).toHaveAttribute('aria-label', /PURE G1/);
+    await expect(page.locator('#alt-measured-elev')).toHaveValue('');
+    await expect(page.locator('#alt-measured-wind')).toHaveValue('');
+
+    // Verify Direct XL returns intact when switching back, then return to Alt Ammo and export lazy PDF
+    await page.getByRole('radio', { name: /Direct Zero/i }).check();
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeEnabled();
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeChecked();
+
+    await page.getByRole('radio', { name: /Alt Ammo/i }).check();
+    const initialBodies = await readAssetJsBodies();
+    expect([...initialBodies.values()].some((body) => PDF_LIB_BUNDLE_MARKERS.test(body))).toBe(false);
+
+    const preClickAssets = new Set(assetJsUrls);
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('banner').getByRole('button', { name: 'Download PDF' }).click();
+    const download = await downloadPromise;
+    await expectDownloadedPdfDimensions(download, 612, 792);
+
+    const postClickBodies = await readAssetJsBodies();
+    const newlyLoaded = [...postClickBodies.entries()].filter(([url]) => !preClickAssets.has(url));
+    expect(newlyLoaded.some(([, body]) => PDF_LIB_BUNDLE_MARKERS.test(body))).toBe(true);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });

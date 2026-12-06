@@ -72,12 +72,13 @@ export function diamondPoints(radiusIn: number): Array<[number, number]> {
  */
 export function computePoaDiamondGeometry(
   cell: Pick<TargetCell, 'symbolScale' | 'poaY' | 'poiY'> &
-    Partial<Pick<TargetCell, 'width' | 'height'>>,
+    Partial<Pick<TargetCell, 'width' | 'height' | 'poaX' | 'poiX'>>,
   isOffsetZero: boolean,
   aimingMarkSize: AimingMarkSize = 'standard',
 ): PoaDiamondGeometry {
   const s = cell.symbolScale;
-  const compactOffset = isOffsetZero && Math.abs(cell.poiY - cell.poaY) < COMPACT_OFFSET_SEPARATION_IN;
+  const separation = Math.hypot((cell.poiX ?? 0) - (cell.poaX ?? 0), cell.poiY - cell.poaY);
+  const compactOffset = isOffsetZero && separation < COMPACT_OFFSET_SEPARATION_IN;
   const offsetScale = compactOffset ? s * COMPACT_OFFSET_SCALE_FACTOR : s;
 
   let effectiveAimingMarkSize: AimingMarkSize = 'standard';

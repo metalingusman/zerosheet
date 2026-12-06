@@ -6,7 +6,20 @@ export type TargetLayoutMode = 'single' | 'two-up' | 'four-up';
 
 export type ColorMode = 'bw' | 'color';
 
-export type ZeroMode = 'direct' | 'offset';
+export type ZeroMode = 'direct' | 'offset' | 'alt-ammo';
+
+export type AltPredictionBasis = 'pure-g1' | 'measured' | 'extrapolated';
+
+export interface AltAmmoShiftBinding {
+  readonly zeroPresetId: string;
+  readonly zeroCaliber: string;
+  readonly zeroGrain: number;
+  readonly zeroDistanceYds: number;
+  readonly altPresetId: string;
+  readonly altCaliber: string;
+  readonly altGrain: number;
+  readonly sightHeightIn: number;
+}
 
 export type ClickUnit = 'moa' | 'mrad';
 
@@ -39,6 +52,8 @@ export interface AmmoPreset {
   compactDescriptor?: string;
   /** True for user-created custom loads persisted in localStorage */
   isCustom?: boolean;
+  /** True for sintered/frangible loads excluded from standard lead-core interpolation */
+  isFrangible?: boolean;
   /** Structured profile metadata for custom loads */
   bulletProfileId?: string;
   bulletProfileLabel?: string;
@@ -106,6 +121,28 @@ export interface TargetConfig {
   includeHoldoverTable: boolean;
   /** Distances (in yards internally) for the holdover table */
   holdoverDistancesYds: number[];
+  /** Shooting distance in yards used when zeroMode === 'alt-ammo' */
+  altTargetDistanceYds?: number;
+  /** Alternate ammo preset ID (built-in or custom) used in Alt Ammo mode */
+  altAmmoPresetId?: string;
+  /** Alternate load effective muzzle velocity in fps */
+  altMuzzleVelocityFps?: number;
+  /** Alternate load effective G1 ballistic coefficient */
+  altBcG1?: number;
+  /** Alternate load bullet weight in grains */
+  altBulletWeightGr?: number;
+  /** Alternate load caliber display label */
+  altCaliberLabel?: string;
+  /** Alternate load compact descriptor */
+  altLoadDescriptor?: string;
+  /** Optional one-time measured shift test distance in yards */
+  altTestDistanceYds?: number;
+  /** Optional measured vertical shift relative to POA in inches (+ = high, - = low) */
+  altMeasuredElevIn?: number | null;
+  /** Optional measured horizontal shift relative to POA in inches (+ = right, - = left) */
+  altMeasuredWindIn?: number | null;
+  /** Binding fingerprint validating stored measured shift against current pairing */
+  altShiftBinding?: AltAmmoShiftBinding;
 }
 
 export interface TrajectoryPoint {
@@ -131,6 +168,48 @@ export interface HoldoverRow extends TrajectoryPoint {
   clicksToZero: number | null;
 }
 
+export interface AltTrajectoryPoint extends TrajectoryPoint {
+  /** Horizontal offset relative to POA in inches (+ = right, - = left) */
+  windageOffsetIn: number;
+  /** Horizontal angular offset in MOA (+ = right, - = left) */
+  windageMoa: number;
+  /** Horizontal angular offset in MRAD (+ = right, - = left) */
+  windageMrad: number;
+}
+
+export interface AltHoldoverRow extends HoldoverRow {
+  windageOffsetIn: number;
+  windageMoa: number;
+  windageMrad: number;
+  /** Horizontal clicks to zero (+ = dial RIGHT, - = dial LEFT; null if clicks disabled or Pure G1) */
+  windageClicksToZero: number | null;
+  /** True when this distance is projected past canonical measured range limits */
+  isExtrapolated: boolean;
+}
+
+export interface AltAmmoSolution {
+  basis: AltPredictionBasis;
+  hasMeasuredShift: boolean;
+  testDistanceYds: number | null;
+  shootingDistanceYds: number;
+  shootingPoiOffsetIn: number;
+  shootingWindageOffsetIn: number;
+  shootingElevClicks: number | null;
+  shootingWindClicks: number | null;
+  rtzElevClicks: number | null;
+  rtzWindClicks: number | null;
+  shootingExtrapolated: boolean;
+  /** Zeroed load baseline curve on the shared chart axis */
+  zeroCurve: TrajectoryPoint[];
+  /** Alternate load trajectory curve on the shared chart axis */
+  altCurve: AltTrajectoryPoint[];
+  /** Alternate load holdover ladder */
+  altHoldovers: AltHoldoverRow[];
+  altMaxOrdinateIn: number;
+  altMaxOrdinateDistYds: number;
+  altSecondaryZeroYds: number | null;
+}
+
 export interface BallisticSolution {
   boreAngleRad: number;
   /** Offset at the shooting target distance in inches (0 for direct zeroing) */
@@ -148,6 +227,8 @@ export interface BallisticSolution {
   clicksPerGridSquare: number | null;
   /** Grid square physical size in inches (1.0 in imperial, 25mm = 0.98425 in metric) */
   gridSquareSizeIn: number;
+  /** Alternate ammo prediction details when config.zeroMode === 'alt-ammo' */
+  altSolution?: AltAmmoSolution;
 }
 
 export interface SavedProfile {

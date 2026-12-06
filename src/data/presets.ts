@@ -31,8 +31,11 @@ export interface BulletOption {
   id: string;
   label: string;
   short: string;
-  /** Relative G1 BC drag factor (only used on bullet profiles) */
+  /** Relative G1 BC drag factor */
   bcFactor?: number;
+  /** Relative muzzle velocity factor */
+  mvFactor?: number;
+  isFrangible?: boolean;
 }
 
 export const BULLET_PROFILES: BulletOption[] = [
@@ -54,10 +57,29 @@ export const JACKET_TYPES: BulletOption[] = [
   { id: 'pc', label: 'Polymer-Coated Lead', short: 'PC' },
   { id: 'lead', label: 'Uncoated Lead', short: 'LRN' },
   { id: 'sc', label: 'Solid Copper / Monolithic', short: 'SC' },
+  {
+    id: 'frn',
+    label: 'Frangible (Sintered)',
+    short: 'FRN',
+    bcFactor: 0.9,
+    mvFactor: 1.02,
+    isFrangible: true,
+  },
 ];
 
 export const AMMO_PRESETS: AmmoPreset[] = [
   // 9mm Luger
+  {
+    id: '9mm-100-frn',
+    caliber: '9mm Luger',
+    label: '9mm Luger — 100 gr Frangible (FN)',
+    grain: 100,
+    muzzleVelocityFps: 1250,
+    bcG1: 0.11,
+    compactDescriptor: 'FN FRN',
+    isFrangible: true,
+    notes: 'Lead-free sintered frangible steel-match load (4"–4.5" barrel)',
+  },
   {
     id: '9mm-115',
     caliber: '9mm Luger',
@@ -323,6 +345,19 @@ export const DEFAULT_CONFIG: TargetConfig = {
   includeHoldoverTable: true,
   holdoverDistancesYds: [...DEFAULT_HOLDOVER_DISTANCES_YDS],
 };
+
+export const DEFAULT_ALT_AMMO_FIELDS = {
+  altTargetDistanceYds: 10,
+  altAmmoPresetId: '9mm-100-frn',
+  altMuzzleVelocityFps: 1250,
+  altBcG1: 0.11,
+  altBulletWeightGr: 100,
+  altCaliberLabel: '9mm Luger',
+  altLoadDescriptor: 'FN FRN',
+  altTestDistanceYds: 15,
+  altMeasuredElevIn: null,
+  altMeasuredWindIn: null,
+} as const;
 
 export function findAmmoPreset(id: string, customLoads: AmmoPreset[] = []): AmmoPreset | undefined {
   return customLoads.find((p) => p.id === id) ?? AMMO_PRESETS.find((p) => p.id === id);

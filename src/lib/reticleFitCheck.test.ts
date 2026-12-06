@@ -9,6 +9,7 @@ import {
   ironBladeSubtensionIn,
   moaSubtensionIn,
 } from './reticleFitCheck';
+import { computeAltShiftBinding } from './storage';
 import { computeTargetLayout } from './targetLayout';
 import { metersToYds } from './units';
 
@@ -338,5 +339,83 @@ describe('reticleFitCheck', () => {
     const afterApply = evaluate({ ...config, ...fit.offsetAction!.patch }, 'dot-3.25');
     expect(afterApply.layout.isOffsetZero).toBe(true);
     expect(afterApply.fit.status).not.toBe('full');
+  });
+
+  it('uses altTargetDistanceYds, locks Standard mark size (even with XL saved), and never switches zeroMode in Alt Ammo', () => {
+    const baseAlt: Partial<TargetConfig> = {
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 15,
+      targetDistanceYds: 15,
+      altTargetDistanceYds: 30,
+      aimingMarkSize: 'xl',
+      layoutMode: 'four-up',
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+    };
+
+    const res = evaluate(baseAlt, 'dot-6');
+    // Uses altTargetDistanceYds (30 yd) rather than zeroDistanceYds (15 yd)
+    expect(res.fit.shootingDistYds).toBe(30);
+    expect(res.fit.primaryWidthIn).toBeCloseTo(moaSubtensionIn(6, 30), 6);
+    // Locks diamond geometry to Standard even though aimingMarkSize is 'xl'
+    expect(res.fit.poaOuterTipIn).toBeLessThan(0.8);
+    expect(res.fit.aimingMarkAction).toBeNull();
+    expect(res.fit.status).toBe('full');
+
+    // Candidate search allows altTargetDistanceYds > zeroDistanceYds and finds a fix without touching zeroMode
+    const fix = res.fit.offsetAction ?? res.fit.combinedAction;
+    expect(fix).not.toBeNull();
+    expect(fix!.patch.zeroMode).toBeUndefined();
+    expect(fix!.patch.altTargetDistanceYds).toBeDefined();
+    expect(fix!.patch.altTargetDistanceYds!).toBeLessThan(30);
+
+    const applied = evaluate({ ...res.config, ...fix!.patch }, 'dot-6');
+    expect(applied.config.zeroMode).toBe('alt-ammo');
+    expect(applied.config.aimingMarkSize).toBe('xl');
+    expect(applied.fit.status).not.toBe('full');
+  });
+
+  it('skips Alt Ammo distance candidates that overflow 2D bounds cleanly and offers combined 1-up fix', () => {
+    const bigShift: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 25,
+      layoutMode: 'four-up',
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+      altTestDistanceYds: 10,
+      altMeasuredElevIn: -2.2,
+      altMeasuredWindIn: 1.5,
+    };
+    bigShift.altShiftBinding = computeAltShiftBinding(bigShift);
+
+    const sol = solveBallistics(bigShift);
+    const layout = computeTargetLayout(bigShift, sol);
+    // At 25 yd with 4-up, shift is extrapolated (2.5x -> -5.5" / +3.75") and exceeds 4-up cell bounds
+    expect(layout.offsetExceedsGrid).toBe(true);
+
+    const fit = evaluateReticleFitCheck(bigShift, sol, layout, 'dot-6');
+    expect(fit.status).toBe('full');
+    expect(fit.aimingMarkAction).toBeNull();
+    if (fit.combinedAction) {
+      expect(fit.combinedAction.patch.zeroMode).toBeUndefined();
+      expect(fit.combinedAction.patch.layoutMode).toBe('single');
+    } else if (fit.offsetAction) {
+      expect(fit.offsetAction.patch.zeroMode).toBeUndefined();
+      const candCfg: TargetConfig = { ...bigShift, ...fit.offsetAction.patch };
+      const candLayout = computeTargetLayout(candCfg, solveBallistics(candCfg));
+      expect(candLayout.offsetExceedsGrid).toBe(false);
+    } else {
+      expect(fit.noPracticalFixNote).toContain('Alt Ammo shooting distance');
+    }
   });
 });

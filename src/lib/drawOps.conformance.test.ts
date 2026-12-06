@@ -30,7 +30,9 @@ import {
 } from './goldens/matrix';
 import { DEFAULT_CONFIG } from '../data/presets';
 import { solveBallistics } from './ballistics';
+import { computeAltShiftBinding } from './storage';
 import { computeTargetLayout } from './targetLayout';
+import type { TargetConfig } from '../types/target';
 
 const PAGE_W_IN = 8.5;
 const PAGE_H_IN = 11;
@@ -487,7 +489,7 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
     }
   });
 
-  it('enforces explicit cell Z-pass order (gridLines < gridMasks < gridLabels and calloutMasks < calloutLabels) across all 21 raster fixtures', () => {
+  it('enforces explicit cell Z-pass order (gridLines < gridMasks < gridLabels and calloutMasks < calloutLabels) across all 30 raster fixtures', () => {
     for (const fixture of ALL_RASTER_FIXTURES) {
       const solution = solutionFor(fixture);
       const layout = computeTargetLayout(fixture.config, solution);
@@ -641,5 +643,119 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
       });
       expect(hollowLines.length, `${name} interior hollow lines`).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it('enforces Alt Ammo Z-order, locks Standard aiming mark even when config is XL, and anchors Click-Calibrated 0c cleanly', () => {
+    const baseAlt: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      templateId: 'click-calibrated',
+      clickValueId: '1-moa',
+      aimingMarkSize: 'xl',
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -0.9,
+      altMeasuredWindIn: 0.45,
+    };
+    baseAlt.altShiftBinding = computeAltShiftBinding(baseAlt);
+
+    const separatedSol = solveBallistics(baseAlt);
+    const separatedLayout = computeTargetLayout(baseAlt, separatedSol);
+    expect(separatedLayout.isAltAmmo).toBe(true);
+    expect(separatedLayout.offsetExceedsGrid).toBe(false);
+
+    const sepCell = separatedLayout.cells[0];
+    const sepOps = emitCellOps({ config: baseAlt, solution: separatedSol, layout: separatedLayout }, sepCell);
+
+    // Locked to Standard diamond despite config.aimingMarkSize = 'xl' (1.60" XL radius would exceed 0.30")
+    const sepPaths = sepOps.filter((op): op is PathOp => op.kind === 'path');
+    expect(sepPaths).toHaveLength(2);
+    expect(Math.max(...sepPaths[0].points.map(([x]) => Math.abs(x)))).toBeCloseTo(0.3, 3);
+
+    // Explicitly separated & unclamped Click-Calibrated anchors 0c gridlines on (poiX, poiY)
+    const borderIdx = sepOps.findIndex((op) => op.kind === 'rect' && op.stroke !== undefined);
+    const gridOps = sepOps.slice(0, borderIdx);
+    const vZeroLine = gridOps.find(
+      (op): op is LineOp =>
+        op.kind === 'line' &&
+        Math.abs(op.x1 - sepCell.poiX) < 1e-6 &&
+        Math.abs(op.x2 - sepCell.poiX) < 1e-6,
+    );
+    const hZeroLine = gridOps.find(
+      (op): op is LineOp =>
+        op.kind === 'line' &&
+        Math.abs(op.y1 - sepCell.poiY) < 1e-6 &&
+        Math.abs(op.y2 - sepCell.poiY) < 1e-6,
+    );
+    expect(vZeroLine).toBeDefined();
+    expect(hZeroLine).toBeDefined();
+
+    // Z-order: gridLines < gridMasks < gridLabels, calloutMasks < calloutLabels
+    let lastLineIdx = -1;
+    let firstMaskIdx = gridOps.length;
+    let lastMaskIdx = -1;
+    let firstLabelIdx = gridOps.length;
+    gridOps.forEach((op, idx) => {
+      if (op.kind === 'line') lastLineIdx = idx;
+      if (op.kind === 'rect') {
+        firstMaskIdx = Math.min(firstMaskIdx, idx);
+        lastMaskIdx = idx;
+      }
+      if (op.kind === 'text') firstLabelIdx = Math.min(firstLabelIdx, idx);
+    });
+    expect(lastLineIdx).toBeLessThan(firstMaskIdx);
+    expect(lastMaskIdx).toBeLessThan(firstLabelIdx);
+    const gridZeroTexts = gridOps.filter(
+      (op): op is TextOp => op.kind === 'text' && op.text === '0c',
+    );
+    expect(gridZeroTexts.length).toBeGreaterThanOrEqual(2);
+
+    const postBorderOps = sepOps.slice(borderIdx + 1);
+    const maskIdxs = postBorderOps.map((op, i) => (op.kind === 'rect' ? i : -1)).filter((i) => i >= 0);
+    const textIdxs = postBorderOps.map((op, i) => (op.kind === 'text' ? i : -1)).filter((i) => i >= 0);
+    expect(maskIdxs.length).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...maskIdxs)).toBeLessThan(Math.min(...textIdxs));
+
+    // Coinciding (< 0.02") keeps Standard diamond (not enlarged XL circles omitted) and emits 0c only on POA
+    const coincidingCfg: TargetConfig = {
+      ...baseAlt,
+      altMeasuredElevIn: 0,
+      altMeasuredWindIn: 0,
+    };
+    coincidingCfg.altShiftBinding = computeAltShiftBinding(coincidingCfg);
+    const coincideSol = solveBallistics(coincidingCfg);
+    const coincideLayout = computeTargetLayout(coincidingCfg, coincideSol);
+    const coincideOps = emitCellOps(
+      { config: coincidingCfg, solution: coincideSol, layout: coincideLayout },
+      coincideLayout.cells[0],
+    );
+    expect(coincideOps.filter((op) => op.kind === 'circle').length).toBe(2);
+    expect(coincideOps.some((op) => op.kind === 'text' && op.text === '0c')).toBe(false);
+
+    // Clamped 4-up falls back 0c anchor to POA (does not label POI as 0c)
+    const clampedCfg: TargetConfig = {
+      ...baseAlt,
+      layoutMode: 'four-up',
+      altMeasuredElevIn: -6,
+      altMeasuredWindIn: 4,
+    };
+    clampedCfg.altShiftBinding = computeAltShiftBinding(clampedCfg);
+    const clampedSol = solveBallistics(clampedCfg);
+    const clampedLayout = computeTargetLayout(clampedCfg, clampedSol);
+    expect(clampedLayout.offsetExceedsGrid).toBe(true);
+    const clampedCell = clampedLayout.cells[0];
+    const clampedOps = emitCellOps(
+      { config: clampedCfg, solution: clampedSol, layout: clampedLayout },
+      clampedCell,
+    );
+    expect(clampedOps[0]?.kind).toBe('text');
+    expect(clampedOps.some((op) => op.kind === 'text' && op.text === '0c')).toBe(false);
   });
 });

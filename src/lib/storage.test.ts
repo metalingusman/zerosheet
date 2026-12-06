@@ -3,6 +3,7 @@ import { DEFAULT_CONFIG } from '../data/presets';
 import { buildCustomAmmoPreset } from './ammoEstimator';
 import {
   applyBackupImport,
+  computeAltShiftBinding,
   createBackupJson,
   decodeConfigFromQuery,
   encodeConfigToQuery,
@@ -232,5 +233,56 @@ describe('Storage, URL Codec, and Backup Export/Import', () => {
       expect(parsed.payload.profiles[0].config.aimingMarkSize).toBe('standard');
       expect(parsed.payload.profiles[1].config.aimingMarkSize).toBe('xl');
     }
+  });
+
+  it('round-trips Alt Ammo pairings, custom alternate loads, and binding-validated measured shifts', () => {
+    const baseCfg = sanitizeConfig({
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 10,
+      altAmmoPresetId: 'custom-frn',
+      altCaliberLabel: '9mm Luger',
+      altBulletWeightGr: 100,
+      altMuzzleVelocityFps: 1270,
+      altBcG1: 0.115,
+      altLoadDescriptor: 'FN FRN',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -1.25,
+      altMeasuredWindIn: 0.25,
+    });
+    // Without binding, sanitizeConfig clears stale measured shift
+    expect(baseCfg.altMeasuredElevIn).toBeNull();
+    expect(baseCfg.altMeasuredWindIn).toBeNull();
+
+    const boundCfg = sanitizeConfig({
+      ...baseCfg,
+      altMeasuredElevIn: -1.25,
+      altMeasuredWindIn: 0.25,
+      altShiftBinding: computeAltShiftBinding(baseCfg),
+    });
+    expect(boundCfg.altMeasuredElevIn).toBe(-1.25);
+    expect(boundCfg.altMeasuredWindIn).toBe(0.25);
+
+    const qs = encodeConfigToQuery(boundCfg);
+    expect(qs).toContain('zm=a');
+    expect(qs).toContain('ame=-1.25');
+    expect(qs).toContain('amw=0.25');
+
+    // Recipient without custom loads in localStorage still restores full alternate load + synthesized binding
+    const decoded = decodeConfigFromQuery(`?${qs}`);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.zeroMode).toBe('alt-ammo');
+    expect(decoded!.altCaliberLabel).toBe('9mm Luger');
+    expect(decoded!.altBulletWeightGr).toBe(100);
+    expect(decoded!.altLoadDescriptor).toBe('FN FRN');
+    expect(decoded!.altMeasuredElevIn).toBe(-1.25);
+    expect(decoded!.altMeasuredWindIn).toBe(0.25);
+    expect(decoded!.altShiftBinding).toBeDefined();
+
+    // Mutating a bound field (sightHeightIn) clears measured shift
+    const mutatedHob = sanitizeConfig({ ...boundCfg, sightHeightIn: 0.8 });
+    expect(mutatedHob.altMeasuredElevIn).toBeNull();
+    expect(mutatedHob.altMeasuredWindIn).toBeNull();
   });
 });

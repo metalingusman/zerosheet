@@ -42,3 +42,8 @@ A non-printing, 1:1 angular sight-picture overlay rendered only on the live web 
 
 ### MPBR corridor
 The continuous distance span `[near .. far]` over which a pistol's bullet path remains within a chosen vertical vital-zone tolerance around line of sight, starting at the near crossing rather than the muzzle whenever height-over-bore begins below the lower tolerance limit.
+
+## Zeroing modes
+
+### Alt Ammo mode
+A zeroing mode that holds a pistol's bore angle fixed from a zeroed load and distance, then predicts vertical and optional measured horizontal **POI** relative to **POA** for a second load across distances, rendered on screen and on `1:1` confirmation sheets through the active **Target template** and **Draw-op stream**.

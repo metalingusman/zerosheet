@@ -4,17 +4,22 @@ import type {
   ClickGridSpec,
   TargetConfig,
   TargetTemplateId,
+  UnitSystem,
 } from '../types/target';
+import { getShootingDistanceYds } from './displayScale';
 import { resolveClickGridForConfig } from './targetTemplates';
 import {
   formatAbsOffset,
+  formatClickAdjustment,
   formatDistance,
   formatDistanceShort,
   formatExactLength,
   formatHoldInstruction,
   formatSightHeight,
+  formatSignedHorizontalOffset,
   formatSignedOffset,
   formatVelocity,
+  formatWindageHoldInstruction,
 } from './units';
 
 export interface TargetCell {
@@ -46,8 +51,11 @@ export interface TargetCell {
 export interface HoldoverTableColumn {
   distanceLabel: string;
   poiLabel: string;
+  poiSubLabel?: string;
   holdLabel: string;
+  holdSubLabel?: string;
   clicksLabel: string | null;
+  clicksSubLabel?: string;
   isZero: boolean;
   isTarget: boolean;
 }
@@ -64,6 +72,7 @@ export interface TargetSheetLayout {
     title: string;
     modeBadge: string;
     subtitle: string;
+    secondarySubtitle?: string;
     scaleBoxX: number;
     scaleBoxY: number;
     scaleBoxWidthIn: number;
@@ -76,6 +85,7 @@ export interface TargetSheetLayout {
     height: number;
     primaryText: string;
     secondaryText: string;
+    tertiaryText?: string;
   };
   cells: TargetCell[];
   footerTable: {
@@ -85,6 +95,9 @@ export interface TargetSheetLayout {
     width: number;
     height: number;
     hasClicks: boolean;
+    hasWindage?: boolean;
+    title?: string;
+    summaryLine?: string;
     columns: HoldoverTableColumn[];
   };
   notesLine: {
@@ -93,10 +106,40 @@ export interface TargetSheetLayout {
     width: number;
   };
   isOffsetZero: boolean;
+  isAltAmmo: boolean;
   offsetExceedsGrid: boolean;
   layoutWarning: string | null;
   templateId: TargetTemplateId;
   clickGrid: ClickGridSpec | null;
+}
+
+function formatDualClickInstruction(
+  vClicks: number | null,
+  hClicks: number | null,
+): string {
+  const parts: string[] = [];
+  if (vClicks !== null && Math.abs(vClicks) >= 0.05) {
+    parts.push(formatClickAdjustment(vClicks, 'elev', true));
+  }
+  if (hClicks !== null && Math.abs(hClicks) >= 0.05) {
+    parts.push(formatClickAdjustment(hClicks, 'wind', true));
+  }
+  return parts.length > 0 ? parts.join(', ') : '0';
+}
+
+function formatAltShiftSummary(
+  verticalIn: number,
+  horizontalIn: number,
+  units: UnitSystem,
+): string {
+  const parts: string[] = [];
+  if (Math.abs(verticalIn) >= 0.02) {
+    parts.push(`${formatAbsOffset(verticalIn, units)} ${verticalIn < 0 ? 'LOW' : 'HIGH'}`);
+  }
+  if (Math.abs(horizontalIn) >= 0.02) {
+    parts.push(`${formatAbsOffset(horizontalIn, units)} ${horizontalIn > 0 ? 'RIGHT' : 'LEFT'}`);
+  }
+  return parts.length > 0 ? parts.join(', ') : 'dead-on (POA = ALT POI)';
 }
 
 /**
@@ -125,15 +168,16 @@ export function computeTargetLayout(
   const contentWidth = pageWidthIn - marginIn * 2;
 
   const isOffsetZero = isSheetOffsetZero(config, solution);
+  const altSol = solution.altSolution;
+  const isAltAmmo = config.zeroMode === 'alt-ammo' && altSol !== undefined;
 
-  const shootingDistYds =
-    config.zeroMode === 'offset' ? config.targetDistanceYds : config.zeroDistanceYds;
+  const shootingDistYds = getShootingDistanceYds(config);
 
   const { templateId, clickGrid } = resolveClickGridForConfig(config);
 
   // Header geometry
   const headerY = marginIn;
-  const headerH = 0.82;
+  const headerH = isAltAmmo ? 0.96 : 0.82;
   const scaleBoxWidthIn = config.units === 'metric' ? 25 / 25.4 : 1.0;
   const scaleBoxX = pageWidthIn - marginIn - Math.max(scaleBoxWidthIn, 1.85);
   const scaleBoxY = headerY + 0.08;
@@ -141,56 +185,84 @@ export function computeTargetLayout(
   const customTitle = config.title.trim();
   const title = customTitle ? customTitle.toUpperCase() : 'PISTOL ZEROING TARGET';
 
-  const modeBadge =
-    config.zeroMode === 'offset' &&
-    Math.abs(config.targetDistanceYds - config.zeroDistanceYds) > 0.05
-      ? `${formatDistance(config.zeroDistanceYds, config.units).toUpperCase()} ZERO @ ${formatDistance(config.targetDistanceYds, config.units).toUpperCase()} TARGET`
-      : `${formatDistance(config.zeroDistanceYds, config.units).toUpperCase()} DIRECT ZERO`;
-
   const clickOpt = findClickOption(config.clickValueId);
   const clickSummary =
     clickOpt && clickOpt.valuePerClick > 0 ? formatClickOptionShortLabel(clickOpt) : 'Iron Sights';
 
-  const descriptorPart = config.loadDescriptor.trim() ? ` ${config.loadDescriptor.trim()}` : '';
-  const subtitle = `${config.caliberLabel} ${config.bulletWeightGr}gr${descriptorPart}  •  ${formatVelocity(config.muzzleVelocityFps, config.units)}  •  HOB ${formatSightHeight(config.sightHeightIn, config.units)}  •  ${clickSummary}`;
+  let modeBadge: string;
+  let subtitle: string;
+  let secondarySubtitle: string | undefined;
 
-  // Instruction / click key banner directly below header
-  const bannerY = headerY + headerH + 0.1;
-  const bannerH = 0.44;
+  if (isAltAmmo && altSol) {
+    const basisBadge =
+      altSol.basis === 'pure-g1'
+        ? 'PURE G1'
+        : altSol.shootingExtrapolated
+          ? 'EXTRAPOLATED'
+          : 'MEASURED';
+    modeBadge = `ALT AMMO @ ${formatDistance(shootingDistYds, config.units).toUpperCase()}  •  ${basisBadge}`;
 
-  let primaryText: string;
-  if (isOffsetZero) {
-    const dir = solution.targetOffsetIn < 0 ? 'BELOW' : 'ABOVE';
-    primaryText = `OFFSET ZERO: Place target at ${formatDistance(shootingDistYds, config.units)}. Aim at POA; impacts should hit POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${dir} POA) for a ${formatDistance(config.zeroDistanceYds, config.units)} zero.`;
+    const zeroDesc = config.loadDescriptor.trim() ? ` ${config.loadDescriptor.trim()}` : '';
+    subtitle = `Zeroed: ${config.caliberLabel} ${config.bulletWeightGr}gr${zeroDesc} @ ${formatDistance(config.zeroDistanceYds, config.units)} (${formatVelocity(config.muzzleVelocityFps, config.units)})`;
+
+    const altCal = config.altCaliberLabel ?? config.caliberLabel;
+    const altGr = config.altBulletWeightGr ?? config.bulletWeightGr;
+    const altMv = config.altMuzzleVelocityFps ?? config.muzzleVelocityFps;
+    const altDesc = (config.altLoadDescriptor ?? '').trim();
+    const altDescPart = altDesc ? ` ${altDesc}` : '';
+    secondarySubtitle = `Shooting: ${altCal} ${altGr}gr${altDescPart} @ ${formatDistance(shootingDistYds, config.units)} (${formatVelocity(altMv, config.units)})  •  HOB ${formatSightHeight(config.sightHeightIn, config.units)}  •  ${clickSummary}`;
   } else {
-    primaryText = `DIRECT ZERO: Place target at ${formatDistance(config.zeroDistanceYds, config.units)}. Aim at center diamond; impacts should print dead-on (POA = POI).`;
+    modeBadge =
+      config.zeroMode === 'offset' &&
+      Math.abs(config.targetDistanceYds - config.zeroDistanceYds) > 0.05
+        ? `${formatDistance(config.zeroDistanceYds, config.units).toUpperCase()} ZERO @ ${formatDistance(config.targetDistanceYds, config.units).toUpperCase()} TARGET`
+        : `${formatDistance(config.zeroDistanceYds, config.units).toUpperCase()} DIRECT ZERO`;
+
+    const descriptorPart = config.loadDescriptor.trim() ? ` ${config.loadDescriptor.trim()}` : '';
+    subtitle = `${config.caliberLabel} ${config.bulletWeightGr}gr${descriptorPart}  •  ${formatVelocity(config.muzzleVelocityFps, config.units)}  •  HOB ${formatSightHeight(config.sightHeightIn, config.units)}  •  ${clickSummary}`;
   }
 
-  const gridLabel = config.units === 'metric' ? '25 mm' : '1.00"';
-  let secondaryText: string;
-  if (templateId === 'click-calibrated' && clickGrid) {
-    const stepSizeLabel = formatExactLength(clickGrid.gridStepIn, config.units);
-    const clickNoun = clickGrid.clicksPerSquare === 1 ? 'click' : 'clicks';
-    const detail = isOffsetZero
-      ? '0c on POI'
-      : `Bold every ${clickGrid.clicksPerSquare * clickGrid.majorStepSquares}c`;
-    secondaryText = `Click grid: 1 sq = ${clickGrid.clicksPerSquare} ${clickNoun} (${stepSizeLabel}) @ ${formatDistance(shootingDistYds, config.units)}  •  ${detail}  •  Hitting LOW? Dial UP`;
-  } else {
-    secondaryText =
-      solution.clicksPerGridSquare !== null
-        ? `Grid = ${gridLabel} squares  •  1 grid square = ${solution.clicksPerGridSquare.toFixed(1)} clicks @ ${formatDistance(shootingDistYds, config.units)}  •  Hitting LOW? Dial UP  •  Hitting LEFT? Dial RIGHT`
-        : `Grid = ${gridLabel} squares  •  Measure group center from target center to verify zero at ${formatDistance(shootingDistYds, config.units)}`;
-  }
-
-  // Footer region (notes line + optional holdover table)
+  // Footer region geometry needed early to size target area accurately
   const notesH = 0.26;
   const notesY = pageHeightIn - marginIn - notesH;
 
-  const showTable = config.includeHoldoverTable && solution.holdovers.length > 0;
   const hasClicks = solution.clicksPerGridSquare !== null;
-  const tableH = showTable ? (hasClicks ? 1.18 : 0.96) : 0;
+  const altRows = isAltAmmo && altSol ? altSol.altHoldovers.slice(0, 10) : [];
+  const showTable =
+    config.includeHoldoverTable &&
+    (isAltAmmo ? altRows.length > 0 : solution.holdovers.length > 0);
+  const showFooterClicks = hasClicks && (!isAltAmmo || altSol?.basis === 'measured');
+  const windageThresholdIn = config.units === 'metric' ? 0.05 / 2.54 : 0.02;
+  const hasWindage =
+    isAltAmmo && altRows.some((row) => Math.abs(row.windageOffsetIn) >= windageThresholdIn);
+
+  let tableH = 0;
+  if (showTable) {
+    if (isAltAmmo) {
+      tableH = showFooterClicks ? (hasWindage ? 1.66 : 1.38) : hasWindage ? 1.32 : 1.14;
+    } else {
+      tableH = hasClicks ? 1.18 : 0.96;
+    }
+  }
   const tableGap = showTable ? 0.16 : 0;
   const tableY = notesY - tableGap - tableH;
+
+  const altShiftMag =
+    isAltAmmo && altSol
+      ? Math.hypot(altSol.shootingPoiOffsetIn, altSol.shootingWindageOffsetIn)
+      : 0;
+  const showBannerClicks = Boolean(
+    isAltAmmo &&
+      altSol &&
+      !showTable &&
+      hasClicks &&
+      altSol.basis === 'measured' &&
+      altShiftMag >= 0.02,
+  );
+
+  // Instruction / click key banner directly below header
+  const bannerY = headerY + headerH + 0.1;
+  const bannerH = showBannerClicks ? 0.58 : 0.44;
 
   // Remaining vertical zone for target grid(s)
   const targetAreaTop = bannerY + bannerH + 0.14;
@@ -228,15 +300,110 @@ export function computeTargetLayout(
   const startX = marginIn + (contentWidth - totalCellsW) / 2;
   const startY = targetAreaTop + (targetAreaH - totalCellsH) / 2;
 
-  // Check if offset fits cleanly inside snappedH (leaving 0.45" breathing room from edges)
-  const maxAllowedOffsetIn = Math.max(0.2, snappedH - 0.9);
-  const absOffset = Math.abs(solution.targetOffsetIn);
-  const offsetExceedsGrid = isOffsetZero && absOffset > maxAllowedOffsetIn;
-  const clampedOffset = Math.sign(solution.targetOffsetIn) * Math.min(absOffset, maxAllowedOffsetIn);
+  // Check if offset fits cleanly inside snapped cell bounds (leaving 0.45" breathing room from edges)
+  let offsetExceedsGrid = false;
+  let clampedDx = 0;
+  let clampedDy = 0;
+
+  if (isAltAmmo && altSol) {
+    const maxAllowedX = Math.max(0.2, snappedW - 0.9);
+    const maxAllowedY = Math.max(0.2, snappedH - 0.9);
+    const dxIn = altSol.shootingWindageOffsetIn;
+    const dyIn = altSol.shootingPoiOffsetIn;
+    const scaleX = Math.abs(dxIn) > 1e-9 ? maxAllowedX / Math.abs(dxIn) : Number.POSITIVE_INFINITY;
+    const scaleY = Math.abs(dyIn) > 1e-9 ? maxAllowedY / Math.abs(dyIn) : Number.POSITIVE_INFINITY;
+    const clampScale = Math.min(1, scaleX, scaleY);
+    offsetExceedsGrid = clampScale < 1;
+    clampedDx = dxIn * clampScale;
+    clampedDy = dyIn * clampScale;
+  } else {
+    const maxAllowedOffsetIn = Math.max(0.2, snappedH - 0.9);
+    const absOffset = Math.abs(solution.targetOffsetIn);
+    offsetExceedsGrid = isOffsetZero && absOffset > maxAllowedOffsetIn;
+    clampedDy = isOffsetZero
+      ? Math.sign(solution.targetOffsetIn) * Math.min(absOffset, maxAllowedOffsetIn)
+      : 0;
+  }
 
   let layoutWarning: string | null = null;
   if (offsetExceedsGrid) {
-    layoutWarning = `Calculated offset (${formatAbsOffset(solution.targetOffsetIn, config.units)}) exceeds the ${config.layoutMode} cell height. Switch to Single target layout or 11×17" paper for true-to-scale POA/POI separation.`;
+    if (isAltAmmo && altSol) {
+      const shiftText = formatAltShiftSummary(
+        altSol.shootingPoiOffsetIn,
+        altSol.shootingWindageOffsetIn,
+        config.units,
+      );
+      layoutWarning = `Predicted shift (${shiftText}) exceeds the ${config.layoutMode} cell bounds and is direction-scaled ([CLAMPED - NOT TO SCALE]). Switch to Single target layout or larger paper for true 1:1 separation.`;
+    } else {
+      layoutWarning = `Calculated offset (${formatAbsOffset(solution.targetOffsetIn, config.units)}) exceeds the ${config.layoutMode} cell height. Switch to Single target layout or 11×17" paper for true-to-scale POA/POI separation.`;
+    }
+  }
+
+  const gridLabel = config.units === 'metric' ? '25 mm' : '1.00"';
+  let gridKeyText: string;
+  if (templateId === 'click-calibrated' && clickGrid) {
+    const stepSizeLabel = formatExactLength(clickGrid.gridStepIn, config.units);
+    const clickNoun = clickGrid.clicksPerSquare === 1 ? 'click' : 'clicks';
+    let detail: string;
+    if (isAltAmmo) {
+      const anchorOnPoi = altShiftMag >= 0.02 && !offsetExceedsGrid;
+      detail = anchorOnPoi ? '0c on ALT POI' : '0c on POA';
+    } else {
+      detail = isOffsetZero
+        ? '0c on POI'
+        : `Bold every ${clickGrid.clicksPerSquare * clickGrid.majorStepSquares}c`;
+    }
+    gridKeyText = `Click grid: 1 sq = ${clickGrid.clicksPerSquare} ${clickNoun} (${stepSizeLabel}) @ ${formatDistance(shootingDistYds, config.units)}  •  ${detail}  •  Hitting LOW? Dial UP`;
+  } else {
+    gridKeyText =
+      solution.clicksPerGridSquare !== null
+        ? `Grid = ${gridLabel} squares  •  1 grid square = ${solution.clicksPerGridSquare.toFixed(1)} clicks @ ${formatDistance(shootingDistYds, config.units)}  •  Hitting LOW? Dial UP  •  Hitting LEFT? Dial RIGHT`
+        : `Grid = ${gridLabel} squares  •  Measure group center from target center to verify zero at ${formatDistance(shootingDistYds, config.units)}`;
+  }
+
+  let primaryText: string;
+  let secondaryText: string;
+  let tertiaryText: string | undefined;
+
+  if (isAltAmmo && altSol) {
+    const clampedPrefix = offsetExceedsGrid ? '[CLAMPED - NOT TO SCALE] ' : '';
+    const shiftSummary = formatAltShiftSummary(
+      altSol.shootingPoiOffsetIn,
+      altSol.shootingWindageOffsetIn,
+      config.units,
+    );
+    const distStr = formatDistance(shootingDistYds, config.units);
+    if (altSol.basis === 'pure-g1') {
+      primaryText = `${clampedPrefix}PURE G1 @ ${distStr}: Aim at POA; expected ALT POI ${shiftSummary}.`;
+      const shortGridKey =
+        templateId === 'click-calibrated' && clickGrid
+          ? `Click grid: 1 sq = ${clickGrid.clicksPerSquare}c (${formatExactLength(clickGrid.gridStepIn, config.units)})`
+          : `Grid = ${gridLabel} squares`;
+      secondaryText = `Excludes barrel time & recoil; clicks withheld until shift measured.  •  ${shortGridKey}`;
+    } else {
+      const basisWord = altSol.shootingExtrapolated ? 'EXTRAPOLATED' : 'MEASURED';
+      const testStr = altSol.testDistanceYds
+        ? formatDistance(altSol.testDistanceYds, config.units)
+        : distStr;
+      primaryText = `${clampedPrefix}${basisWord} @ ${distStr}: Aim at POA; ALT POI ${shiftSummary} (tested @ ${testStr}).`;
+      secondaryText = gridKeyText;
+      if (showBannerClicks) {
+        const dialStr = formatDualClickInstruction(
+          altSol.shootingElevClicks,
+          altSol.shootingWindClicks,
+        );
+        const rtzStr = formatDualClickInstruction(altSol.rtzElevClicks, altSol.rtzWindClicks);
+        tertiaryText = `Dial for alt: ${dialStr}  •  RTZ to ${formatDistance(config.zeroDistanceYds, config.units)} primary zero: ${rtzStr}`;
+      }
+    }
+  } else {
+    if (isOffsetZero) {
+      const dir = solution.targetOffsetIn < 0 ? 'BELOW' : 'ABOVE';
+      primaryText = `OFFSET ZERO: Place target at ${formatDistance(shootingDistYds, config.units)}. Aim at POA; impacts should hit POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${dir} POA) for a ${formatDistance(config.zeroDistanceYds, config.units)} zero.`;
+    } else {
+      primaryText = `DIRECT ZERO: Place target at ${formatDistance(config.zeroDistanceYds, config.units)}. Aim at center diamond; impacts should print dead-on (POA = POI).`;
+    }
+    secondaryText = gridKeyText;
   }
 
   const symbolScale =
@@ -251,19 +418,17 @@ export function computeTargetLayout(
       const gridCenterX = x + snappedW / 2;
       const gridCenterY = y + snappedH / 2;
 
-      // Remember top-left origin: positive poiOffsetIn (hits HIGH) means smaller Y (further UP on page)
-      // Shift POA and POI symmetrically around gridCenterY so large offsets stay balanced inside the grid!
-      const effectiveOffset = isOffsetZero ? clampedOffset : 0;
-      const poaX = gridCenterX;
-      const poiX = gridCenterX;
-      // If effectiveOffset < 0 (hits low), POI is BELOW POA -> poaY slightly above center, poiY below center
-      // Specifically: poiY - poaY = -effectiveOffset
-      const poaY = gridCenterY + effectiveOffset / 2;
-      const poiY = gridCenterY - effectiveOffset / 2;
+      // Top-left origin: positive Y offset (hits HIGH) means smaller Y; positive X offset (RIGHT) means larger X.
+      const poaX = gridCenterX - clampedDx / 2;
+      const poiX = gridCenterX + clampedDx / 2;
+      const poaY = gridCenterY + clampedDy / 2;
+      const poiY = gridCenterY - clampedDy / 2;
 
       const label =
         cellCols * cellRows === 1
-          ? 'PRIMARY ZERO TARGET'
+          ? isAltAmmo
+            ? 'ALT AMMO CONFIRMATION TARGET'
+            : 'PRIMARY ZERO TARGET'
           : `TARGET ${cellId}`;
 
       cells.push({
@@ -288,26 +453,73 @@ export function computeTargetLayout(
   }
 
   // Footer holdover columns (cap to 10 columns so typography stays crisp on Letter/A4)
-  const columns: HoldoverTableColumn[] = solution.holdovers.slice(0, 10).map((row) => {
-    const hold = formatHoldInstruction(row.poiOffsetIn, config.units);
-    let clicksLabel: string | null = null;
-    if (hasClicks && row.clicksToZero !== null) {
-      if (Math.abs(row.clicksToZero) < 0.05) {
-        clicksLabel = '0';
+  let columns: HoldoverTableColumn[];
+  let footerTitle: string | undefined;
+  let footerSummaryLine: string | undefined;
+
+  if (isAltAmmo && altSol) {
+    footerTitle = 'ALT AMMO HOLDOVER & RTZ REFERENCE';
+    columns = altRows.map((row) => {
+      const elevHold = formatHoldInstruction(row.poiOffsetIn, config.units);
+      const windHold = formatWindageHoldInstruction(row.windageOffsetIn, config.units);
+      let clicksLabel: string | null = null;
+      let clicksSubLabel: string | undefined;
+      if (showFooterClicks && row.clicksToZero !== null) {
+        clicksLabel = formatClickAdjustment(row.clicksToZero, 'elev', true);
+        if (hasWindage && row.windageClicksToZero !== null) {
+          clicksSubLabel = formatClickAdjustment(row.windageClicksToZero, 'wind', true);
+        }
+      }
+      return {
+        distanceLabel: formatDistanceShort(row.distanceYds, config.units),
+        poiLabel: formatSignedOffset(row.poiOffsetIn, config.units),
+        poiSubLabel: hasWindage
+          ? formatSignedHorizontalOffset(row.windageOffsetIn, config.units)
+          : undefined,
+        holdLabel: elevHold.pdfText,
+        holdSubLabel: hasWindage ? windHold.pdfText || '-' : undefined,
+        clicksLabel,
+        clicksSubLabel,
+        isZero: row.isZeroDistance,
+        isTarget: row.isTargetDistance,
+      };
+    });
+
+    if (altSol.basis === 'pure-g1') {
+      footerSummaryLine = hasClicks
+        ? `Pure G1 estimate: dial & RTZ clicks withheld until shift measured on paper  |  * Primary Zero, T Target`
+        : `* Primary Zero (${formatDistance(config.zeroDistanceYds, config.units)}), T Target (${formatDistance(shootingDistYds, config.units)})  •  Pure G1 impact estimate`;
+    } else {
+      const basisWord = altSol.shootingExtrapolated ? 'Extrapolated' : 'Measured';
+      if (hasClicks && (altSol.rtzElevClicks !== null || altSol.rtzWindClicks !== null)) {
+        const rtzStr = formatDualClickInstruction(altSol.rtzElevClicks, altSol.rtzWindClicks);
+        footerSummaryLine = `RTZ from ${formatDistance(shootingDistYds, config.units)} (${basisWord}) to ${formatDistance(config.zeroDistanceYds, config.units)} primary zero: Dial ${rtzStr}  |  * Primary Zero, T Target`;
       } else {
-        const dir = row.clicksToZero > 0 ? 'U' : 'D';
-        clicksLabel = `${Math.abs(row.clicksToZero).toFixed(1)} ${dir}`;
+        footerSummaryLine = `* Primary Zero (${formatDistance(config.zeroDistanceYds, config.units)}), T Target (${formatDistance(shootingDistYds, config.units)})  •  ${basisWord} shift`;
       }
     }
-    return {
-      distanceLabel: formatDistanceShort(row.distanceYds, config.units),
-      poiLabel: formatSignedOffset(row.poiOffsetIn, config.units),
-      holdLabel: hold.pdfText,
-      clicksLabel,
-      isZero: row.isZeroDistance,
-      isTarget: row.isTargetDistance,
-    };
-  });
+  } else {
+    columns = solution.holdovers.slice(0, 10).map((row) => {
+      const hold = formatHoldInstruction(row.poiOffsetIn, config.units);
+      let clicksLabel: string | null = null;
+      if (hasClicks && row.clicksToZero !== null) {
+        if (Math.abs(row.clicksToZero) < 0.05) {
+          clicksLabel = '0';
+        } else {
+          const dir = row.clicksToZero > 0 ? 'U' : 'D';
+          clicksLabel = `${Math.abs(row.clicksToZero).toFixed(1)} ${dir}`;
+        }
+      }
+      return {
+        distanceLabel: formatDistanceShort(row.distanceYds, config.units),
+        poiLabel: formatSignedOffset(row.poiOffsetIn, config.units),
+        holdLabel: hold.pdfText,
+        clicksLabel,
+        isZero: row.isZeroDistance,
+        isTarget: row.isTargetDistance,
+      };
+    });
+  }
 
   return {
     pageWidthIn,
@@ -321,6 +533,7 @@ export function computeTargetLayout(
       title,
       modeBadge,
       subtitle,
+      secondarySubtitle,
       scaleBoxX,
       scaleBoxY,
       scaleBoxWidthIn,
@@ -333,6 +546,7 @@ export function computeTargetLayout(
       height: bannerH,
       primaryText,
       secondaryText,
+      tertiaryText,
     },
     cells,
     footerTable: {
@@ -341,7 +555,10 @@ export function computeTargetLayout(
       y: tableY,
       width: contentWidth,
       height: tableH,
-      hasClicks,
+      hasClicks: showFooterClicks,
+      hasWindage,
+      title: footerTitle,
+      summaryLine: footerSummaryLine,
       columns,
     },
     notesLine: {
@@ -350,6 +567,7 @@ export function computeTargetLayout(
       width: contentWidth,
     },
     isOffsetZero,
+    isAltAmmo,
     offsetExceedsGrid,
     layoutWarning,
     templateId,

@@ -1,10 +1,17 @@
 import {
+  DEFAULT_ALT_AMMO_FIELDS,
   DEFAULT_CONFIG,
   findAmmoPreset,
   findSightPreset,
   isAimingMarkSize,
 } from '../data/presets';
-import type { AmmoPreset, BackupPayload, SavedProfile, TargetConfig } from '../types/target';
+import type {
+  AltAmmoShiftBinding,
+  AmmoPreset,
+  BackupPayload,
+  SavedProfile,
+  TargetConfig,
+} from '../types/target';
 import { PISTOL_CANONICAL_BOUNDS, clampToBound, type NumericBound } from './displayScale';
 import {
   DEFAULT_TEMPLATE_ID,
@@ -81,6 +88,7 @@ export function sanitizeCustomLoad(raw: unknown): AmmoPreset | null {
     compactDescriptor:
       typeof obj.compactDescriptor === 'string' ? obj.compactDescriptor.trim().slice(0, 24) : '',
     isCustom: true,
+    isFrangible: Boolean(obj.isFrangible || obj.jacketTypeId === 'frn'),
     bulletProfileId: typeof obj.bulletProfileId === 'string' ? obj.bulletProfileId : 'none',
     bulletProfileLabel: typeof obj.bulletProfileLabel === 'string' ? obj.bulletProfileLabel.trim() : '',
     jacketTypeId: typeof obj.jacketTypeId === 'string' ? obj.jacketTypeId : 'none',
@@ -131,6 +139,38 @@ export function saveLastConfig(config: TargetConfig): void {
   }
 }
 
+export function computeAltShiftBinding(config: TargetConfig): AltAmmoShiftBinding {
+  return {
+    zeroPresetId: config.ammoPresetId,
+    zeroCaliber: config.caliberLabel.trim(),
+    zeroGrain: Math.round(config.bulletWeightGr * 10) / 10,
+    zeroDistanceYds: round2(config.zeroDistanceYds),
+    altPresetId: config.altAmmoPresetId ?? DEFAULT_ALT_AMMO_FIELDS.altAmmoPresetId,
+    altCaliber: (config.altCaliberLabel ?? DEFAULT_ALT_AMMO_FIELDS.altCaliberLabel).trim(),
+    altGrain:
+      Math.round(
+        (config.altBulletWeightGr ?? DEFAULT_ALT_AMMO_FIELDS.altBulletWeightGr) * 10
+      ) / 10,
+    sightHeightIn: round3(config.sightHeightIn),
+  };
+}
+
+export function isAltShiftBindingValid(config: TargetConfig): boolean {
+  const b = config.altShiftBinding;
+  if (!b || typeof b !== 'object') return false;
+  const curr = computeAltShiftBinding(config);
+  return (
+    b.zeroPresetId === curr.zeroPresetId &&
+    b.zeroCaliber === curr.zeroCaliber &&
+    Math.abs(b.zeroGrain - curr.zeroGrain) < 0.05 &&
+    Math.abs(b.zeroDistanceYds - curr.zeroDistanceYds) < 0.015 &&
+    b.altPresetId === curr.altPresetId &&
+    b.altCaliber === curr.altCaliber &&
+    Math.abs(b.altGrain - curr.altGrain) < 0.05 &&
+    Math.abs(b.sightHeightIn - curr.sightHeightIn) < 0.002
+  );
+}
+
 export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
   const merged: TargetConfig = {
     ...DEFAULT_CONFIG,
@@ -140,7 +180,11 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
   if (merged.units !== 'imperial' && merged.units !== 'metric') {
     merged.units = 'imperial';
   }
-  if (merged.zeroMode !== 'direct' && merged.zeroMode !== 'offset') {
+  if (
+    merged.zeroMode !== 'direct' &&
+    merged.zeroMode !== 'offset' &&
+    merged.zeroMode !== 'alt-ammo'
+  ) {
     merged.zeroMode = 'direct';
   }
   if (merged.paperSize !== 'letter' && merged.paperSize !== 'a4' && merged.paperSize !== 'ledger') {
@@ -178,6 +222,8 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
     bcG1,
     bulletWeightGr,
     sightHeightIn,
+    altTestDistanceYds,
+    altMeasuredOffsetIn,
   } = PISTOL_CANONICAL_BOUNDS;
 
   merged.zeroDistanceYds = clampNum(merged.zeroDistanceYds, zeroDistanceYds, 15);
@@ -188,6 +234,69 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
   merged.sightHeightIn = clampNum(merged.sightHeightIn, sightHeightIn, 0.95);
   merged.loadDescriptor =
     typeof merged.loadDescriptor === 'string' ? merged.loadDescriptor.trim().slice(0, 24) : '';
+
+  const hasAltFields =
+    merged.zeroMode === 'alt-ammo' ||
+    partial.altAmmoPresetId !== undefined ||
+    partial.altTargetDistanceYds !== undefined ||
+    partial.altMeasuredElevIn !== undefined ||
+    partial.altMeasuredWindIn !== undefined;
+
+  if (hasAltFields) {
+    merged.altTargetDistanceYds = clampNum(
+      merged.altTargetDistanceYds,
+      targetDistanceYds,
+      DEFAULT_ALT_AMMO_FIELDS.altTargetDistanceYds
+    );
+    merged.altAmmoPresetId =
+      typeof merged.altAmmoPresetId === 'string' && merged.altAmmoPresetId.trim()
+        ? merged.altAmmoPresetId.trim()
+        : DEFAULT_ALT_AMMO_FIELDS.altAmmoPresetId;
+    merged.altMuzzleVelocityFps = clampNum(
+      merged.altMuzzleVelocityFps,
+      muzzleVelocityFps,
+      DEFAULT_ALT_AMMO_FIELDS.altMuzzleVelocityFps
+    );
+    merged.altBcG1 = clampNum(merged.altBcG1, bcG1, DEFAULT_ALT_AMMO_FIELDS.altBcG1);
+    merged.altBulletWeightGr = clampNum(
+      merged.altBulletWeightGr,
+      bulletWeightGr,
+      DEFAULT_ALT_AMMO_FIELDS.altBulletWeightGr
+    );
+    merged.altCaliberLabel =
+      typeof merged.altCaliberLabel === 'string' && merged.altCaliberLabel.trim()
+        ? merged.altCaliberLabel.trim()
+        : DEFAULT_ALT_AMMO_FIELDS.altCaliberLabel;
+    merged.altLoadDescriptor =
+      typeof merged.altLoadDescriptor === 'string'
+        ? merged.altLoadDescriptor.trim().slice(0, 24)
+        : DEFAULT_ALT_AMMO_FIELDS.altLoadDescriptor;
+    merged.altTestDistanceYds = clampNum(
+      merged.altTestDistanceYds,
+      altTestDistanceYds,
+      DEFAULT_ALT_AMMO_FIELDS.altTestDistanceYds
+    );
+
+    const rawElev = merged.altMeasuredElevIn;
+    const rawWind = merged.altMeasuredWindIn;
+    merged.altMeasuredElevIn =
+      rawElev !== null && rawElev !== undefined && Number.isFinite(Number(rawElev))
+        ? clampToBound(Number(rawElev), altMeasuredOffsetIn)
+        : null;
+    merged.altMeasuredWindIn =
+      rawWind !== null && rawWind !== undefined && Number.isFinite(Number(rawWind))
+        ? clampToBound(Number(rawWind), altMeasuredOffsetIn)
+        : null;
+
+    const shiftPresent = merged.altMeasuredElevIn !== null || merged.altMeasuredWindIn !== null;
+    if (shiftPresent && !isAltShiftBindingValid(merged)) {
+      merged.altMeasuredElevIn = null;
+      merged.altMeasuredWindIn = null;
+      merged.altShiftBinding = undefined;
+    } else if (!shiftPresent) {
+      merged.altShiftBinding = undefined;
+    }
+  }
 
   if (!Array.isArray(merged.holdoverDistancesYds) || merged.holdoverDistancesYds.length === 0) {
     merged.holdoverDistancesYds = [...DEFAULT_CONFIG.holdoverDistancesYds];
@@ -219,10 +328,44 @@ export function encodeConfigToQuery(config: TargetConfig): string {
   const params = new URLSearchParams();
   if (config.title.trim()) params.set('t', config.title.trim());
   params.set('u', config.units === 'metric' ? 'm' : 'i');
-  params.set('zm', config.zeroMode === 'offset' ? 'o' : 'd');
+  params.set(
+    'zm',
+    config.zeroMode === 'offset' ? 'o' : config.zeroMode === 'alt-ammo' ? 'a' : 'd'
+  );
   params.set('zd', String(round2(config.zeroDistanceYds)));
   if (config.zeroMode === 'offset') {
     params.set('td', String(round2(config.targetDistanceYds)));
+  } else if (config.zeroMode === 'alt-ammo') {
+    params.set(
+      'atd',
+      String(round2(config.altTargetDistanceYds ?? DEFAULT_ALT_AMMO_FIELDS.altTargetDistanceYds))
+    );
+    params.set('aap', config.altAmmoPresetId ?? DEFAULT_ALT_AMMO_FIELDS.altAmmoPresetId);
+    params.set(
+      'amv',
+      String(Math.round(config.altMuzzleVelocityFps ?? DEFAULT_ALT_AMMO_FIELDS.altMuzzleVelocityFps))
+    );
+    params.set('abc', String(round3(config.altBcG1 ?? DEFAULT_ALT_AMMO_FIELDS.altBcG1)));
+    params.set(
+      'agr',
+      String(Math.round(config.altBulletWeightGr ?? DEFAULT_ALT_AMMO_FIELDS.altBulletWeightGr))
+    );
+    params.set('acal', config.altCaliberLabel ?? DEFAULT_ALT_AMMO_FIELDS.altCaliberLabel);
+    const altLd = (config.altLoadDescriptor ?? '').trim();
+    if (altLd) params.set('ald', altLd);
+
+    const hasElev =
+      typeof config.altMeasuredElevIn === 'number' && Number.isFinite(config.altMeasuredElevIn);
+    const hasWind =
+      typeof config.altMeasuredWindIn === 'number' && Number.isFinite(config.altMeasuredWindIn);
+    if (hasElev || hasWind) {
+      params.set(
+        'atd0',
+        String(round3(config.altTestDistanceYds ?? DEFAULT_ALT_AMMO_FIELDS.altTestDistanceYds))
+      );
+      if (hasElev) params.set('ame', String(round3(config.altMeasuredElevIn!)));
+      if (hasWind) params.set('amw', String(round3(config.altMeasuredWindIn!)));
+    }
   }
   params.set('ap', config.ammoPresetId);
   params.set('mv', String(Math.round(config.muzzleVelocityFps)));
@@ -263,9 +406,36 @@ export function decodeConfigFromQuery(
   const partial: Partial<TargetConfig> = {};
   if (params.has('t')) partial.title = params.get('t') ?? '';
   if (params.has('u')) partial.units = params.get('u') === 'm' ? 'metric' : 'imperial';
-  if (params.has('zm')) partial.zeroMode = params.get('zm') === 'o' ? 'offset' : 'direct';
+  if (params.has('zm')) {
+    const zm = params.get('zm');
+    partial.zeroMode = zm === 'o' ? 'offset' : zm === 'a' ? 'alt-ammo' : 'direct';
+  }
   if (params.has('zd')) partial.zeroDistanceYds = Number(params.get('zd'));
   if (params.has('td')) partial.targetDistanceYds = Number(params.get('td'));
+  if (params.has('atd')) partial.altTargetDistanceYds = Number(params.get('atd'));
+
+  const aap = params.get('aap');
+  if (aap) {
+    partial.altAmmoPresetId = aap;
+    const altPreset = findAmmoPreset(aap, customLoads);
+    if (altPreset) {
+      partial.altMuzzleVelocityFps = altPreset.muzzleVelocityFps;
+      partial.altBcG1 = altPreset.bcG1;
+      partial.altBulletWeightGr = altPreset.grain;
+      partial.altCaliberLabel = altPreset.caliber;
+      partial.altLoadDescriptor = altPreset.compactDescriptor ?? '';
+    }
+  }
+  if (params.has('amv')) partial.altMuzzleVelocityFps = Number(params.get('amv'));
+  if (params.has('abc')) partial.altBcG1 = Number(params.get('abc'));
+  if (params.has('agr')) partial.altBulletWeightGr = Number(params.get('agr'));
+  if (params.has('acal')) {
+    partial.altCaliberLabel = params.get('acal') ?? DEFAULT_ALT_AMMO_FIELDS.altCaliberLabel;
+  }
+  if (params.has('ald')) partial.altLoadDescriptor = params.get('ald') ?? '';
+  if (params.has('atd0')) partial.altTestDistanceYds = Number(params.get('atd0'));
+  if (params.has('ame')) partial.altMeasuredElevIn = Number(params.get('ame'));
+  if (params.has('amw')) partial.altMeasuredWindIn = Number(params.get('amw'));
 
   const ap = params.get('ap');
   if (ap) {
@@ -305,6 +475,15 @@ export function decodeConfigFromQuery(
       .split(',')
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isFinite(n) && n > 0);
+  }
+
+  if (params.has('ame') || params.has('amw')) {
+    const resolvedBase: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      ...DEFAULT_ALT_AMMO_FIELDS,
+      ...partial,
+    };
+    partial.altShiftBinding = computeAltShiftBinding(resolvedBase);
   }
 
   return sanitizeConfig(partial);

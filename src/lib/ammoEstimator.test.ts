@@ -70,4 +70,23 @@ describe('Pistol Custom Load Auto-Estimator', () => {
     });
     expect(desc).toBe('HT PC');
   });
+
+  it('adds built-in 9mm 100gr frangible without distorting standard 9mm interpolation', () => {
+    const std110 = estimatePistolBallistics('9mm Luger', 110, 'rn', 'fmj');
+    const std115 = estimatePistolBallistics('9mm Luger', 115, 'rn', 'fmj');
+    // Standard 9mm interpolation must not include 100gr frangible anchors (110gr remains extrapolated from 115gr)
+    expect(std110.muzzleVelocityFps).toBe(Math.round((1180 * Math.sqrt(115 / 110)) / 5) * 5);
+    expect(std115.muzzleVelocityFps).toBe(1180);
+
+    const frangible = buildCustomAmmoPreset({
+      caliber: '9mm Luger',
+      grain: 100,
+      bulletProfileId: 'fn',
+      jacketTypeId: 'frn',
+    });
+    expect(frangible.isFrangible).toBe(true);
+    expect(frangible.compactDescriptor).toBe('FN FRN');
+    expect(frangible.muzzleVelocityFps).toBeGreaterThanOrEqual(1250);
+    expect(frangible.bcG1).toBeLessThan(0.115);
+  });
 });

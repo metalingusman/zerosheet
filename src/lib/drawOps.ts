@@ -502,15 +502,38 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
       font: 'sansBold',
       fill: colors.white,
     }),
-    makeTextOp({
-      text: hdr.subtitle,
-      x: hdr.x,
-      baselineY: hdr.y + 0.76,
-      anchor: 'start',
-      size: pt(8),
-      font: 'sans',
-      fill: colors.muted,
-    }),
+    ...(hdr.secondarySubtitle
+      ? [
+          makeTextOp({
+            text: hdr.subtitle,
+            x: hdr.x,
+            baselineY: hdr.y + 0.74,
+            anchor: 'start',
+            size: pt(7.8),
+            font: 'sans',
+            fill: colors.muted,
+          }),
+          makeTextOp({
+            text: hdr.secondarySubtitle,
+            x: hdr.x,
+            baselineY: hdr.y + 0.89,
+            anchor: 'start',
+            size: pt(7.8),
+            font: 'sans',
+            fill: colors.muted,
+          }),
+        ]
+      : [
+          makeTextOp({
+            text: hdr.subtitle,
+            x: hdr.x,
+            baselineY: hdr.y + 0.76,
+            anchor: 'start',
+            size: pt(8),
+            font: 'sans',
+            fill: colors.muted,
+          }),
+        ]),
     makeTextOp({
       text: hdr.scaleBoxLabel,
       x: hdr.x + hdr.width,
@@ -570,6 +593,19 @@ export function emitBannerOps(input: EmitInput): DrawOp[] {
       font: 'sans',
       fill: colors.muted,
     }),
+    ...(ban.tertiaryText
+      ? [
+          makeTextOp({
+            text: ban.tertiaryText,
+            x: textX,
+            baselineY: ban.y + 0.5,
+            anchor: 'start',
+            size: pt(7.4),
+            font: 'sansBold',
+            fill: colors.poiStroke,
+          }),
+        ]
+      : []),
   );
   return flattenBandLayers(layers);
 }
@@ -634,13 +670,31 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
   const hasClickGrid = layout.clickGrid !== null;
 
   if (layout.clickGrid) {
-    emitClickCalibratedGridOps({
-      layers,
-      cell,
-      isOffsetZero: layout.isOffsetZero,
-      clickGrid: layout.clickGrid,
-      colors,
-    });
+    if (layout.isAltAmmo) {
+      const separated = Math.hypot(cell.poiX - cell.poaX, cell.poiY - cell.poaY) >= 0.02;
+      const anchorOnPoi = separated && !layout.offsetExceedsGrid;
+      const originX = anchorOnPoi ? cell.poiX : cell.poaX;
+      const originY = anchorOnPoi ? cell.poiY : cell.poaY;
+      emitClickCalibratedGridOps({
+        layers,
+        cell,
+        isOffsetZero: anchorOnPoi,
+        originX,
+        originY,
+        labelZeroX: anchorOnPoi && Math.abs(originX - cell.gridCenterX) >= 0.02,
+        labelZeroY: anchorOnPoi,
+        clickGrid: layout.clickGrid,
+        colors,
+      });
+    } else {
+      emitClickCalibratedGridOps({
+        layers,
+        cell,
+        isOffsetZero: layout.isOffsetZero,
+        clickGrid: layout.clickGrid,
+        colors,
+      });
+    }
   } else {
     const gridLabel = (k: number) =>
       config.units === 'metric'
@@ -757,8 +811,16 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     strokeWidth: pt(1.1),
   });
 
-  if (!layout.isOffsetZero) {
-    const poaGeom = computePoaDiamondGeometry(cell, false, config.aimingMarkSize);
+  const isAltSeparated =
+    layout.isAltAmmo && Math.hypot(cell.poiX - cell.poaX, cell.poiY - cell.poaY) >= 0.02;
+  const renderSeparated = layout.isOffsetZero || isAltSeparated;
+
+  if (!renderSeparated) {
+    const poaGeom = computePoaDiamondGeometry(
+      cell,
+      false,
+      layout.isAltAmmo ? 'standard' : config.aimingMarkSize,
+    );
     if (poaGeom.effectiveAimingMarkSize === 'standard') {
       if (cell.halfCols >= 2 && cell.halfRows >= 2) {
         layers.aiming.push({
@@ -840,6 +902,34 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
           width: alignmentTickWidth,
         },
       );
+      if (layout.isAltAmmo) {
+        const tagSize = pt(7.0) * Math.max(0.85, s);
+        const tagText = 'ALT POI = POA';
+        const tagW = measureHelveticaBoldWidthIn(tagText, tagSize);
+        const maxRight = cell.x + cell.width - 0.06;
+        const desiredX = cell.poaX + 0.56 * s;
+        const tagX = Math.min(desiredX, maxRight - tagW);
+        const tagY = Math.max(cell.y + 0.16, cell.poaY - 0.56 * s);
+        layers.calloutMasks.push({
+          kind: 'rect',
+          x: tagX - 0.03,
+          y: tagY - 0.06 * Math.max(0.85, s),
+          width: tagW + 0.06,
+          height: 0.12 * Math.max(0.85, s),
+          fill: colors.white,
+        });
+        layers.calloutLabels.push(
+          makeTextOp({
+            text: tagText,
+            x: tagX,
+            baselineY: tagY + pt(2.5),
+            anchor: 'start',
+            size: tagSize,
+            font: 'sansBold',
+            fill: colors.poiStroke,
+          }),
+        );
+      }
     } else {
       emitEnlargedDirectAimingOps({
         layers,
@@ -859,14 +949,8 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     const poiCrossWidth = pt(0.85);
     const tagSizeFactor = Math.max(0.85, s);
     const tagSize = pt(7.2) * tagSizeFactor;
-    const tagX = cell.poaX + 0.75 * s;
-    const poiLeaderEnd = tagX - pt(3);
-    const poiLeaderStart = cell.poiX + poiRadius + pt(2);
     const tagLeaderWidth = pt(0.6);
     const tagBaselineOffset = pt(2.5);
-    const poiLabelText = `POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${
-      solution.targetOffsetIn < 0 ? 'LOW' : 'HIGH'
-    })`;
 
     layers.aiming.push(
       {
@@ -934,57 +1018,200 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         stroke: colors.poiStroke,
         width: poiCrossWidth,
       },
-      {
-        kind: 'line',
-        x1: cell.poaX + 0.68 * s,
-        y1: cell.poaY,
-        x2: poiLeaderEnd,
-        y2: cell.poaY,
-        stroke: colors.poaStroke,
-        width: tagLeaderWidth,
-      },
-      {
-        kind: 'line',
-        x1: poiLeaderStart,
-        y1: cell.poiY,
-        x2: poiLeaderEnd,
-        y2: cell.poiY,
-        stroke: colors.poiStroke,
-        width: tagLeaderWidth,
-      },
     );
 
-    if (hasClickGrid) {
-      layers.calloutMasks.push({
-        kind: 'rect',
-        x: tagX - 0.03,
-        y: cell.poiY - 0.06 * tagSizeFactor,
-        width: poiLabelText.length * tagSize * 0.62 + 0.06,
-        height: 0.12 * tagSizeFactor,
-        fill: colors.white,
-      });
+    if (layout.isAltAmmo && solution.altSolution) {
+      const altSol = solution.altSolution;
+      const poiParts: string[] = [];
+      if (Math.abs(altSol.shootingPoiOffsetIn) >= 0.02) {
+        poiParts.push(
+          `${formatAbsOffset(altSol.shootingPoiOffsetIn, config.units)} ${
+            altSol.shootingPoiOffsetIn < 0 ? 'LOW' : 'HIGH'
+          }`,
+        );
+      }
+      if (Math.abs(altSol.shootingWindageOffsetIn) >= 0.02) {
+        poiParts.push(
+          `${formatAbsOffset(altSol.shootingWindageOffsetIn, config.units)} ${
+            altSol.shootingWindageOffsetIn > 0 ? 'R' : 'L'
+          }`,
+        );
+      }
+      const poiLabelText = `ALT POI (${poiParts.join(', ') || '0'})`;
+      const poaLabelText = 'POA (AIM)';
+
+      const dx = cell.poiX - cell.poaX;
+      const dy = cell.poiY - cell.poaY;
+      const minX = cell.x + 0.06;
+      const maxX = cell.x + cell.width - 0.06;
+      const minY = cell.y + 0.14;
+      const maxY = cell.y + cell.height - 0.12;
+      const clampY = (y: number) => Math.max(minY, Math.min(maxY, y));
+
+      const poaW = measureHelveticaBoldWidthIn(poaLabelText, tagSize);
+      const poiW = measureHelveticaBoldWidthIn(poiLabelText, tagSize);
+
+      // Put POA label opposite POI horizontal side when horizontally separated, else default right
+      const poaLeftDesired = cell.poaX - 0.75 * s;
+      const poaRightDesired = cell.poaX + 0.75 * s;
+      const poaAnchor: 'start' | 'end' =
+        dx > 0.02 && poaLeftDesired - poaW >= minX
+          ? 'end'
+          : poaRightDesired + poaW <= maxX
+            ? 'start'
+            : poaLeftDesired - poaW >= minX
+              ? 'end'
+              : 'start';
+      const poaTagX =
+        poaAnchor === 'end'
+          ? Math.max(minX + poaW, poaLeftDesired)
+          : Math.min(maxX - poaW, poaRightDesired);
+
+      const poiLeftDesired = cell.poiX - poiRadius - 0.18 * s;
+      const poiRightDesired = cell.poiX + poiRadius + 0.18 * s;
+      const poiAnchor: 'start' | 'end' =
+        dx < -0.02 && poiLeftDesired - poiW >= minX
+          ? 'end'
+          : poiRightDesired + poiW <= maxX
+            ? 'start'
+            : poiLeftDesired - poiW >= minX
+              ? 'end'
+              : 'start';
+      const poiTagX =
+        poiAnchor === 'end'
+          ? Math.max(minX + poiW, poiLeftDesired)
+          : Math.min(maxX - poiW, poiRightDesired);
+
+      const sameHorizontalSide = poaAnchor === poiAnchor && Math.abs(dy) < 0.16;
+      const poaTagY = clampY(
+        sameHorizontalSide ? cell.poaY + (dy >= 0 ? -0.09 * s : 0.09 * s) : cell.poaY,
+      );
+      const poiTagY = clampY(
+        sameHorizontalSide ? cell.poiY + (dy >= 0 ? 0.09 * s : -0.09 * s) : cell.poiY,
+      );
+
+      layers.aiming.push(
+        {
+          kind: 'line',
+          x1: poaAnchor === 'end' ? cell.poaX - 0.65 * s : cell.poaX + 0.68 * s,
+          y1: cell.poaY,
+          x2: poaAnchor === 'end' ? poaTagX + pt(3) : poaTagX - pt(3),
+          y2: poaTagY,
+          stroke: colors.poaStroke,
+          width: tagLeaderWidth,
+        },
+        {
+          kind: 'line',
+          x1: poiAnchor === 'end' ? cell.poiX - poiRadius - pt(2) : cell.poiX + poiRadius + pt(2),
+          y1: cell.poiY,
+          x2: poiAnchor === 'end' ? poiTagX + pt(3) : poiTagX - pt(3),
+          y2: poiTagY,
+          stroke: colors.poiStroke,
+          width: tagLeaderWidth,
+        },
+      );
+
+      const maskHeight = 0.12 * tagSizeFactor;
+      layers.calloutMasks.push(
+        {
+          kind: 'rect',
+          x: poaAnchor === 'end' ? poaTagX - poaW - 0.03 : poaTagX - 0.03,
+          y: poaTagY - 0.06 * tagSizeFactor,
+          width: poaW + 0.06,
+          height: maskHeight,
+          fill: colors.white,
+        },
+        {
+          kind: 'rect',
+          x: poiAnchor === 'end' ? poiTagX - poiW - 0.03 : poiTagX - 0.03,
+          y: poiTagY - 0.06 * tagSizeFactor,
+          width: poiW + 0.06,
+          height: maskHeight,
+          fill: colors.white,
+        },
+      );
+
+      layers.calloutLabels.push(
+        makeTextOp({
+          text: poaLabelText,
+          x: poaTagX,
+          baselineY: poaTagY + tagBaselineOffset,
+          anchor: poaAnchor,
+          size: tagSize,
+          font: 'sansBold',
+          fill: colors.poaStroke,
+        }),
+        makeTextOp({
+          text: poiLabelText,
+          x: poiTagX,
+          baselineY: poiTagY + tagBaselineOffset,
+          anchor: poiAnchor,
+          size: tagSize,
+          font: 'monoBold',
+          fill: colors.poiStroke,
+        }),
+      );
+    } else {
+      const tagX = cell.poaX + 0.75 * s;
+      const poiLeaderEnd = tagX - pt(3);
+      const poiLeaderStart = cell.poiX + poiRadius + pt(2);
+      const poiLabelText = `POI (${formatAbsOffset(solution.targetOffsetIn, config.units)} ${
+        solution.targetOffsetIn < 0 ? 'LOW' : 'HIGH'
+      })`;
+
+      layers.aiming.push(
+        {
+          kind: 'line',
+          x1: cell.poaX + 0.68 * s,
+          y1: cell.poaY,
+          x2: poiLeaderEnd,
+          y2: cell.poaY,
+          stroke: colors.poaStroke,
+          width: tagLeaderWidth,
+        },
+        {
+          kind: 'line',
+          x1: poiLeaderStart,
+          y1: cell.poiY,
+          x2: poiLeaderEnd,
+          y2: cell.poiY,
+          stroke: colors.poiStroke,
+          width: tagLeaderWidth,
+        },
+      );
+
+      if (hasClickGrid) {
+        layers.calloutMasks.push({
+          kind: 'rect',
+          x: tagX - 0.03,
+          y: cell.poiY - 0.06 * tagSizeFactor,
+          width: poiLabelText.length * tagSize * 0.62 + 0.06,
+          height: 0.12 * tagSizeFactor,
+          fill: colors.white,
+        });
+      }
+
+      layers.calloutLabels.push(
+        makeTextOp({
+          text: 'POA (AIM)',
+          x: tagX,
+          baselineY: cell.poaY + tagBaselineOffset,
+          anchor: 'start',
+          size: tagSize,
+          font: 'sansBold',
+          fill: colors.poaStroke,
+        }),
+        makeTextOp({
+          text: poiLabelText,
+          x: tagX,
+          baselineY: cell.poiY + tagBaselineOffset,
+          anchor: 'start',
+          size: tagSize,
+          font: 'monoBold',
+          fill: colors.poiStroke,
+        }),
+      );
     }
-
-    layers.calloutLabels.push(
-      makeTextOp({
-        text: 'POA (AIM)',
-        x: tagX,
-        baselineY: cell.poaY + tagBaselineOffset,
-        anchor: 'start',
-        size: tagSize,
-        font: 'sansBold',
-        fill: colors.poaStroke,
-      }),
-      makeTextOp({
-        text: poiLabelText,
-        x: tagX,
-        baselineY: cell.poiY + tagBaselineOffset,
-        anchor: 'start',
-        size: tagSize,
-        font: 'monoBold',
-        fill: colors.poiStroke,
-      }),
-    );
   }
 
   return flattenCellLayers(layers);
@@ -1004,19 +1231,31 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
   const topY = ft.y + 0.14;
   const rowCount = ft.hasClicks ? 4 : 3;
   const headerRowH = pt(16);
-  const dataRowH = (ft.height - pt(28)) / (rowCount - 1);
+  const rtzLineH = ft.summaryLine ? 0.18 : 0;
+  const dataRowH = (ft.height - pt(28) - rtzLineH) / (rowCount - 1);
   const labelColW = 0.88;
   const dataColW = (ft.width - labelColW) / ft.columns.length;
   const cellStroke = pt(0.6);
   const labelInset = pt(5);
   const labelBaselineDelta = pt(2.8);
+  const isAlt = input.layout.isAltAmmo;
+  const hasWindage = Boolean(ft.hasWindage);
   const rowHeaders = ft.hasClicks
-    ? ['DISTANCE', 'POI OFFSET', 'HOLD', 'DIAL (U/D)']
-    : ['DISTANCE', 'POI OFFSET', 'HOLD'];
+    ? isAlt
+      ? [
+          'DISTANCE',
+          hasWindage ? 'ALT POI (V/H)' : 'ALT POI',
+          hasWindage ? 'HOLD (V/H)' : 'HOLD',
+          hasWindage ? 'DIAL (V/H)' : 'DIAL (U/D)',
+        ]
+      : ['DISTANCE', 'POI OFFSET', 'HOLD', 'DIAL (U/D)']
+    : isAlt
+      ? ['DISTANCE', hasWindage ? 'ALT POI (V/H)' : 'ALT POI', hasWindage ? 'HOLD (V/H)' : 'HOLD']
+      : ['DISTANCE', 'POI OFFSET', 'HOLD'];
 
   layers.labels.push(
     makeTextOp({
-      text: 'HOLDOVER & TRAJECTORY REFERENCE',
+      text: ft.title ?? 'HOLDOVER & TRAJECTORY REFERENCE',
       x: ft.x,
       baselineY: topY - pt(4),
       anchor: 'start',
@@ -1048,7 +1287,7 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
         x: ft.x + labelInset,
         baselineY: rowCenter + labelBaselineDelta,
         anchor: 'start',
-        size: pt(6.8),
+        size: isAlt && hasWindage && r > 0 ? pt(6.2) : pt(6.8),
         font: 'sansBold',
         fill: r === 0 ? colors.white : colors.ink,
       }),
@@ -1069,27 +1308,88 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
         strokeWidth: cellStroke,
       });
 
+      const colCenterX = ft.x + (labelColW + (c + 0.5) * dataColW);
       let val = '';
-      if (r === 0) val = col.isZero ? `${col.distanceLabel}*` : col.distanceLabel;
-      else if (r === 1) val = col.poiLabel;
-      else if (r === 2) val = col.holdLabel;
-      else val = col.clicksLabel ?? '-';
+      let subVal: string | undefined;
+      if (r === 0) {
+        val = col.isZero
+          ? `${col.distanceLabel}*`
+          : isAlt && col.isTarget
+            ? `${col.distanceLabel} T`
+            : col.distanceLabel;
+      } else if (r === 1) {
+        val = col.poiLabel;
+        subVal = col.poiSubLabel;
+      } else if (r === 2) {
+        val = col.holdLabel;
+        subVal = col.holdSubLabel;
+      } else {
+        val = col.clicksLabel ?? '-';
+        subVal = col.clicksSubLabel;
+      }
 
-      const size =
-        r === 2 && ft.columns.length > 7 ? pt(5.8) : r === 0 ? pt(7.2) : pt(6.6);
+      const font = r === 0 || col.isZero ? 'monoBold' : 'mono';
+      const fill = r === 0 ? colors.white : colors.ink;
 
-      layers.labels.push(
-        makeTextOp({
-          text: val,
-          x: ft.x + (labelColW + (c + 0.5) * dataColW),
-          baselineY: rowCenter + size * 0.34,
-          anchor: 'middle',
-          size,
-          font: r === 0 || col.isZero ? 'monoBold' : 'mono',
-          fill: r === 0 ? colors.white : colors.ink,
-        }),
-      );
+      if (subVal) {
+        const stackedSize = ft.columns.length > 7 ? pt(5.5) : pt(6.0);
+        layers.labels.push(
+          makeTextOp({
+            text: val,
+            x: colCenterX,
+            baselineY: rowTop + rowH * 0.34 + stackedSize * 0.34,
+            anchor: 'middle',
+            size: stackedSize,
+            font,
+            fill,
+          }),
+          makeTextOp({
+            text: subVal,
+            x: colCenterX,
+            baselineY: rowTop + rowH * 0.72 + stackedSize * 0.34,
+            anchor: 'middle',
+            size: stackedSize,
+            font,
+            fill,
+          }),
+        );
+      } else {
+        const size =
+          r === 2 && ft.columns.length > 7
+            ? pt(5.8)
+            : r === 0
+              ? isAlt && val.length > 6
+                ? pt(6.4)
+                : pt(7.2)
+              : pt(6.6);
+
+        layers.labels.push(
+          makeTextOp({
+            text: val,
+            x: colCenterX,
+            baselineY: rowCenter + size * 0.34,
+            anchor: 'middle',
+            size,
+            font,
+            fill,
+          }),
+        );
+      }
     }
+  }
+
+  if (ft.summaryLine) {
+    layers.labels.push(
+      makeTextOp({
+        text: ft.summaryLine,
+        x: ft.x,
+        baselineY: topY + headerRowH + (rowCount - 1) * dataRowH + pt(10),
+        anchor: 'start',
+        size: pt(7.0),
+        font: 'sansBold',
+        fill: colors.poiStroke,
+      }),
+    );
   }
 
   return flattenBandLayers(layers);

@@ -156,9 +156,10 @@ export function CustomLoadDialog({
       estimatePistolBallistics(
         resolvedCaliber || '9mm Luger',
         validGrain ? parsedGrain : 124,
-        profileId === OTHER_VALUE ? 'none' : profileId
+        profileId === OTHER_VALUE ? 'none' : profileId,
+        jacketId === OTHER_VALUE ? 'none' : jacketId
       ),
-    [resolvedCaliber, validGrain, parsedGrain, profileId]
+    [resolvedCaliber, validGrain, parsedGrain, profileId, jacketId]
   );
 
   const resolvedProfileLabel =

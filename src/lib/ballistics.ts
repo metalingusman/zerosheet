@@ -1,12 +1,15 @@
-import { findClickOption } from '../data/presets';
+import { DEFAULT_ALT_AMMO_FIELDS, findClickOption } from '../data/presets';
 import type {
+  AltAmmoSolution,
+  AltHoldoverRow,
+  AltTrajectoryPoint,
   BallisticSolution,
   HoldoverRow,
   TargetConfig,
   TrajectoryPoint,
   UnitSystem,
 } from '../types/target';
-import { computeChartDistanceAxis, type ChartDistanceAxis } from './displayScale';
+import { computeChartDistanceAxis, getShootingDistanceYds, type ChartDistanceAxis } from './displayScale';
 import { metersToYds } from './units';
 
 /**
@@ -180,6 +183,45 @@ function simulateToDistance(
 }
 
 /**
+ * Solves for the bore elevation angle (radians) that places the bullet at targetOffsetIn
+ * at targetDistanceYds.
+ */
+export function solveTargetOffsetAngle(
+  mvFps: number,
+  bcG1: number,
+  sightHeightIn: number,
+  targetDistanceYds: number,
+  targetOffsetIn: number
+): number {
+  const safeMv = Math.max(200, Math.min(4000, mvFps));
+  const safeBc = Math.max(0.02, Math.min(2.0, bcG1));
+  const safeDistFt = Math.max(1, targetDistanceYds) * 3;
+  const sightHeightFt = sightHeightIn / 12;
+  const targetYFt = targetOffsetIn / 12;
+
+  const approxTime = safeDistFt / safeMv;
+  const approxDrop = 0.5 * GRAVITY_FPS2 * approxTime * approxTime;
+  let a0 = Math.atan((sightHeightFt + targetYFt + approxDrop) / safeDistFt);
+  let y0 = simulateToDistance(safeMv, safeBc, sightHeightFt, a0, safeDistFt).y - targetYFt;
+
+  let a1 = a0 + 0.0005;
+  let y1 = simulateToDistance(safeMv, safeBc, sightHeightFt, a1, safeDistFt).y - targetYFt;
+
+  for (let iter = 0; iter < 12; iter++) {
+    if (Math.abs(y1) < 1e-7) return a1;
+    const denom = y1 - y0;
+    if (Math.abs(denom) < 1e-12) break;
+    const a2 = a1 - (y1 * (a1 - a0)) / denom;
+    a0 = a1;
+    y0 = y1;
+    a1 = a2;
+    y1 = simulateToDistance(safeMv, safeBc, sightHeightFt, a1, safeDistFt).y - targetYFt;
+  }
+
+  return a1;
+}
+
+/**
  * Solves for the bore elevation angle (radians) that zeroes the bullet (y = 0) at zeroDistanceYds.
  */
 export function solveZeroAngle(
@@ -264,9 +306,9 @@ export function normalizeBallisticInputs(config: TargetConfig): NormalizedBallis
   const weightGr = Math.max(15, Math.min(600, config.bulletWeightGr || 124));
   const zeroYds = Math.max(1, Math.min(200, config.zeroDistanceYds || 15));
   const targetYds =
-    config.zeroMode === 'offset'
-      ? Math.max(1, Math.min(200, config.targetDistanceYds || 10))
-      : zeroYds;
+    config.zeroMode === 'direct'
+      ? zeroYds
+      : Math.max(1, Math.min(200, getShootingDistanceYds(config)));
   const validHoldovers = config.holdoverDistancesYds.filter(
     (d) => Number.isFinite(d) && d > 0 && d <= 250
   );
@@ -430,6 +472,54 @@ export function simulateTrajectoryForAngle(params: {
 }
 
 /**
+ * Returns true when at least one measured-shift offset axis holds a finite numeric value.
+ */
+export function hasActiveMeasuredShift(
+  config: Pick<TargetConfig, 'altMeasuredElevIn' | 'altMeasuredWindIn'>
+): boolean {
+  return (
+    (typeof config.altMeasuredElevIn === 'number' && Number.isFinite(config.altMeasuredElevIn)) ||
+    (typeof config.altMeasuredWindIn === 'number' && Number.isFinite(config.altMeasuredWindIn))
+  );
+}
+
+/**
+ * Classifies whether projecting a single-distance measured shift to `distYds` is extrapolated,
+ * applying a 0.05 yd tolerance so Metric integer conversions stay invariant across unit toggles.
+ */
+export function isDistanceExtrapolated(distYds: number, testDistYds: number): boolean {
+  if (testDistYds < 9.95) {
+    return distYds > testDistYds + 0.05;
+  }
+  return distYds > 2 * testDistYds + 0.05;
+}
+
+function normalizeClicks(raw: number): number {
+  const rounded = Math.round(raw * 10) / 10;
+  return Math.abs(rounded) < 0.05 ? 0 : rounded;
+}
+
+function makeWindageMetrics(
+  distanceYds: number,
+  obsWindIn: number,
+  testDistYds: number | null
+): { windageOffsetIn: number; windageMoa: number; windageMrad: number } {
+  if (!testDistYds || testDistYds <= 0 || Math.abs(obsWindIn) < 1e-9) {
+    return { windageOffsetIn: 0, windageMoa: 0, windageMrad: 0 };
+  }
+  const windageOffsetIn = (obsWindIn * distanceYds) / testDistYds;
+  if (distanceYds <= 0.01) {
+    return { windageOffsetIn, windageMoa: 0, windageMrad: 0 };
+  }
+  const rad = Math.atan2(windageOffsetIn / 12, distanceYds * 3);
+  return {
+    windageOffsetIn,
+    windageMoa: rad * (180 / Math.PI) * 60,
+    windageMrad: rad * 1000,
+  };
+}
+
+/**
  * Computes full ballistic solution, dense trajectory curve, offset zeroing value, and holdovers.
  */
 export function solveBallistics(config: TargetConfig): BallisticSolution {
@@ -439,12 +529,32 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
 
   const boreAngleRad = solveZeroAngle(mv, bc, hobIn, zeroYds);
 
+  const isAltAmmo = config.zeroMode === 'alt-ammo';
+  const hasMeasured = isAltAmmo && hasActiveMeasuredShift(config);
+  const testDistYds = hasMeasured
+    ? Math.max(
+        3,
+        Math.min(
+          200,
+          Number.isFinite(config.altTestDistanceYds)
+            ? config.altTestDistanceYds!
+            : DEFAULT_ALT_AMMO_FIELDS.altTestDistanceYds
+        )
+      )
+    : null;
+
   const chartAxis = computeChartDistanceAxis(
-    Math.max(maxHoldover, zeroYds, targetYds),
+    Math.max(maxHoldover, zeroYds, targetYds, testDistYds ?? 0),
     config.units
   );
 
   const curveGridYds = buildCurveDistancesYds(chartAxis, config.units);
+  const extraSampleDistancesYds = [
+    zeroYds,
+    targetYds,
+    ...(testDistYds !== null ? [testDistYds] : []),
+    ...validHoldovers,
+  ];
 
   const { pointByDist, curve, maxOrdinateIn, maxOrdinateDistYds, secondaryZeroYds } =
     simulateTrajectoryForAngle({
@@ -455,11 +565,11 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
       boreAngleRad,
       zeroDistanceYds: zeroYds,
       curveDistancesYds: curveGridYds,
-      extraSampleDistancesYds: [zeroYds, targetYds, ...validHoldovers],
+      extraSampleDistancesYds,
     });
 
   const clickOption = findClickOption(config.clickValueId);
-  const hasClicks = clickOption && clickOption.valuePerClick > 0;
+  const hasClicks = Boolean(clickOption && clickOption.valuePerClick > 0);
 
   // Build holdover rows sorted by distance
   const uniqueHoldovers = Array.from(new Set(validHoldovers)).sort((a, b) => a - b);
@@ -473,8 +583,7 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
     if (hasClicks && clickOption) {
       const angularVal = clickOption.unit === 'moa' ? pt.moa : pt.mrad;
       // Negative POI means you dial UP (+clicks), positive POI means dial DOWN (-clicks)
-      clicksToZero = Math.round((-angularVal / clickOption.valuePerClick) * 10) / 10;
-      if (Math.abs(clicksToZero) < 0.05) clicksToZero = 0;
+      clicksToZero = normalizeClicks(-angularVal / clickOption.valuePerClick);
     }
 
     return {
@@ -484,10 +593,6 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
       clicksToZero,
     };
   });
-
-  const targetPoint = pointByDist.get(targetYds);
-  const targetOffsetIn =
-    config.zeroMode === 'offset' && targetPoint ? targetPoint.poiOffsetIn : 0;
 
   // Grid square physical size: 1.00" for Imperial, 25 mm (0.98425") for Metric
   const gridSquareSizeIn = config.units === 'metric' ? 25 / 25.4 : 1.0;
@@ -503,6 +608,126 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
     clicksPerGridSquare = Math.round((angularPerSquare / clickOption.valuePerClick) * 10) / 10;
   }
 
+  let altSolution: AltAmmoSolution | undefined;
+  let targetOffsetIn = 0;
+
+  if (isAltAmmo) {
+    const altMv = Math.max(
+      200,
+      Math.min(4000, config.altMuzzleVelocityFps || DEFAULT_ALT_AMMO_FIELDS.altMuzzleVelocityFps)
+    );
+    const altBc = Math.max(0.02, Math.min(2.0, config.altBcG1 || DEFAULT_ALT_AMMO_FIELDS.altBcG1));
+    const altWeightGr = Math.max(
+      15,
+      Math.min(600, config.altBulletWeightGr || DEFAULT_ALT_AMMO_FIELDS.altBulletWeightGr)
+    );
+    const obsElevIn =
+      hasMeasured && typeof config.altMeasuredElevIn === 'number' && Number.isFinite(config.altMeasuredElevIn)
+        ? config.altMeasuredElevIn
+        : 0;
+    const obsWindIn =
+      hasMeasured && typeof config.altMeasuredWindIn === 'number' && Number.isFinite(config.altMeasuredWindIn)
+        ? config.altMeasuredWindIn
+        : 0;
+
+    const altBoreAngleRad =
+      hasMeasured && testDistYds !== null
+        ? solveTargetOffsetAngle(altMv, altBc, hobIn, testDistYds, obsElevIn)
+        : boreAngleRad;
+
+    const altSim = simulateTrajectoryForAngle({
+      mvFps: altMv,
+      bcG1: altBc,
+      sightHeightIn: hobIn,
+      bulletWeightGr: altWeightGr,
+      boreAngleRad: altBoreAngleRad,
+      zeroDistanceYds: 0,
+      curveDistancesYds: curveGridYds,
+      extraSampleDistancesYds,
+    });
+
+    const altCurve: AltTrajectoryPoint[] = altSim.curve.map((pt) => ({
+      ...pt,
+      ...makeWindageMetrics(pt.distanceYds, obsWindIn, testDistYds),
+    }));
+
+    const altHoldovers: AltHoldoverRow[] = uniqueHoldovers.map((d) => {
+      const pt =
+        altSim.pointByDist.get(d) ??
+        makeTrajectoryPoint(d, simulateToDistance(altMv, altBc, hobFt, altBoreAngleRad, d * 3), altWeightGr);
+      const wind = makeWindageMetrics(d, obsWindIn, testDistYds);
+      const isExtrapolated =
+        hasMeasured && testDistYds !== null ? isDistanceExtrapolated(d, testDistYds) : false;
+
+      let clicksToZero: number | null = null;
+      let windageClicksToZero: number | null = null;
+      if (hasMeasured && hasClicks && clickOption) {
+        const elevAng = clickOption.unit === 'moa' ? pt.moa : pt.mrad;
+        const windAng = clickOption.unit === 'moa' ? wind.windageMoa : wind.windageMrad;
+        clicksToZero = normalizeClicks(-elevAng / clickOption.valuePerClick);
+        windageClicksToZero = normalizeClicks(-windAng / clickOption.valuePerClick);
+      }
+
+      return {
+        ...pt,
+        ...wind,
+        isZeroDistance: Math.abs(d - zeroYds) < 0.15,
+        isTargetDistance: Math.abs(d - targetYds) < 0.15,
+        clicksToZero,
+        windageClicksToZero,
+        isExtrapolated,
+      };
+    });
+
+    const shootPt =
+      altSim.pointByDist.get(targetYds) ??
+      makeTrajectoryPoint(
+        targetYds,
+        simulateToDistance(altMv, altBc, hobFt, altBoreAngleRad, targetYds * 3),
+        altWeightGr
+      );
+    const shootWind = makeWindageMetrics(targetYds, obsWindIn, testDistYds);
+    const shootingExtrapolated =
+      hasMeasured && testDistYds !== null ? isDistanceExtrapolated(targetYds, testDistYds) : false;
+
+    let shootingElevClicks: number | null = null;
+    let shootingWindClicks: number | null = null;
+    let rtzElevClicks: number | null = null;
+    let rtzWindClicks: number | null = null;
+    if (hasMeasured && hasClicks && clickOption) {
+      const elevAng = clickOption.unit === 'moa' ? shootPt.moa : shootPt.mrad;
+      const windAng = clickOption.unit === 'moa' ? shootWind.windageMoa : shootWind.windageMrad;
+      shootingElevClicks = normalizeClicks(-elevAng / clickOption.valuePerClick);
+      shootingWindClicks = normalizeClicks(-windAng / clickOption.valuePerClick);
+      rtzElevClicks = normalizeClicks(-shootingElevClicks);
+      rtzWindClicks = normalizeClicks(-shootingWindClicks);
+    }
+
+    targetOffsetIn = shootPt.poiOffsetIn;
+    altSolution = {
+      basis: !hasMeasured ? 'pure-g1' : shootingExtrapolated ? 'extrapolated' : 'measured',
+      hasMeasuredShift: hasMeasured,
+      testDistanceYds: testDistYds,
+      shootingDistanceYds: targetYds,
+      shootingPoiOffsetIn: shootPt.poiOffsetIn,
+      shootingWindageOffsetIn: shootWind.windageOffsetIn,
+      shootingElevClicks,
+      shootingWindClicks,
+      rtzElevClicks,
+      rtzWindClicks,
+      shootingExtrapolated,
+      zeroCurve: curve,
+      altCurve,
+      altHoldovers,
+      altMaxOrdinateIn: altSim.maxOrdinateIn,
+      altMaxOrdinateDistYds: altSim.maxOrdinateDistYds,
+      altSecondaryZeroYds: altSim.secondaryZeroYds,
+    };
+  } else {
+    const targetPoint = pointByDist.get(targetYds);
+    targetOffsetIn = config.zeroMode === 'offset' && targetPoint ? targetPoint.poiOffsetIn : 0;
+  }
+
   return {
     boreAngleRad,
     targetOffsetIn,
@@ -513,5 +738,6 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
     holdovers,
     clicksPerGridSquare,
     gridSquareSizeIn,
+    altSolution,
   };
 }

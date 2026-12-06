@@ -1,14 +1,17 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   AIMING_MARK_OPTIONS,
   AMMO_PRESETS,
   CLICK_VALUE_OPTIONS,
+  DEFAULT_ALT_AMMO_FIELDS,
   PAPER_SIZES,
   SIGHT_PRESETS,
   findAmmoPreset,
   findSightPreset,
 } from '../data/presets';
+import { hasActiveMeasuredShift } from '../lib/ballistics';
+import { computeAltShiftBinding } from '../lib/storage';
 import type {
   AmmoPreset,
   BallisticSolution,
@@ -35,10 +38,12 @@ import {
   getTargetTemplate,
 } from '../lib/targetTemplates';
 import {
+  cmToIn,
   formatAbsOffset,
   formatDistance,
   formatDistanceValue,
   fpsToMps,
+  inToCm,
   inToMm,
   metersToYds,
   mmToIn,
@@ -51,13 +56,26 @@ interface TargetFormProps {
   customLoads: AmmoPreset[];
   templateNotice?: string | null;
   onDismissTemplateNotice?: () => void;
+  shiftInvalidationNotice?: string | null;
+  onDismissShiftInvalidationNotice?: () => void;
   onChange: (patch: Partial<TargetConfig>) => void;
-  onAddCustomLoad: () => void;
-  onEditCustomLoad: (load: AmmoPreset) => void;
+  onAddCustomLoad: (slot?: 'zeroed' | 'alternate') => void;
+  onEditCustomLoad: (load: AmmoPreset, slot?: 'zeroed' | 'alternate') => void;
   onDeleteCustomLoad: (id: string) => void;
 }
 
 const QUICK_DISTANCES = [7, 10, 15, 25];
+const INCOMPLETE_NUM_TOKEN_RE = /^[+-]?\.?$|^[+-]\.$/;
+
+function formatShiftAxisDraft(inches: number | null | undefined, units: UnitSystem): string {
+  if (inches === null || inches === undefined || !Number.isFinite(inches)) return '';
+  if (units === 'metric') {
+    const cm = Math.round(inToCm(inches) * 10) / 10;
+    return cm > 0 ? `+${cm}` : String(cm);
+  }
+  const val = Math.round(inches * 100) / 100;
+  return val > 0 ? `+${val}` : String(val);
+}
 
 export function TargetForm({
   config,
@@ -65,6 +83,8 @@ export function TargetForm({
   customLoads,
   templateNotice,
   onDismissTemplateNotice,
+  shiftInvalidationNotice,
+  onDismissShiftInvalidationNotice,
   onChange,
   onAddCustomLoad,
   onEditCustomLoad,
@@ -72,8 +92,11 @@ export function TargetForm({
 }: TargetFormProps) {
   const isMetric = config.units === 'metric';
   const distUnit = isMetric ? 'm' : 'yd';
+  const offsetUnit = isMetric ? 'cm' : 'in';
   const displayBounds = getDisplayBounds(config.units);
   const isOffsetZero = isSheetOffsetZero(config, solution);
+  const isAltAmmo = config.zeroMode === 'alt-ammo';
+  const isAimingMarkLocked = isOffsetZero || isAltAmmo;
 
   // Group ammo presets by caliber for clean <optgroup> scanning
   const ammoByCaliber = useMemo(() => {
@@ -88,18 +111,57 @@ export function TargetForm({
 
   const zeroDisplay = formatDistanceValue(config.zeroDistanceYds, config.units);
   const targetDisplay = formatDistanceValue(config.targetDistanceYds, config.units);
+  const altTargetYds = config.altTargetDistanceYds ?? DEFAULT_ALT_AMMO_FIELDS.altTargetDistanceYds ?? 10;
+  const altTargetDisplay = formatDistanceValue(altTargetYds, config.units);
+  const committedTestYds = config.altTestDistanceYds ?? altTargetYds;
+  const committedTestDisplay = formatDistanceValue(committedTestYds, config.units);
   const mvDisplay = isMetric
     ? Math.round(fpsToMps(config.muzzleVelocityFps))
     : Math.round(config.muzzleVelocityFps);
+  const altMvFps =
+    config.altMuzzleVelocityFps ?? DEFAULT_ALT_AMMO_FIELDS.altMuzzleVelocityFps ?? config.muzzleVelocityFps;
+  const altBcVal = config.altBcG1 ?? DEFAULT_ALT_AMMO_FIELDS.altBcG1 ?? config.bcG1;
+  const altMvDisplay = isMetric ? Math.round(fpsToMps(altMvFps)) : Math.round(altMvFps);
   const hobDisplay = isMetric
     ? Math.round(inToMm(config.sightHeightIn) * 10) / 10
     : Math.round(config.sightHeightIn * 100) / 100;
 
   const zeroInputBounds = getEffectiveInputBounds(displayBounds.zeroDistance, zeroDisplay);
   const targetInputBounds = getEffectiveInputBounds(displayBounds.targetDistance, targetDisplay);
+  const altTargetInputBounds = getEffectiveInputBounds(displayBounds.targetDistance, altTargetDisplay);
   const hobInputBounds = getEffectiveInputBounds(displayBounds.sightHeight, hobDisplay);
   const mvInputBounds = getEffectiveInputBounds(displayBounds.muzzleVelocity, mvDisplay);
   const bcInputBounds = getEffectiveInputBounds(displayBounds.bcG1, config.bcG1);
+  const altMvInputBounds = getEffectiveInputBounds(displayBounds.muzzleVelocity, altMvDisplay);
+  const altBcInputBounds = getEffectiveInputBounds(displayBounds.bcG1, altBcVal);
+
+  const hasMeasuredShift = hasActiveMeasuredShift(config);
+  const [draftTestDist, setDraftTestDist] = useState<string>(() => String(committedTestDisplay));
+  const [draftElev, setDraftElev] = useState<string>(() =>
+    formatShiftAxisDraft(config.altMeasuredElevIn, config.units),
+  );
+  const [draftWind, setDraftWind] = useState<string>(() =>
+    formatShiftAxisDraft(config.altMeasuredWindIn, config.units),
+  );
+  const [shiftError, setShiftError] = useState<{
+    field: 'test' | 'elev' | 'wind';
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setDraftTestDist(String(committedTestDisplay));
+    setDraftElev(formatShiftAxisDraft(config.altMeasuredElevIn, config.units));
+    setDraftWind(formatShiftAxisDraft(config.altMeasuredWindIn, config.units));
+    setShiftError(null);
+  }, [
+    config.units,
+    config.altMeasuredElevIn,
+    config.altMeasuredWindIn,
+    config.altTestDistanceYds,
+    config.altTargetDistanceYds,
+    shiftInvalidationNotice,
+    committedTestDisplay,
+  ]);
 
   const parsePositiveCanonicalInput = (
     raw: string,
@@ -135,9 +197,32 @@ export function TargetForm({
     if (targetDistanceYds !== null) onChange({ targetDistanceYds });
   };
 
+  const handleAltTargetDistanceChange = (raw: string) => {
+    const altTargetDistanceYds = parsePositiveCanonicalInput(
+      raw,
+      displayBounds.targetDistance,
+      PISTOL_CANONICAL_BOUNDS.targetDistanceYds,
+      metersToYds,
+    );
+    if (altTargetDistanceYds !== null) {
+      const patch: Partial<TargetConfig> = { altTargetDistanceYds };
+      if (!hasMeasuredShift) {
+        patch.altTestDistanceYds = altTargetDistanceYds;
+      }
+      onChange(patch);
+    }
+  };
+
   const selectedCustomLoad = useMemo(
     () => customLoads.find((l) => l.id === config.ammoPresetId) ?? null,
     [customLoads, config.ammoPresetId]
+  );
+
+  const selectedAltPresetId =
+    config.altAmmoPresetId ?? DEFAULT_ALT_AMMO_FIELDS.altAmmoPresetId ?? '9mm-100-frn';
+  const selectedAltCustomLoad = useMemo(
+    () => customLoads.find((l) => l.id === selectedAltPresetId) ?? null,
+    [customLoads, selectedAltPresetId],
   );
 
   const handleAmmoSelect = (presetId: string) => {
@@ -150,6 +235,138 @@ export function TargetForm({
       muzzleVelocityFps: preset.muzzleVelocityFps,
       bcG1: preset.bcG1,
       loadDescriptor: preset.compactDescriptor ?? '',
+    });
+  };
+
+  const handleAltAmmoSelect = (presetId: string) => {
+    const preset = findAmmoPreset(presetId, customLoads);
+    if (!preset) return;
+    onChange({
+      altAmmoPresetId: preset.id,
+      altCaliberLabel: preset.caliber,
+      altBulletWeightGr: preset.grain,
+      altMuzzleVelocityFps: preset.muzzleVelocityFps,
+      altBcG1: preset.bcG1,
+      altLoadDescriptor: preset.compactDescriptor ?? '',
+    });
+  };
+
+  const commitMeasuredShiftDrafts = (elevStr: string, windStr: string, testStr: string) => {
+    const eTrim = elevStr.trim();
+    const wTrim = windStr.trim();
+    const tTrim = testStr.trim();
+
+    if (
+      INCOMPLETE_NUM_TOKEN_RE.test(eTrim) ||
+      INCOMPLETE_NUM_TOKEN_RE.test(wTrim) ||
+      INCOMPLETE_NUM_TOKEN_RE.test(tTrim)
+    ) {
+      return;
+    }
+
+    if (eTrim === '' && wTrim === '') {
+      setShiftError(null);
+      if (hasMeasuredShift) {
+        onChange({
+          altMeasuredElevIn: null,
+          altMeasuredWindIn: null,
+          altShiftBinding: undefined,
+        });
+      }
+      return;
+    }
+
+    const testNum = tTrim === '' ? committedTestDisplay : Number(tTrim);
+    const { min: minTest, max: maxTest } = displayBounds.altTestDistance;
+    if (!Number.isFinite(testNum) || testNum < minTest || testNum > maxTest) {
+      setShiftError({
+        field: 'test',
+        message: `Test distance must be between ${minTest} and ${maxTest} ${distUnit}.`,
+      });
+      return;
+    }
+
+    const elevNum = eTrim === '' ? 0 : Number(eTrim);
+    const { min: minOff, max: maxOff } = displayBounds.altMeasuredOffset;
+    if (!Number.isFinite(elevNum) || elevNum < minOff || elevNum > maxOff) {
+      setShiftError({
+        field: 'elev',
+        message: `Vertical shift must be between ${minOff} and +${maxOff} ${offsetUnit}.`,
+      });
+      return;
+    }
+
+    const windNum = wTrim === '' ? 0 : Number(wTrim);
+    if (!Number.isFinite(windNum) || windNum < minOff || windNum > maxOff) {
+      setShiftError({
+        field: 'wind',
+        message: `Horizontal shift must be between ${minOff} and +${maxOff} ${offsetUnit}.`,
+      });
+      return;
+    }
+
+    setShiftError(null);
+    const testYds = clampToBound(
+      isMetric ? metersToYds(testNum) : testNum,
+      PISTOL_CANONICAL_BOUNDS.altTestDistanceYds,
+    );
+    const elevIn = clampToBound(
+      isMetric ? cmToIn(elevNum) : elevNum,
+      PISTOL_CANONICAL_BOUNDS.altMeasuredOffsetIn,
+    );
+    const windIn = clampToBound(
+      isMetric ? cmToIn(windNum) : windNum,
+      PISTOL_CANONICAL_BOUNDS.altMeasuredOffsetIn,
+    );
+    onChange({
+      altTestDistanceYds: testYds,
+      altMeasuredElevIn: elevIn,
+      altMeasuredWindIn: windIn,
+      altShiftBinding: computeAltShiftBinding(config),
+    });
+  };
+
+  const handleMeasuredBlur = () => {
+    const eTrim = draftElev.trim();
+    const wTrim = draftWind.trim();
+    const tTrim = draftTestDist.trim();
+    let changedIncomplete = false;
+
+    let nextElev = draftElev;
+    let nextWind = draftWind;
+    let nextTest = draftTestDist;
+
+    if (eTrim !== '' && INCOMPLETE_NUM_TOKEN_RE.test(eTrim)) {
+      nextElev = formatShiftAxisDraft(config.altMeasuredElevIn, config.units);
+      setDraftElev(nextElev);
+      changedIncomplete = true;
+    }
+    if (wTrim !== '' && INCOMPLETE_NUM_TOKEN_RE.test(wTrim)) {
+      nextWind = formatShiftAxisDraft(config.altMeasuredWindIn, config.units);
+      setDraftWind(nextWind);
+      changedIncomplete = true;
+    }
+    if (tTrim === '' || INCOMPLETE_NUM_TOKEN_RE.test(tTrim)) {
+      nextTest = String(committedTestDisplay);
+      setDraftTestDist(nextTest);
+      changedIncomplete = true;
+    }
+
+    if (changedIncomplete) {
+      commitMeasuredShiftDrafts(nextElev, nextWind, nextTest);
+    }
+  };
+
+  const handleClearMeasuredShift = () => {
+    setDraftElev('');
+    setDraftWind('');
+    setDraftTestDist(String(altTargetDisplay));
+    setShiftError(null);
+    onChange({
+      altTestDistanceYds: altTargetYds,
+      altMeasuredElevIn: null,
+      altMeasuredWindIn: null,
+      altShiftBinding: undefined,
     });
   };
 
@@ -195,7 +412,7 @@ export function TargetForm({
           <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
             Zeroing Method
           </legend>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(
               [
                 {
@@ -206,7 +423,12 @@ export function TargetForm({
                 {
                   id: 'offset' as ZeroMode,
                   title: 'Offset Zero',
-                  desc: 'Zero for far, shoot closer',
+                  desc: 'Zero far, shoot closer',
+                },
+                {
+                  id: 'alt-ammo' as ZeroMode,
+                  title: 'Alt Ammo',
+                  desc: 'Compare 2nd load POI',
                 },
               ] as const
             ).map((opt) => {
@@ -225,7 +447,13 @@ export function TargetForm({
                     name="zeroMode"
                     value={opt.id}
                     checked={checked}
-                    onChange={() => onChange({ zeroMode: opt.id })}
+                    onChange={() => {
+                      if (opt.id === 'alt-ammo' && !config.altAmmoPresetId) {
+                        onChange({ ...DEFAULT_ALT_AMMO_FIELDS, zeroMode: 'alt-ammo' });
+                      } else {
+                        onChange({ zeroMode: opt.id });
+                      }
+                    }}
                     className="mt-0.5 shrink-0"
                   />
                   <span className="flex flex-col">
@@ -242,7 +470,7 @@ export function TargetForm({
         <div className="mb-4">
           <div className="mb-1.5 flex items-baseline justify-between">
             <label htmlFor="zero-distance" className="text-xs font-semibold text-slate-700">
-              Desired Zero Distance ({distUnit})
+              {isAltAmmo ? `Primary Zero Distance (${distUnit})` : `Desired Zero Distance (${distUnit})`}
             </label>
             <div className="flex gap-1">
               {QUICK_DISTANCES.map((d) => {
@@ -337,15 +565,15 @@ export function TargetForm({
           </div>
         )}
 
-        {/* Caliber & Bullet Weight Select */}
+        {/* Caliber & Bullet Weight Select (Zeroed / Primary Load) */}
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <label htmlFor="ammo-preset" className="text-xs font-semibold text-slate-700">
-              Caliber &amp; Bullet Weight
+              {isAltAmmo ? 'Zeroed (Primary) Load' : 'Caliber & Bullet Weight'}
             </label>
             <button
               type="button"
-              onClick={onAddCustomLoad}
+              onClick={() => onAddCustomLoad('zeroed')}
               className="inline-flex items-center gap-1 rounded-md border border-cyan-600/30 bg-cyan-50 px-2 py-0.5 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-100"
             >
               <Plus className="h-3 w-3" aria-hidden="true" />
@@ -390,7 +618,7 @@ export function TargetForm({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onEditCustomLoad(selectedCustomLoad)}
+                  onClick={() => onEditCustomLoad(selectedCustomLoad, 'zeroed')}
                   className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <Pencil className="h-3 w-3" aria-hidden="true" />
@@ -412,6 +640,275 @@ export function TargetForm({
             </p>
           )}
         </div>
+
+        {/* Alt Ammo Mode Section 1 Controls */}
+        {isAltAmmo && (
+          <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+            {/* Alternate Load Selector */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label htmlFor="alt-ammo-preset" className="text-xs font-semibold text-slate-700">
+                  Alternate Load (Shooting Today)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => onAddCustomLoad('alternate')}
+                  className="inline-flex items-center gap-1 rounded-md border border-cyan-600/30 bg-cyan-50 px-2 py-0.5 text-[11px] font-semibold text-cyan-800 hover:bg-cyan-100"
+                >
+                  <Plus className="h-3 w-3" aria-hidden="true" />
+                  Add custom
+                </button>
+              </div>
+              <select
+                id="alt-ammo-preset"
+                name="altAmmoPreset"
+                value={selectedAltPresetId}
+                onChange={(e) => handleAltAmmoSelect(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900"
+              >
+                {customLoads.length > 0 && (
+                  <optgroup label="My Custom Loads">
+                    {customLoads.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {ammoByCaliber.map(([caliber, presets]) => (
+                  <optgroup key={caliber} label={caliber}>
+                    {presets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+
+              {selectedAltCustomLoad && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-200 bg-cyan-50/60 px-2.5 py-1.5 text-[11px] text-slate-700">
+                  <span>
+                    Custom alternate load
+                    {selectedAltCustomLoad.isEstimatedVelocity || selectedAltCustomLoad.isEstimatedBc
+                      ? ' (auto-estimated ballistics)'
+                      : ''}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onEditCustomLoad(selectedAltCustomLoad, 'alternate')}
+                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3 w-3" aria-hidden="true" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteCustomLoad(selectedAltCustomLoad.id)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Alt Target Shooting Distance */}
+            <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3">
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <label htmlFor="alt-target-distance" className="text-xs font-semibold text-amber-950">
+                  Target Shooting Distance ({distUnit})
+                </label>
+                <div className="flex gap-1">
+                  {QUICK_DISTANCES.map((d) => {
+                    const isSelected = Math.abs(altTargetDisplay - d) < 0.2;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => handleAltTargetDistanceChange(String(d))}
+                        className={`rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                          isSelected
+                            ? 'bg-amber-700 text-white'
+                            : 'bg-white text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100'
+                        }`}
+                      >
+                        {d}
+                        {distUnit}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <input
+                id="alt-target-distance"
+                name="altTargetDistance"
+                type="number"
+                inputMode="decimal"
+                min={altTargetInputBounds.min}
+                max={altTargetInputBounds.max}
+                step={altTargetInputBounds.step}
+                value={altTargetDisplay}
+                onChange={(e) => handleAltTargetDistanceChange(e.target.value)}
+                aria-describedby="alt-target-summary-hint"
+                className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-slate-900"
+              />
+              {solution.altSolution && (
+                <p id="alt-target-summary-hint" className="mt-2 text-xs text-amber-950">
+                  {solution.altSolution.basis === 'pure-g1'
+                    ? 'Pure G1 estimate (excludes barrel time & recoil impulse).'
+                    : solution.altSolution.shootingExtrapolated
+                      ? 'Extrapolated from measured test shift — confirm live past 2x test distance.'
+                      : 'Calibrated from your measured group shift.'}
+                </p>
+              )}
+            </div>
+
+            {/* Inline Measured Shift Calibration Sub-Card */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-900">
+                    Measured Group Shift (Optional)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Enter actual paper POI vs POA to unlock optic dial &amp; RTZ clicks.
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                    hasMeasuredShift
+                      ? 'bg-cyan-700 text-white'
+                      : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {hasMeasuredShift ? 'Measured' : 'Pure G1'}
+                </span>
+              </div>
+
+              {shiftInvalidationNotice && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="mb-2.5 flex items-start justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-950"
+                >
+                  <span>{shiftInvalidationNotice}</span>
+                  {onDismissShiftInvalidationNotice && (
+                    <button
+                      type="button"
+                      onClick={onDismissShiftInvalidationNotice}
+                      aria-label="Dismiss measured shift notice"
+                      className="shrink-0 rounded p-0.5 text-amber-800 hover:bg-amber-100"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="alt-test-distance" className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Test Dist ({distUnit})
+                  </label>
+                  <input
+                    id="alt-test-distance"
+                    name="altTestDistance"
+                    type="text"
+                    inputMode="decimal"
+                    value={draftTestDist}
+                    onChange={(e) => {
+                      setDraftTestDist(e.target.value);
+                      commitMeasuredShiftDrafts(draftElev, draftWind, e.target.value);
+                    }}
+                    onBlur={handleMeasuredBlur}
+                    aria-invalid={shiftError?.field === 'test' ? 'true' : undefined}
+                    aria-describedby={shiftError ? 'alt-measured-shift-error' : undefined}
+                    className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="alt-measured-elev" className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Elev ({offsetUnit})
+                  </label>
+                  <input
+                    id="alt-measured-elev"
+                    name="altMeasuredElev"
+                    type="text"
+                    inputMode="text"
+                    placeholder={isMetric ? '-2.5' : '-1.0'}
+                    value={draftElev}
+                    onChange={(e) => {
+                      setDraftElev(e.target.value);
+                      commitMeasuredShiftDrafts(e.target.value, draftWind, draftTestDist);
+                    }}
+                    onBlur={handleMeasuredBlur}
+                    aria-invalid={shiftError?.field === 'elev' ? 'true' : undefined}
+                    aria-describedby={
+                      shiftError ? 'alt-measured-shift-error' : 'alt-measured-elev-hint'
+                    }
+                    className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 placeholder:text-slate-400"
+                  />
+                  <p id="alt-measured-elev-hint" className="mt-0.5 text-[10px] text-slate-500">
+                    + High / - Low
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="alt-measured-wind" className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Wind ({offsetUnit})
+                  </label>
+                  <input
+                    id="alt-measured-wind"
+                    name="altMeasuredWind"
+                    type="text"
+                    inputMode="text"
+                    placeholder="0"
+                    value={draftWind}
+                    onChange={(e) => {
+                      setDraftWind(e.target.value);
+                      commitMeasuredShiftDrafts(draftElev, e.target.value, draftTestDist);
+                    }}
+                    onBlur={handleMeasuredBlur}
+                    aria-invalid={shiftError?.field === 'wind' ? 'true' : undefined}
+                    aria-describedby={
+                      shiftError ? 'alt-measured-shift-error' : 'alt-measured-wind-hint'
+                    }
+                    className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 placeholder:text-slate-400"
+                  />
+                  <p id="alt-measured-wind-hint" className="mt-0.5 text-[10px] text-slate-500">
+                    + Right / - Left
+                  </p>
+                </div>
+              </div>
+
+              {shiftError && (
+                <p
+                  id="alt-measured-shift-error"
+                  role="alert"
+                  className="mt-2 text-xs font-medium text-red-600"
+                >
+                  {shiftError.message}
+                </p>
+              )}
+
+              <div className="mt-2.5 flex justify-end">
+                <button
+                  type="button"
+                  disabled={!hasMeasuredShift}
+                  onClick={handleClearMeasuredShift}
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Clear measured shift
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* SECTION 2: PRINTED TARGET SHEET */}
@@ -590,7 +1087,7 @@ export function TargetForm({
 
         <fieldset
           className="mb-3.5"
-          aria-describedby={isOffsetZero ? 'aiming-mark-size-note' : undefined}
+          aria-describedby={isAimingMarkLocked ? 'aiming-mark-size-note' : undefined}
         >
           <legend className="mb-1.5 text-xs font-semibold text-slate-700">Aiming Mark Size</legend>
           <div className="grid grid-cols-1 gap-2">
@@ -600,7 +1097,7 @@ export function TargetForm({
                 <label
                   key={opt.id}
                   className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
-                    isOffsetZero
+                    isAimingMarkLocked
                       ? checked
                         ? 'cursor-not-allowed border-slate-300 bg-slate-100 text-slate-600 opacity-75'
                         : 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500 opacity-60'
@@ -614,7 +1111,7 @@ export function TargetForm({
                     name="aimingMarkSize"
                     value={opt.id}
                     checked={checked}
-                    disabled={isOffsetZero}
+                    disabled={isAimingMarkLocked}
                     onChange={() => onChange({ aimingMarkSize: opt.id })}
                     className="mt-0.5 shrink-0"
                   />
@@ -628,12 +1125,14 @@ export function TargetForm({
               );
             })}
           </div>
-          {isOffsetZero && (
+          {isAimingMarkLocked && (
             <p
               id="aiming-mark-size-note"
               className="mt-1.5 text-[11px] leading-snug text-slate-600"
             >
-              Offset Zero prints the Standard diamond at POA so the offset POI circle stays unobstructed. Your saved size stays preserved for Direct Zero.
+              {isAltAmmo
+                ? 'Alt Ammo prints the Standard diamond at POA so shifted impacts stay unobstructed. Your saved size stays preserved for Direct Zero.'
+                : 'Offset Zero prints the Standard diamond at POA so the offset POI circle stays unobstructed. Your saved size stays preserved for Direct Zero.'}
             </p>
           )}
         </fieldset>
@@ -797,7 +1296,12 @@ export function TargetForm({
             </select>
           </div>
 
-          {/* Muzzle Velocity */}
+          {/* Muzzle Velocity & G1 BC (Per-load when Alt Ammo active) */}
+          {isAltAmmo && (
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Zeroed Load Ballistics
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="muzzle-velocity" className="mb-1 block text-xs font-semibold text-slate-700">
@@ -853,6 +1357,68 @@ export function TargetForm({
               <p className="mt-1 text-[11px] text-slate-500">Usually leave as preset</p>
             </div>
           </div>
+
+          {isAltAmmo && (
+            <>
+              <p className="border-t border-slate-100 pt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Alternate Load Ballistics
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="alt-muzzle-velocity" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Alt Muzzle Velocity ({isMetric ? 'm/s' : 'fps'})
+                  </label>
+                  <input
+                    id="alt-muzzle-velocity"
+                    name="altMuzzleVelocity"
+                    type="number"
+                    inputMode="numeric"
+                    min={altMvInputBounds.min}
+                    max={altMvInputBounds.max}
+                    step={altMvInputBounds.step}
+                    value={altMvDisplay}
+                    onChange={(e) => {
+                      const altMuzzleVelocityFps = parsePositiveCanonicalInput(
+                        e.target.value,
+                        displayBounds.muzzleVelocity,
+                        PISTOL_CANONICAL_BOUNDS.muzzleVelocityFps,
+                        mpsToFps,
+                      );
+                      if (altMuzzleVelocityFps !== null) onChange({ altMuzzleVelocityFps });
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">Chrono override keeps shift</p>
+                </div>
+
+                <div>
+                  <label htmlFor="alt-bc-g1" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Alt Ballistic Coeff. (G1)
+                  </label>
+                  <input
+                    id="alt-bc-g1"
+                    name="altBcG1"
+                    type="number"
+                    inputMode="decimal"
+                    min={altBcInputBounds.min}
+                    max={altBcInputBounds.max}
+                    step={altBcInputBounds.step}
+                    value={altBcVal}
+                    onChange={(e) => {
+                      const altBcG1 = parsePositiveCanonicalInput(
+                        e.target.value,
+                        displayBounds.bcG1,
+                        PISTOL_CANONICAL_BOUNDS.bcG1,
+                      );
+                      if (altBcG1 !== null) onChange({ altBcG1 });
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">Preserves measured shift</p>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </details>
     </form>

@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Crosshair } from 'lucide-react';
-import type { BallisticSolution, TargetConfig, TrajectoryPoint } from '../types/target';
+import type {
+  AltTrajectoryPoint,
+  BallisticSolution,
+  TargetConfig,
+  TrajectoryPoint,
+} from '../types/target';
 import { computeChartDistanceAxis } from '../lib/displayScale';
 import {
   getMpbrToleranceOptions,
@@ -13,6 +18,7 @@ import {
   formatDistanceShort,
   formatExactLength,
   formatHoldInstruction,
+  formatSignedHorizontalOffset,
   formatSignedOffset,
   formatVelocity,
   inToCm,
@@ -29,30 +35,40 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
   const [mpbrEnabled, setMpbrEnabled] = useState(false);
   const [mpbrToleranceId, setMpbrToleranceId] = useState<MpbrToleranceId>('standard');
 
+  const altSol = config.zeroMode === 'alt-ammo' ? solution.altSolution : undefined;
+  const isAltAmmo = altSol !== undefined;
+
   const mpbr = useMemo(() => {
-    if (!mpbrEnabled) return null;
+    if (!mpbrEnabled || isAltAmmo) return null;
     return solveMpbrAdvisor(config, mpbrToleranceId, solution.boreAngleRad);
-  }, [mpbrEnabled, config, mpbrToleranceId, solution.boreAngleRad]);
+  }, [mpbrEnabled, isAltAmmo, config, mpbrToleranceId, solution.boreAngleRad]);
 
   const toChartY = (offsetIn: number) =>
     config.units === 'metric' ? inToCm(offsetIn) : offsetIn;
 
   const chartData = useMemo(() => {
-    const pts = mpbr ? mpbr.activeExtendedCurve : solution.curve;
+    const pts: readonly (TrajectoryPoint | AltTrajectoryPoint)[] = isAltAmmo
+      ? altSol.altCurve
+      : mpbr
+        ? mpbr.activeExtendedCurve
+        : solution.curve;
     if (pts.length < 2) return null;
+
+    const zeroComparisonPts = isAltAmmo ? altSol.zeroCurve : [];
+    const furthestActive = Math.max(
+      pts[pts.length - 1].distanceYds,
+      config.zeroDistanceYds,
+      config.zeroMode === 'offset' ? config.targetDistanceYds : 0,
+      isAltAmmo ? altSol.shootingDistanceYds : 0,
+      isAltAmmo && altSol.testDistanceYds ? altSol.testDistanceYds : 0,
+    );
 
     const axis = mpbr
       ? mpbr.extendedAxis
-      : computeChartDistanceAxis(
-          Math.max(
-            pts[pts.length - 1].distanceYds,
-            config.zeroDistanceYds,
-            config.zeroMode === 'offset' ? config.targetDistanceYds : 0
-          ),
-          config.units
-        );
+      : computeChartDistanceAxis(furthestActive, config.units);
     const maxDist = axis.maxDistYds;
     const rawOffsets = pts.map((p) => toChartY(p.poiOffsetIn));
+    const zeroOffsets = zeroComparisonPts.map((p) => toChartY(p.poiOffsetIn));
     const recOffsets =
       mpbr && !mpbr.isAtRecommendedZero
         ? mpbr.recommendedCurve.map((p) => toChartY(p.poiOffsetIn))
@@ -61,8 +77,8 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
       ? [-mpbr.tolerance.toleranceChartUnit, mpbr.tolerance.toleranceChartUnit]
       : [];
 
-    const minVal = Math.min(...rawOffsets, ...recOffsets, ...tolBounds, -1);
-    const maxVal = Math.max(...rawOffsets, ...recOffsets, ...tolBounds, 1);
+    const minVal = Math.min(...rawOffsets, ...zeroOffsets, ...recOffsets, ...tolBounds, -1);
+    const maxVal = Math.max(...rawOffsets, ...zeroOffsets, ...recOffsets, ...tolBounds, 1);
     const pad = Math.max(0.5, (maxVal - minVal) * 0.15);
     const yMin = Math.floor((minVal - pad) * 2) / 2;
     const yMax = Math.ceil((maxVal + pad) * 2) / 2;
@@ -88,6 +104,8 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
         .join(' ');
 
     const pathD = toPathD(pts);
+    const zeroPathD =
+      isAltAmmo && zeroComparisonPts.length >= 2 ? toPathD(zeroComparisonPts) : null;
     const recPathD =
       mpbr && !mpbr.isAtRecommendedZero && mpbr.recommendedCurve.length >= 2
         ? toPathD(mpbr.recommendedCurve)
@@ -105,6 +123,7 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
 
     return {
       pts,
+      zeroComparisonPts,
       maxDist,
       yMin,
       yMax,
@@ -119,11 +138,14 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
       xOf,
       yOf,
       pathD,
+      zeroPathD,
       recPathD,
       yTicks,
       xTicks,
     };
   }, [
+    isAltAmmo,
+    altSol,
     mpbr,
     solution.curve,
     config.units,
@@ -143,17 +165,36 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
     config.clickValueId,
     config.zeroMode,
     config.targetDistanceYds,
+    config.altTargetDistanceYds,
     config.zeroDistanceYds,
     config.units,
   ]);
 
   if (!chartData) return null;
 
-  const activePoint: TrajectoryPoint =
+  const anchorDistYds = isAltAmmo ? altSol.shootingDistanceYds : config.zeroDistanceYds;
+  const activePoint =
     hoveredIdx !== null && chartData.pts[hoveredIdx]
       ? chartData.pts[hoveredIdx]
-      : chartData.pts.find((p) => Math.abs(p.distanceYds - config.zeroDistanceYds) < 0.6) ??
-        chartData.pts[Math.floor(chartData.pts.length / 2)];
+      : chartData.pts.reduce((best, p) =>
+          Math.abs(p.distanceYds - anchorDistYds) < Math.abs(best.distanceYds - anchorDistYds)
+            ? p
+            : best,
+        );
+
+  const matchingZeroPoint =
+    isAltAmmo && chartData.zeroComparisonPts.length > 0
+      ? chartData.zeroComparisonPts.reduce((best, p) =>
+          Math.abs(p.distanceYds - activePoint.distanceYds) <
+          Math.abs(best.distanceYds - activePoint.distanceYds)
+            ? p
+            : best,
+        )
+      : null;
+
+  const activeAltWindageIn = isAltAmmo
+    ? (activePoint as AltTrajectoryPoint).windageOffsetIn
+    : 0;
 
   const activeVal = toChartY(activePoint.poiOffsetIn);
   const hold = formatHoldInstruction(activePoint.poiOffsetIn, config.units);
@@ -178,15 +219,55 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
 
   const zeroX = chartData.xOf(config.zeroDistanceYds);
   const zeroY = chartData.yOf(0);
-  const offsetTargetVal = toChartY(solution.targetOffsetIn);
-  const offsetX = chartData.xOf(config.targetDistanceYds);
+  const offsetTargetVal = toChartY(
+    isAltAmmo ? altSol.shootingPoiOffsetIn : solution.targetOffsetIn,
+  );
+  const targetMarkerDist = isAltAmmo ? altSol.shootingDistanceYds : config.targetDistanceYds;
+  const offsetX = chartData.xOf(targetMarkerDist);
   const offsetY = chartData.yOf(offsetTargetVal);
   const unitSuffix = config.units === 'metric' ? 'cm' : '"';
 
+  const testMarker =
+    isAltAmmo && altSol.hasMeasuredShift && altSol.testDistanceYds !== null
+      ? (() => {
+          const testDist = altSol.testDistanceYds!;
+          const pt = chartData.pts.reduce((best, p) =>
+            Math.abs(p.distanceYds - testDist) < Math.abs(best.distanceYds - testDist) ? p : best,
+          );
+          return {
+            distYds: testDist,
+            x: chartData.xOf(testDist),
+            y: chartData.yOf(toChartY(pt.poiOffsetIn)),
+          };
+        })()
+      : null;
+
+  const targetCloseToZero = Math.abs(offsetX - zeroX) < 52 && Math.abs(offsetY - zeroY) < 22;
+  const testCloseToTarget =
+    testMarker !== null &&
+    Math.abs(testMarker.x - offsetX) < 48 &&
+    Math.abs(testMarker.y - offsetY) < 22;
+  const testCloseToZero =
+    testMarker !== null &&
+    Math.abs(testMarker.x - zeroX) < 48 &&
+    Math.abs(testMarker.y - zeroY) < 22;
+
   const toleranceOptions = getMpbrToleranceOptions(config.units);
-  const statsMaxOrdinateIn = mpbr ? mpbr.activeMaxOrdinateIn : solution.maxOrdinateIn;
-  const statsMaxOrdinateDistYds = mpbr ? mpbr.activeMaxOrdinateDistYds : solution.maxOrdinateDistYds;
-  const statsSecondaryZeroYds = mpbr ? mpbr.activeSecondaryZeroYds : solution.secondaryZeroYds;
+  const statsMaxOrdinateIn = isAltAmmo
+    ? altSol.altMaxOrdinateIn
+    : mpbr
+      ? mpbr.activeMaxOrdinateIn
+      : solution.maxOrdinateIn;
+  const statsMaxOrdinateDistYds = isAltAmmo
+    ? altSol.altMaxOrdinateDistYds
+    : mpbr
+      ? mpbr.activeMaxOrdinateDistYds
+      : solution.maxOrdinateDistYds;
+  const statsSecondaryZeroYds = isAltAmmo
+    ? altSol.altSecondaryZeroYds
+    : mpbr
+      ? mpbr.activeSecondaryZeroYds
+      : solution.secondaryZeroYds;
 
   return (
     <section
@@ -209,9 +290,24 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
             {formatDistance(activePoint.distanceYds, config.units)}
           </span>
           <span className="text-slate-300">|</span>
-          <span className="font-mono font-medium text-slate-800">
-            POI {formatSignedOffset(activePoint.poiOffsetIn, config.units)}
-          </span>
+          {isAltAmmo && matchingZeroPoint ? (
+            <>
+              <span className="font-mono text-slate-600">
+                Zeroed {formatSignedOffset(matchingZeroPoint.poiOffsetIn, config.units)}
+              </span>
+              <span className="text-slate-300">|</span>
+              <span className="font-mono font-medium text-cyan-900">
+                Alt {formatSignedOffset(activePoint.poiOffsetIn, config.units)}
+                {Math.abs(activeAltWindageIn) >= 0.02
+                  ? ` (${formatSignedHorizontalOffset(activeAltWindageIn, config.units)})`
+                  : ''}
+              </span>
+            </>
+          ) : (
+            <span className="font-mono font-medium text-slate-800">
+              POI {formatSignedOffset(activePoint.poiOffsetIn, config.units)}
+            </span>
+          )}
           <span className="text-slate-300">|</span>
           <span
             className={
@@ -231,6 +327,27 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
         </div>
       </div>
 
+      {isAltAmmo ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+              <span className="inline-block h-0.5 w-5 bg-cyan-600" aria-hidden="true" />
+              Alt Load ({altSol.altCurve[0] ? formatVelocity(altSol.altCurve[0].velocityFps, config.units) : ''})
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+              <span className="inline-block w-5 border-t-2 border-dashed border-slate-500" aria-hidden="true" />
+              Zeroed Load ({formatDistanceShort(config.zeroDistanceYds, config.units)} primary)
+            </span>
+          </div>
+          <span className="rounded bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
+            {altSol.basis === 'pure-g1'
+              ? 'Pure G1 Vertical'
+              : altSol.shootingExtrapolated
+                ? 'Measured + Extrapolated'
+                : 'Measured Shift Applied'}
+          </span>
+        </div>
+      ) : (
       <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -320,6 +437,7 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
           </div>
         )}
       </div>
+      )}
 
       <svg
         viewBox={`0 0 ${chartData.width} ${chartData.height}`}
@@ -447,6 +565,19 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
             </g>
           )}
 
+          {chartData.zeroPathD && (
+            <path
+              data-zeroed-comparison-curve="true"
+              d={chartData.zeroPathD}
+              fill="none"
+              stroke="#64748b"
+              strokeWidth={1.8}
+              strokeDasharray="5 4"
+              strokeLinejoin="round"
+              opacity={0.75}
+            />
+          )}
+
           {chartData.recPathD && (
             <path
               data-mpbr-preview-curve="true"
@@ -472,43 +603,75 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
 
         {/* Zero distance marker */}
         <g>
-          <circle cx={zeroX} cy={zeroY} r={5} fill="#059669" stroke="#ffffff" strokeWidth={1.8} />
+          <circle
+            cx={zeroX}
+            cy={zeroY}
+            r={5}
+            fill={isAltAmmo ? '#475569' : '#059669'}
+            stroke="#ffffff"
+            strokeWidth={1.8}
+          />
           <text
             x={zeroX}
             y={zeroY - 10}
             textAnchor="middle"
             fontSize={10}
             fontWeight={700}
-            fill="#047857"
+            fill={isAltAmmo ? '#334155' : '#047857'}
           >
-            Zero ({formatDistanceShort(config.zeroDistanceYds, config.units)})
+            {isAltAmmo ? 'Primary Zero' : 'Zero'} ({formatDistanceShort(config.zeroDistanceYds, config.units)})
           </text>
         </g>
 
-        {/* Offset target distance marker */}
-        {config.zeroMode === 'offset' &&
-          Math.abs(config.targetDistanceYds - config.zeroDistanceYds) > 0.1 && (
-            <g>
-              <circle
-                cx={offsetX}
-                cy={offsetY}
-                r={5}
-                fill="#d97706"
-                stroke="#ffffff"
-                strokeWidth={1.8}
-              />
-              <text
-                x={offsetX}
-                y={offsetY + 16}
-                textAnchor="middle"
-                fontSize={10}
-                fontWeight={700}
-                fill="#b45309"
-              >
-                Target ({formatDistanceShort(config.targetDistanceYds, config.units)})
-              </text>
-            </g>
-          )}
+        {/* Offset / Alt Ammo target distance marker */}
+        {((config.zeroMode === 'offset' &&
+          Math.abs(config.targetDistanceYds - config.zeroDistanceYds) > 0.1) ||
+          isAltAmmo) && (
+          <g>
+            <circle
+              cx={offsetX}
+              cy={offsetY}
+              r={5}
+              fill="#d97706"
+              stroke="#ffffff"
+              strokeWidth={1.8}
+            />
+            <text
+              x={offsetX}
+              y={targetCloseToZero ? offsetY + 18 : offsetY + 16}
+              textAnchor="middle"
+              fontSize={10}
+              fontWeight={700}
+              fill="#b45309"
+            >
+              Target ({formatDistanceShort(targetMarkerDist, config.units)})
+            </text>
+          </g>
+        )}
+
+        {/* Measured test distance marker on Alt Ammo curve */}
+        {testMarker && (
+          <g>
+            <circle
+              cx={testMarker.x}
+              cy={testMarker.y}
+              r={4.5}
+              fill="#7c3aed"
+              stroke="#ffffff"
+              strokeWidth={1.6}
+            />
+            <text
+              x={testMarker.x}
+              y={testCloseToZero && !testCloseToTarget ? testMarker.y + 16 : testMarker.y - 10}
+              textAnchor="middle"
+              fontSize={9.5}
+              fontWeight={700}
+              fill="#6d28d9"
+            >
+              Test ({formatDistanceShort(testMarker.distYds, config.units)})
+            </text>
+          </g>
+        )}
 
         {/* Interactive hover crosshair */}
         <g>
@@ -535,7 +698,9 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
       {/* Quick ballistic stats strip */}
       <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 text-xs sm:grid-cols-3">
         <div>
-          <span className="text-slate-500">Max Rise Above LOS: </span>
+          <span className="text-slate-500">
+            {isAltAmmo ? 'Alt Max Rise Above LOS: ' : 'Max Rise Above LOS: '}
+          </span>
           <span className="font-mono font-semibold text-slate-800">
             {formatSignedOffset(statsMaxOrdinateIn, config.units)}
           </span>{' '}
@@ -544,11 +709,15 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
           </span>
         </div>
         <div>
-          <span className="text-slate-500">2nd Zero Crossing: </span>
+          <span className="text-slate-500">
+            {isAltAmmo ? 'Alt 2nd Zero Crossing: ' : '2nd Zero Crossing: '}
+          </span>
           <span className="font-mono font-semibold text-slate-800">
             {statsSecondaryZeroYds !== null
               ? formatDistance(statsSecondaryZeroYds, config.units)
-              : 'Single peak'}
+              : isAltAmmo
+                ? 'Below LOS'
+                : 'Single peak'}
           </span>
         </div>
         {clickGrid && clickGridSizeLabel ? (

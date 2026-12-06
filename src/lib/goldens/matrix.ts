@@ -1,6 +1,7 @@
 import type { BallisticSolution, TargetConfig } from '../../types/target';
-import { DEFAULT_CONFIG } from '../../data/presets';
+import { DEFAULT_ALT_AMMO_FIELDS, DEFAULT_CONFIG } from '../../data/presets';
 import { solveBallistics } from '../ballistics';
+import { computeAltShiftBinding } from '../storage';
 
 /**
  * The frozen configuration matrix for the golden reference captures.
@@ -269,10 +270,97 @@ export const AIMING_MARK_RASTER_FIXTURES: GoldenFixture[] = [
   },
 ];
 
+function makeMeasuredAltConfig(overrides: Partial<TargetConfig>): TargetConfig {
+  const cfg: TargetConfig = {
+    ...DEFAULT_CONFIG,
+    ...DEFAULT_ALT_AMMO_FIELDS,
+    zeroMode: 'alt-ammo',
+    ...overrides,
+  };
+  cfg.altShiftBinding = computeAltShiftBinding(cfg);
+  return cfg;
+}
+
+export const ALT_AMMO_RASTER_FIXTURES: GoldenFixture[] = [
+  {
+    id: '26-alt-ammo-pure-g1-10yd',
+    description:
+      'Alt Ammo: Pure G1 prediction (9mm 135gr CSJ @ 25 yd -> 100gr FRN @ 10 yd), Letter, single, B&W, clicks withheld',
+    config: {
+      ...DEFAULT_CONFIG,
+      ...DEFAULT_ALT_AMMO_FIELDS,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 10,
+      clickValueId: '1-moa',
+    },
+  },
+  {
+    id: '27-alt-ammo-measured-2d-rtz',
+    description:
+      'Alt Ammo: Measured 2D shift (-1.25" / +0.35" @ 15 yd), 1 MOA, stacked V/H footer + RTZ summary, high-vis color',
+    config: makeMeasuredAltConfig({
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      clickValueId: '1-moa',
+      colorMode: 'color',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -1.25,
+      altMeasuredWindIn: 0.35,
+    }),
+  },
+  {
+    id: '28-alt-ammo-click-grid-2d',
+    description:
+      'Alt Ammo Click-Calibrated Grid: Measured 2D shift (-1.00" / -0.50" @ 15 yd) with 0c anchored on ALT POI',
+    config: makeMeasuredAltConfig({
+      templateId: 'click-calibrated',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      clickValueId: '1-moa',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -1.0,
+      altMeasuredWindIn: -0.5,
+    }),
+  },
+  {
+    id: '29-alt-ammo-clamped-4up',
+    description:
+      'Alt Ammo: 4-up proportional ray-clamped overflow ([CLAMPED - NOT TO SCALE]) with 0c fallback on POA',
+    config: makeMeasuredAltConfig({
+      templateId: 'click-calibrated',
+      layoutMode: 'four-up',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      clickValueId: '1-moa',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -6.0,
+      altMeasuredWindIn: 4.0,
+    }),
+  },
+  {
+    id: '30-alt-ammo-metric-a4-banner-clicks',
+    description:
+      'Alt Ammo Metric A4: Measured 2D shift with footer suppressed so dial & RTZ clicks surface in top banner',
+    config: makeMeasuredAltConfig({
+      units: 'metric',
+      paperSize: 'a4',
+      zeroDistanceYds: 25 / 0.9144,
+      altTargetDistanceYds: 15 / 0.9144,
+      clickValueId: '0.1-mrad',
+      includeHoldoverTable: false,
+      altTestDistanceYds: 15 / 0.9144,
+      altMeasuredElevIn: -1.1,
+      altMeasuredWindIn: 0.4,
+    }),
+  },
+];
+
 export const ALL_RASTER_FIXTURES: GoldenFixture[] = [
   ...GOLDEN_FIXTURES,
   ...TEMPLATE_RASTER_FIXTURES,
   ...AIMING_MARK_RASTER_FIXTURES,
+  ...ALT_AMMO_RASTER_FIXTURES,
 ];
 
 export function solutionFor(fixture: GoldenFixture): BallisticSolution {

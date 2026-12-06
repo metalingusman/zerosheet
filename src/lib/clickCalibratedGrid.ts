@@ -13,6 +13,10 @@ export function emitClickCalibratedGridOps(opts: {
   isOffsetZero: boolean;
   clickGrid: ClickGridSpec;
   colors: (typeof SHEET_COLORS)[ColorMode];
+  originX?: number;
+  originY?: number;
+  labelZeroX?: boolean;
+  labelZeroY?: boolean;
 }): void {
   const { layers, cell, isOffsetZero, clickGrid, colors } = opts;
   const top = cell.y;
@@ -91,13 +95,17 @@ export function emitClickCalibratedGridOps(opts: {
     });
   };
 
-  const iMin = -Math.floor((cell.gridCenterX - left - borderEps) / step);
-  const iMax = Math.floor((right - cell.gridCenterX - borderEps) / step);
-  const originY = isOffsetZero ? cell.poiY : cell.gridCenterY;
+  const originX = opts.originX ?? cell.gridCenterX;
+  const originY = opts.originY ?? (isOffsetZero ? cell.poiY : cell.gridCenterY);
+  const labelZeroX = opts.labelZeroX ?? false;
+  const labelZeroY = opts.labelZeroY ?? isOffsetZero;
+
+  const iMin = -Math.floor((originX - left - borderEps) / step);
+  const iMax = Math.floor((right - originX - borderEps) / step);
   const jMin = -Math.floor((bottom - originY - borderEps) / step);
   const jMax = Math.floor((originY - top - borderEps) / step);
 
-  const vCoord = (i: number) => cell.gridCenterX + i * step;
+  const vCoord = (i: number) => originX + i * step;
   const hCoord = (j: number) => originY - j * step;
   const vLabelStride = resolveLabelStride(iMin, iMax, vCoord, inXBounds);
   const hLabelStride = resolveLabelStride(jMin, jMax, hCoord, inYBounds);
@@ -113,14 +121,16 @@ export function emitClickCalibratedGridOps(opts: {
 
   for (let i = Math.ceil(iMin / vLabelStride) * vLabelStride; i <= iMax; i += vLabelStride) {
     const gx = vCoord(i);
-    if (i !== 0 && inXBounds(gx)) {
+    const isZero = i === 0;
+    const shouldLabel = ((labelZeroX && isZero) || !isZero) && inXBounds(gx);
+    if (shouldLabel) {
       pushMaskedClickLabel({
         clicks: i * clickGrid.clicksPerSquare,
         maskY: bottom - 0.115,
         textX: gx,
         baselineY: bottom - 0.05,
         anchor: 'middle',
-        isZero: false,
+        isZero: labelZeroX && isZero,
       });
     }
   }
@@ -129,7 +139,7 @@ export function emitClickCalibratedGridOps(opts: {
     const gy = hCoord(j);
     const isZero = j === 0;
     const shouldLabel =
-      ((isOffsetZero && isZero) || (j !== 0 && j % hLabelStride === 0)) && inYBounds(gy);
+      ((labelZeroY && isZero) || (j !== 0 && j % hLabelStride === 0)) && inYBounds(gy);
     if (shouldLabel) {
       pushMaskedClickLabel({
         clicks: j * clickGrid.clicksPerSquare,
