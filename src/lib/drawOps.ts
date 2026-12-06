@@ -1,6 +1,11 @@
 import type { BallisticSolution, ColorMode, TargetConfig } from '../types/target';
 import { emitClickCalibratedGridOps } from './clickCalibratedGrid';
-import { computePoaDiamondGeometry, diamondPoints, type PoaDiamondGeometry } from './poaGeometry';
+import {
+  computePoaDiamondGeometry,
+  diamondPoints,
+  isCellSeparated,
+  type PoaDiamondGeometry,
+} from './poaGeometry';
 import type { TargetCell, TargetSheetLayout } from './targetLayout';
 import { formatAbsOffset } from './units';
 import { measureHelveticaBoldWidthIn, sanitizePdfText } from './winAnsi';
@@ -669,32 +674,22 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
 
   const hasClickGrid = layout.clickGrid !== null;
 
+  const isSeparated = isCellSeparated(cell, layout);
+
   if (layout.clickGrid) {
-    if (layout.isAltAmmo) {
-      const separated = Math.hypot(cell.poiX - cell.poaX, cell.poiY - cell.poaY) >= 0.02;
-      const anchorOnPoi = separated && !layout.offsetExceedsGrid;
-      const originX = anchorOnPoi ? cell.poiX : cell.poaX;
-      const originY = anchorOnPoi ? cell.poiY : cell.poaY;
-      emitClickCalibratedGridOps({
-        layers,
-        cell,
-        isOffsetZero: anchorOnPoi,
-        originX,
-        originY,
-        labelZeroX: anchorOnPoi && Math.abs(originX - cell.gridCenterX) >= 0.02,
-        labelZeroY: anchorOnPoi,
-        clickGrid: layout.clickGrid,
-        colors,
-      });
-    } else {
-      emitClickCalibratedGridOps({
-        layers,
-        cell,
-        isOffsetZero: layout.isOffsetZero,
-        clickGrid: layout.clickGrid,
-        colors,
-      });
-    }
+    const anchorOnPoi = layout.isAltAmmo ? isSeparated && !layout.offsetExceedsGrid : layout.isOffsetZero;
+    const originX = anchorOnPoi && layout.isAltAmmo ? cell.poiX : layout.isAltAmmo ? cell.poaX : cell.gridCenterX;
+    const originY = anchorOnPoi ? cell.poiY : layout.isAltAmmo ? cell.poaY : cell.gridCenterY;
+    emitClickCalibratedGridOps({
+      layers,
+      cell,
+      originX,
+      originY,
+      labelZeroX: anchorOnPoi && layout.isAltAmmo && Math.abs(originX - cell.gridCenterX) >= 0.02,
+      labelZeroY: anchorOnPoi,
+      clickGrid: layout.clickGrid,
+      colors,
+    });
   } else {
     const gridLabel = (k: number) =>
       config.units === 'metric'
@@ -811,11 +806,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     strokeWidth: pt(1.1),
   });
 
-  const isAltSeparated =
-    layout.isAltAmmo && Math.hypot(cell.poiX - cell.poaX, cell.poiY - cell.poaY) >= 0.02;
-  const renderSeparated = layout.isOffsetZero || isAltSeparated;
-
-  if (!renderSeparated) {
+  if (!isSeparated) {
     const poaGeom = computePoaDiamondGeometry(
       cell,
       false,
@@ -1051,36 +1042,34 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       const poaW = measureHelveticaBoldWidthIn(poaLabelText, tagSize);
       const poiW = measureHelveticaBoldWidthIn(poiLabelText, tagSize);
 
-      // Put POA label opposite POI horizontal side when horizontally separated, else default right
-      const poaLeftDesired = cell.poaX - 0.75 * s;
-      const poaRightDesired = cell.poaX + 0.75 * s;
-      const poaAnchor: 'start' | 'end' =
-        dx > 0.02 && poaLeftDesired - poaW >= minX
-          ? 'end'
-          : poaRightDesired + poaW <= maxX
-            ? 'start'
-            : poaLeftDesired - poaW >= minX
-              ? 'end'
-              : 'start';
-      const poaTagX =
-        poaAnchor === 'end'
-          ? Math.max(minX + poaW, poaLeftDesired)
-          : Math.min(maxX - poaW, poaRightDesired);
+      const resolveTagPlacement = (
+        preferLeft: boolean,
+        leftDesiredX: number,
+        rightDesiredX: number,
+        labelWidth: number,
+      ): { anchor: 'start' | 'end'; tagX: number } => {
+        const fitsLeft = leftDesiredX - labelWidth >= minX;
+        const fitsRight = rightDesiredX + labelWidth <= maxX;
+        if (preferLeft && fitsLeft) {
+          return { anchor: 'end', tagX: Math.max(minX + labelWidth, leftDesiredX) };
+        }
+        if (fitsRight || !fitsLeft) {
+          return { anchor: 'start', tagX: Math.min(maxX - labelWidth, rightDesiredX) };
+        }
+        return { anchor: 'end', tagX: Math.max(minX + labelWidth, leftDesiredX) };
+      };
 
-      const poiLeftDesired = cell.poiX - poiRadius - 0.18 * s;
-      const poiRightDesired = cell.poiX + poiRadius + 0.18 * s;
-      const poiAnchor: 'start' | 'end' =
-        dx < -0.02 && poiLeftDesired - poiW >= minX
-          ? 'end'
-          : poiRightDesired + poiW <= maxX
-            ? 'start'
-            : poiLeftDesired - poiW >= minX
-              ? 'end'
-              : 'start';
-      const poiTagX =
-        poiAnchor === 'end'
-          ? Math.max(minX + poiW, poiLeftDesired)
-          : Math.min(maxX - poiW, poiRightDesired);
+      const poaPlace = resolveTagPlacement(dx > 0.02, cell.poaX - 0.75 * s, cell.poaX + 0.75 * s, poaW);
+      const poiPlace = resolveTagPlacement(
+        dx < -0.02,
+        cell.poiX - poiRadius - 0.18 * s,
+        cell.poiX + poiRadius + 0.18 * s,
+        poiW,
+      );
+      const poaAnchor = poaPlace.anchor;
+      const poaTagX = poaPlace.tagX;
+      const poiAnchor = poiPlace.anchor;
+      const poiTagX = poiPlace.tagX;
 
       const sameHorizontalSide = poaAnchor === poiAnchor && Math.abs(dy) < 0.16;
       const poaTagY = clampY(
@@ -1112,23 +1101,17 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       );
 
       const maskHeight = 0.12 * tagSizeFactor;
+      const makeMaskRect = (anchor: 'start' | 'end', tagX: number, tagY: number, w: number): RectOp => ({
+        kind: 'rect',
+        x: anchor === 'end' ? tagX - w - 0.03 : tagX - 0.03,
+        y: tagY - 0.06 * tagSizeFactor,
+        width: w + 0.06,
+        height: maskHeight,
+        fill: colors.white,
+      });
       layers.calloutMasks.push(
-        {
-          kind: 'rect',
-          x: poaAnchor === 'end' ? poaTagX - poaW - 0.03 : poaTagX - 0.03,
-          y: poaTagY - 0.06 * tagSizeFactor,
-          width: poaW + 0.06,
-          height: maskHeight,
-          fill: colors.white,
-        },
-        {
-          kind: 'rect',
-          x: poiAnchor === 'end' ? poiTagX - poiW - 0.03 : poiTagX - 0.03,
-          y: poiTagY - 0.06 * tagSizeFactor,
-          width: poiW + 0.06,
-          height: maskHeight,
-          fill: colors.white,
-        },
+        makeMaskRect(poaAnchor, poaTagX, poaTagY, poaW),
+        makeMaskRect(poiAnchor, poiTagX, poiTagY, poiW),
       );
 
       layers.calloutLabels.push(
@@ -1240,18 +1223,12 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
   const labelBaselineDelta = pt(2.8);
   const isAlt = input.layout.isAltAmmo;
   const hasWindage = Boolean(ft.hasWindage);
-  const rowHeaders = ft.hasClicks
-    ? isAlt
-      ? [
-          'DISTANCE',
-          hasWindage ? 'ALT POI (V/H)' : 'ALT POI',
-          hasWindage ? 'HOLD (V/H)' : 'HOLD',
-          hasWindage ? 'DIAL (V/H)' : 'DIAL (U/D)',
-        ]
-      : ['DISTANCE', 'POI OFFSET', 'HOLD', 'DIAL (U/D)']
-    : isAlt
-      ? ['DISTANCE', hasWindage ? 'ALT POI (V/H)' : 'ALT POI', hasWindage ? 'HOLD (V/H)' : 'HOLD']
-      : ['DISTANCE', 'POI OFFSET', 'HOLD'];
+  const rowHeaders = isAlt
+    ? ['DISTANCE', hasWindage ? 'ALT POI (V/H)' : 'ALT POI', hasWindage ? 'HOLD (V/H)' : 'HOLD']
+    : ['DISTANCE', 'POI OFFSET', 'HOLD'];
+  if (ft.hasClicks) {
+    rowHeaders.push(isAlt && hasWindage ? 'DIAL (V/H)' : 'DIAL (U/D)');
+  }
 
   layers.labels.push(
     makeTextOp({
@@ -1354,14 +1331,12 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
           }),
         );
       } else {
-        const size =
-          r === 2 && ft.columns.length > 7
-            ? pt(5.8)
-            : r === 0
-              ? isAlt && val.length > 6
-                ? pt(6.4)
-                : pt(7.2)
-              : pt(6.6);
+        let size = pt(6.6);
+        if (r === 2 && ft.columns.length > 7) {
+          size = pt(5.8);
+        } else if (r === 0) {
+          size = isAlt && val.length > 6 ? pt(6.4) : pt(7.2);
+        }
 
         layers.labels.push(
           makeTextOp({

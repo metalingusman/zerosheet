@@ -623,7 +623,6 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
           </text>
         </g>
 
-        {/* Offset / Alt Ammo target distance marker */}
         {((config.zeroMode === 'offset' &&
           Math.abs(config.targetDistanceYds - config.zeroDistanceYds) > 0.1) ||
           isAltAmmo) && (
@@ -649,7 +648,6 @@ export function TrajectoryChart({ config, solution, onApplyZero }: TrajectoryCha
           </g>
         )}
 
-        {/* Measured test distance marker on Alt Ammo curve */}
         {testMarker && (
           <g>
             <circle

@@ -141,3 +141,16 @@ export function computePoaDiamondGeometry(
     outerBracket,
   };
 }
+
+/**
+ * Returns true when POA and POI are physically separated on a sheet cell (>= 0.02").
+ */
+export function isCellSeparated(
+  cell: Pick<TargetCell, 'poaX' | 'poaY' | 'poiX' | 'poiY'>,
+  layout: Pick<import('./targetLayout').TargetSheetLayout, 'isOffsetZero' | 'isAltAmmo'>,
+): boolean {
+  return (
+    layout.isOffsetZero ||
+    (layout.isAltAmmo && Math.hypot(cell.poiX - cell.poaX, cell.poiY - cell.poaY) >= 0.02)
+  );
+}

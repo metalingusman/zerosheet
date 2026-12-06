@@ -4,21 +4,19 @@ import type { TargetCell } from './targetLayout';
 
 /**
  * Emits Pass 1 grid lines and Pass 2 white-masked click labels into explicit
- * Z-pass buckets for Click-Calibrated Grid, keeping vertical lines centered
- * horizontally and horizontal lines anchored to POI in Offset mode.
+ * Z-pass buckets for Click-Calibrated Grid around the resolved `(originX, originY)` axes.
  */
 export function emitClickCalibratedGridOps(opts: {
   layers: Pick<CellOpLayers, 'gridLines' | 'gridMasks' | 'gridLabels'>;
   cell: TargetCell;
-  isOffsetZero: boolean;
   clickGrid: ClickGridSpec;
   colors: (typeof SHEET_COLORS)[ColorMode];
-  originX?: number;
-  originY?: number;
-  labelZeroX?: boolean;
-  labelZeroY?: boolean;
+  originX: number;
+  originY: number;
+  labelZeroX: boolean;
+  labelZeroY: boolean;
 }): void {
-  const { layers, cell, isOffsetZero, clickGrid, colors } = opts;
+  const { layers, cell, clickGrid, colors, originX, originY, labelZeroX, labelZeroY } = opts;
   const top = cell.y;
   const bottom = cell.y + cell.height;
   const left = cell.x;
@@ -94,11 +92,6 @@ export function emitClickCalibratedGridOps(opts: {
       fill: params.isZero ? colors.poiStroke : colors.muted,
     });
   };
-
-  const originX = opts.originX ?? cell.gridCenterX;
-  const originY = opts.originY ?? (isOffsetZero ? cell.poiY : cell.gridCenterY);
-  const labelZeroX = opts.labelZeroX ?? false;
-  const labelZeroY = opts.labelZeroY ?? isOffsetZero;
 
   const iMin = -Math.floor((originX - left - borderEps) / step);
   const iMax = Math.floor((right - originX - borderEps) / step);

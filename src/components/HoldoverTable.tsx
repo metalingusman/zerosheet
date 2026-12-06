@@ -11,6 +11,7 @@ import {
   formatSignedOffset,
   formatVelocity,
   formatWindageHoldInstruction,
+  getWindageThresholdIn,
   metersToYds,
 } from '../lib/units';
 
@@ -28,13 +29,13 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
   const isAltAmmo = altSol !== undefined;
   const hasClicks = solution.clicksPerGridSquare !== null;
   const isPureG1WithClicks = isAltAmmo && altSol.basis === 'pure-g1' && hasClicks;
-  const windageThresholdIn = config.units === 'metric' ? 0.05 / 2.54 : 0.02;
+  const windageThresholdIn = getWindageThresholdIn(config.units);
   const hasWindageColumn =
     isAltAmmo &&
     altSol.altHoldovers.some((row) => Math.abs(row.windageOffsetIn) >= windageThresholdIn);
 
   const rtzParts: string[] = [];
-  if (isAltAmmo && altSol.basis === 'measured' && hasClicks) {
+  if (isAltAmmo && altSol.hasMeasuredShift && hasClicks) {
     if (altSol.rtzElevClicks !== null && Math.abs(altSol.rtzElevClicks) >= 0.05) {
       rtzParts.push(formatClickAdjustment(altSol.rtzElevClicks, 'elev'));
     }
@@ -169,7 +170,7 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
         </p>
       )}
 
-      {isAltAmmo && altSol.basis === 'measured' && hasClicks && (
+      {isAltAmmo && altSol.hasMeasuredShift && hasClicks && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-200 bg-cyan-50/70 px-3 py-2 text-xs text-slate-900">
           <span>
             <strong>

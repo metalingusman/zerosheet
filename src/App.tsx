@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Crosshair, Download, ExternalLink, Printer } from 'lucide-react';
-import { DEFAULT_ALT_AMMO_FIELDS, DEFAULT_CONFIG, findAmmoPreset } from './data/presets';
+import {
+  DEFAULT_ALT_AMMO_FIELDS,
+  DEFAULT_CONFIG,
+  ammoPresetToConfigPatch,
+  findAmmoPreset,
+} from './data/presets';
 import { solveBallistics } from './lib/ballistics';
 import {
   applyBackupImport,
@@ -77,12 +82,11 @@ export default function App() {
     let nextConfig = transitioned;
     const hasStoredShift =
       nextConfig.altMeasuredElevIn != null || nextConfig.altMeasuredWindIn != null;
+    const isExplicitShiftClear =
+      patch.altMeasuredElevIn === null && patch.altMeasuredWindIn === null;
+    const isNewShiftCommit = Boolean(patch.altShiftBinding);
 
-    if (patch.altMeasuredElevIn === null && patch.altMeasuredWindIn === null) {
-      // Explicit Clear button click or reset
-      setShiftInvalidationNotice(null);
-    } else if (patch.altShiftBinding) {
-      // Newly committed measured shift clears any prior notice
+    if (isExplicitShiftClear || isNewShiftCommit) {
       setShiftInvalidationNotice(null);
     } else if (
       nextConfig.zeroMode === 'alt-ammo' &&
@@ -190,20 +194,10 @@ export default function App() {
 
     const patch: Partial<TargetConfig> = {};
     if (applyZeroed || (!applyAlt && !isEdit)) {
-      patch.ammoPresetId = savedLoad.id;
-      patch.caliberLabel = savedLoad.caliber;
-      patch.bulletWeightGr = savedLoad.grain;
-      patch.muzzleVelocityFps = savedLoad.muzzleVelocityFps;
-      patch.bcG1 = savedLoad.bcG1;
-      patch.loadDescriptor = savedLoad.compactDescriptor ?? '';
+      Object.assign(patch, ammoPresetToConfigPatch(savedLoad, 'zeroed'));
     }
     if (applyAlt) {
-      patch.altAmmoPresetId = savedLoad.id;
-      patch.altCaliberLabel = savedLoad.caliber;
-      patch.altBulletWeightGr = savedLoad.grain;
-      patch.altMuzzleVelocityFps = savedLoad.muzzleVelocityFps;
-      patch.altBcG1 = savedLoad.bcG1;
-      patch.altLoadDescriptor = savedLoad.compactDescriptor ?? '';
+      Object.assign(patch, ammoPresetToConfigPatch(savedLoad, 'alternate'));
     }
     if (Object.keys(patch).length > 0) {
       updateConfig(patch);
@@ -224,27 +218,11 @@ export default function App() {
     const patch: Partial<TargetConfig> = {};
     if (config.ammoPresetId === id) {
       const fallback = findAmmoPreset(DEFAULT_CONFIG.ammoPresetId);
-      if (fallback) {
-        patch.ammoPresetId = fallback.id;
-        patch.caliberLabel = fallback.caliber;
-        patch.bulletWeightGr = fallback.grain;
-        patch.muzzleVelocityFps = fallback.muzzleVelocityFps;
-        patch.bcG1 = fallback.bcG1;
-        patch.loadDescriptor = fallback.compactDescriptor ?? '';
-      }
+      if (fallback) Object.assign(patch, ammoPresetToConfigPatch(fallback, 'zeroed'));
     }
     if (config.altAmmoPresetId === id) {
-      const altFallbackId =
-        DEFAULT_ALT_AMMO_FIELDS.altAmmoPresetId ?? DEFAULT_CONFIG.ammoPresetId;
-      const altFallback = findAmmoPreset(altFallbackId);
-      if (altFallback) {
-        patch.altAmmoPresetId = altFallback.id;
-        patch.altCaliberLabel = altFallback.caliber;
-        patch.altBulletWeightGr = altFallback.grain;
-        patch.altMuzzleVelocityFps = altFallback.muzzleVelocityFps;
-        patch.altBcG1 = altFallback.bcG1;
-        patch.altLoadDescriptor = altFallback.compactDescriptor ?? '';
-      }
+      const altFallback = findAmmoPreset(DEFAULT_ALT_AMMO_FIELDS.altAmmoPresetId);
+      if (altFallback) Object.assign(patch, ammoPresetToConfigPatch(altFallback, 'alternate'));
     }
     if (Object.keys(patch).length > 0) {
       updateConfig(patch);

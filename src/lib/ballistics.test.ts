@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../data/presets';
 import { solveBallistics } from './ballistics';
-import { metersToYds } from './units';
+import {
+  formatClickAdjustment,
+  formatWindageHoldInstruction,
+  metersToYds,
+} from './units';
 
 describe('G1 Pistol External Ballistics Engine', () => {
   it('zeroes accurately at the specified zero distance (direct mode)', () => {
@@ -219,8 +223,67 @@ describe('G1 Pistol External Ballistics Engine', () => {
     expect(at15.isExtrapolated).toBe(false);
     expect(at50.isExtrapolated).toBe(true);
     expect(alt.shootingElevClicks).not.toBeNull();
+    expect(alt.shootingElevClicks!).toBeGreaterThan(0); // impacts LOW -> dial UP
+    expect(alt.shootingWindClicks).not.toBeNull();
+    expect(alt.shootingWindClicks!).toBeLessThan(0); // impacts RIGHT (+0.25") -> dial LEFT (< 0)
     expect(alt.rtzElevClicks).toBeCloseTo(-alt.shootingElevClicks!, 5);
+    expect(alt.rtzElevClicks!).toBeLessThan(0);
     expect(alt.rtzWindClicks).toBeCloseTo(-alt.shootingWindClicks!, 5);
+    expect(alt.rtzWindClicks!).toBeGreaterThan(0);
+
+    // Inverse horizontal sign (-wind -> impacts LEFT -> shooting dial RIGHT > 0, RTZ dial LEFT < 0)
+    const solLeft = solveBallistics({
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      clickValueId: '1-moa',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: 1.0,
+      altMeasuredWindIn: -0.5,
+    });
+    expect(solLeft.altSolution!.shootingWindClicks!).toBeGreaterThan(0);
+    expect(solLeft.altSolution!.rtzWindClicks!).toBeLessThan(0);
+    expect(formatWindageHoldInstruction(0.5, 'imperial')).toEqual({
+      direction: 'hold-left',
+      shortText: 'Hold 0.50" LEFT',
+      pdfText: 'HLD 0.50" L',
+    });
+    expect(formatWindageHoldInstruction(-0.5, 'imperial')).toEqual({
+      direction: 'hold-right',
+      shortText: 'Hold 0.50" RIGHT',
+      pdfText: 'HLD 0.50" R',
+    });
+    expect(formatClickAdjustment(-2.5, 'wind')).toBe('2.5 L');
+    expect(formatClickAdjustment(2.5, 'wind')).toBe('2.5 R');
+  });
+
+  it('uses direct testDist + 0.05 yd extrapolation threshold when testDistance < 9.95 yd', () => {
+    const sol = solveBallistics({
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 10,
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      clickValueId: '1-moa',
+      altTestDistanceYds: 7,
+      altMeasuredElevIn: -0.75,
+      altMeasuredWindIn: 0.2,
+      holdoverDistancesYds: [7, 10, 15],
+    });
+    const alt = sol.altSolution!;
+    expect(alt.basis).toBe('extrapolated');
+    expect(alt.hasMeasuredShift).toBe(true);
+    expect(alt.shootingExtrapolated).toBe(true);
+    expect(alt.altHoldovers.find((r) => r.distanceYds === 7)!.isExtrapolated).toBe(false);
+    expect(alt.altHoldovers.find((r) => r.distanceYds === 10)!.isExtrapolated).toBe(true);
   });
 
   it('treats explicit 0/0 shift as Measured and avoids Metric rounding flip on 15m/30m', () => {

@@ -144,7 +144,7 @@ On app startup (`loadInitialState` in `App.tsx`), resolution precedence is:
 | `ap` | `ammoPresetId` | Preset ID (`9mm-124` or `custom-...`) |
 | `aap` | `altAmmoPresetId` | Alternate preset ID (`9mm-100-frn` or `custom-...`, when `zm=a`) |
 | `amv`, `abc`, `agr`, `acal`, `ald` | `altMuzzleVelocityFps`, `altBcG1`, `altBulletWeightGr`, `altCaliberLabel`, `altLoadDescriptor` | Alternate load fields (when `zm=a`) |
-| `atst`, `ame`, `amw` | `altTestDistanceYds`, `altMeasuredElevIn`, `altMeasuredWindIn` | Optional measured shift test distance + signed offsets (when `zm=a` & Measured; synthesizes `altShiftBinding` on decode) |
+| `atd0`, `ame`, `amw` | `altTestDistanceYds`, `altMeasuredElevIn`, `altMeasuredWindIn` | Optional measured shift test distance + signed offsets (when `zm=a` & Measured; synthesizes `altShiftBinding` on decode) |
 | `mv` | `muzzleVelocityFps` | Integer fps (`1075`) |
 | `bc` | `bcG1` | Up to 3 decimals (`0.152`) |
 | `gr` | `bulletWeightGr` | Integer grains (`135`) |

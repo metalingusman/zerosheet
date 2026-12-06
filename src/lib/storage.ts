@@ -1,6 +1,7 @@
 import {
   DEFAULT_ALT_AMMO_FIELDS,
   DEFAULT_CONFIG,
+  ammoPresetToConfigPatch,
   findAmmoPreset,
   findSightPreset,
   isAimingMarkSize,
@@ -419,11 +420,9 @@ export function decodeConfigFromQuery(
     partial.altAmmoPresetId = aap;
     const altPreset = findAmmoPreset(aap, customLoads);
     if (altPreset) {
-      partial.altMuzzleVelocityFps = altPreset.muzzleVelocityFps;
-      partial.altBcG1 = altPreset.bcG1;
-      partial.altBulletWeightGr = altPreset.grain;
-      partial.altCaliberLabel = altPreset.caliber;
-      partial.altLoadDescriptor = altPreset.compactDescriptor ?? '';
+      Object.assign(partial, ammoPresetToConfigPatch(altPreset, 'alternate'));
+    } else if (!params.has('ald')) {
+      partial.altLoadDescriptor = '';
     }
   }
   if (params.has('amv')) partial.altMuzzleVelocityFps = Number(params.get('amv'));
@@ -441,13 +440,7 @@ export function decodeConfigFromQuery(
   if (ap) {
     partial.ammoPresetId = ap;
     const preset = findAmmoPreset(ap, customLoads);
-    if (preset) {
-      partial.muzzleVelocityFps = preset.muzzleVelocityFps;
-      partial.bcG1 = preset.bcG1;
-      partial.bulletWeightGr = preset.grain;
-      partial.caliberLabel = preset.caliber;
-      partial.loadDescriptor = preset.compactDescriptor ?? '';
-    }
+    if (preset) Object.assign(partial, ammoPresetToConfigPatch(preset, 'zeroed'));
   }
   if (params.has('mv')) partial.muzzleVelocityFps = Number(params.get('mv'));
   if (params.has('bc')) partial.bcG1 = Number(params.get('bc'));

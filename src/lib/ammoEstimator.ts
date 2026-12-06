@@ -28,14 +28,13 @@ export function estimatePistolBallistics(
   const mvFactor = jacketOpt?.mvFactor ?? 1.0;
 
   const normCal = caliber.trim().toLowerCase();
-  // Match standard pressure lead-core presets of the same caliber (exclude +P spikes and frangible presets)
-  const sameCal = AMMO_PRESETS.filter(
+  const standardLeadCoreAnchors = AMMO_PRESETS.filter(
     (p) => p.caliber.toLowerCase() === normCal && !p.id.endsWith('-p') && !p.isFrangible
   ).sort((a, b) => a.grain - b.grain);
 
   // Deduplicate by grain (average if multiple loads share the same weight, e.g. .22 LR SV/HV)
   const anchors: Array<{ grain: number; mv: number; bc: number }> = [];
-  for (const p of sameCal) {
+  for (const p of standardLeadCoreAnchors) {
     const existing = anchors.find((a) => a.grain === p.grain);
     if (existing) {
       existing.mv = (existing.mv + p.muzzleVelocityFps) / 2;

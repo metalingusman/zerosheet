@@ -738,6 +738,9 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
     );
     expect(coincideOps.filter((op) => op.kind === 'circle').length).toBe(2);
     expect(coincideOps.some((op) => op.kind === 'text' && op.text === '0c')).toBe(false);
+    expect(
+      coincideOps.some((op) => op.kind === 'text' && op.text.includes('ALT POI = POA')),
+    ).toBe(true);
 
     // Clamped 4-up falls back 0c anchor to POA (does not label POI as 0c)
     const clampedCfg: TargetConfig = {
@@ -755,6 +758,24 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
       { config: clampedCfg, solution: clampedSol, layout: clampedLayout },
       clampedCell,
     );
+    const clampedBorderIdx = clampedOps.findIndex((op) => op.kind === 'rect' && op.stroke !== undefined);
+    const clampedGridOps = clampedOps.slice(0, clampedBorderIdx);
+    expect(
+      clampedGridOps.some(
+        (op): op is LineOp =>
+          op.kind === 'line' &&
+          Math.abs(op.x1 - clampedCell.poaX) < 1e-6 &&
+          Math.abs(op.x2 - clampedCell.poaX) < 1e-6,
+      ),
+    ).toBe(true);
+    expect(
+      clampedGridOps.some(
+        (op): op is LineOp =>
+          op.kind === 'line' &&
+          Math.abs(op.y1 - clampedCell.poaY) < 1e-6 &&
+          Math.abs(op.y2 - clampedCell.poaY) < 1e-6,
+      ),
+    ).toBe(true);
     expect(clampedOps[0]?.kind).toBe('text');
     expect(clampedOps.some((op) => op.kind === 'text' && op.text === '0c')).toBe(false);
   });

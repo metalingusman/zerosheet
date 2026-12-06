@@ -406,16 +406,40 @@ describe('reticleFitCheck', () => {
     const fit = evaluateReticleFitCheck(bigShift, sol, layout, 'dot-6');
     expect(fit.status).toBe('full');
     expect(fit.aimingMarkAction).toBeNull();
-    if (fit.combinedAction) {
-      expect(fit.combinedAction.patch.zeroMode).toBeUndefined();
-      expect(fit.combinedAction.patch.layoutMode).toBe('single');
-    } else if (fit.offsetAction) {
-      expect(fit.offsetAction.patch.zeroMode).toBeUndefined();
-      const candCfg: TargetConfig = { ...bigShift, ...fit.offsetAction.patch };
-      const candLayout = computeTargetLayout(candCfg, solveBallistics(candCfg));
-      expect(candLayout.offsetExceedsGrid).toBe(false);
-    } else {
-      expect(fit.noPracticalFixNote).toContain('Alt Ammo shooting distance');
-    }
+    expect(fit.offsetAction).toBeNull();
+    expect(fit.combinedAction).not.toBeNull();
+    expect(fit.combinedAction!.patch.zeroMode).toBeUndefined();
+    expect(fit.combinedAction!.patch.layoutMode).toBe('single');
+    const candCfg: TargetConfig = { ...bigShift, ...fit.combinedAction!.patch };
+    const candLayout = computeTargetLayout(candCfg, solveBallistics(candCfg));
+    expect(candLayout.offsetExceedsGrid).toBe(false);
+  });
+
+  it('surfaces noPracticalFixNote when every shorter Alt Ammo candidate overflows sheet bounds', () => {
+    const unfixableShift: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 50,
+      layoutMode: 'single',
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+      altTestDistanceYds: 3,
+      altMeasuredElevIn: -8.0,
+      altMeasuredWindIn: 8.0,
+    };
+    unfixableShift.altShiftBinding = computeAltShiftBinding(unfixableShift);
+
+    const sol = solveBallistics(unfixableShift);
+    const layout = computeTargetLayout(unfixableShift, sol);
+    const fit = evaluateReticleFitCheck(unfixableShift, sol, layout, 'dot-6');
+    expect(fit.status).toBe('full');
+    expect(fit.offsetAction).toBeNull();
+    expect(fit.combinedAction).toBeNull();
+    expect(fit.noPracticalFixNote).toContain('Alt Ammo shooting distance');
   });
 });

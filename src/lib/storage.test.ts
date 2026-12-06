@@ -284,5 +284,21 @@ describe('Storage, URL Codec, and Backup Export/Import', () => {
     const mutatedHob = sanitizeConfig({ ...boundCfg, sightHeightIn: 0.8 });
     expect(mutatedHob.altMeasuredElevIn).toBeNull();
     expect(mutatedHob.altMeasuredWindIn).toBeNull();
+
+    // Sharing a custom alternate load with empty compactDescriptor does not fall back to default 'FN FRN'
+    const emptyDescCfg = sanitizeConfig({
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      altAmmoPresetId: 'custom-no-desc',
+      altCaliberLabel: '9mm Luger',
+      altBulletWeightGr: 115,
+      altMuzzleVelocityFps: 1150,
+      altBcG1: 0.135,
+      altLoadDescriptor: '',
+    });
+    const emptyDescDecoded = decodeConfigFromQuery(`?${encodeConfigToQuery(emptyDescCfg)}`);
+    expect(emptyDescDecoded).not.toBeNull();
+    expect(emptyDescDecoded!.altAmmoPresetId).toBe('custom-no-desc');
+    expect(emptyDescDecoded!.altLoadDescriptor).toBe('');
   });
 });

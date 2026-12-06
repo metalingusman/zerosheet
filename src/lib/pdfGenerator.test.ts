@@ -518,4 +518,37 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     const bytes = await generateTargetPdf(bigShiftCfg, sol);
     expect(bytes.byteLength).toBeGreaterThan(1500);
   });
+
+  it('keeps DIAL clicks and RTZ visible across footer and banner when Alt Ammo basis is extrapolated', async () => {
+    const extCfg: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 25,
+      clickValueId: '1-moa',
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+      altTestDistanceYds: 10,
+      altMeasuredElevIn: -0.9,
+      altMeasuredWindIn: 0.35,
+    };
+    extCfg.altShiftBinding = computeAltShiftBinding(extCfg);
+    const sol = solveBallistics(extCfg);
+    expect(sol.altSolution?.basis).toBe('extrapolated');
+    expect(sol.altSolution?.hasMeasuredShift).toBe(true);
+
+    const bytes = await generateTargetPdf(extCfg, sol);
+    const instr = (await snapshotPdf(bytes)).objects.flatMap((o) => o.instructions);
+    const labels = extractPdfTextDraws(instr).map((t) => t.text);
+    expect(labels).toContain('DIAL (V/H)');
+    expect(labels.some((t) => t.startsWith('RTZ from 25 yd (Extrapolated)'))).toBe(true);
+
+    const hiddenBannerLayout = computeTargetLayout({ ...extCfg, includeHoldoverTable: false }, sol);
+    expect(hiddenBannerLayout.instructionBanner.tertiaryText).toContain('Dial for alt:');
+    expect(hiddenBannerLayout.instructionBanner.tertiaryText).toContain('RTZ to 25 yd primary zero:');
+  });
 });

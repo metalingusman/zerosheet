@@ -519,6 +519,24 @@ test.describe('ZeroSheet built app smoke', () => {
     await expect(holdoverSection).toContainText('Primary Zero');
     await expect(holdoverSection).toContainText('— (confirm live)');
 
+    // Enter single-axis measured shift (leaving Wind blank) -> commits Measured at 10 yd
+    await page.locator('#alt-target-distance').fill('10');
+    await page.locator('#alt-test-distance').fill('10');
+    await page.locator('#alt-measured-elev').fill('-1.25');
+    await expect(previewSvg).toHaveAttribute('aria-label', /ALT AMMO @ 10 YD.*MEASURED/);
+    await expect(holdoverSection).toContainText('Return to 15 yd Primary Zero');
+
+    // Moving shooting distance beyond 2x test distance flips to Extrapolated while preserving RTZ summary
+    await page.locator('#alt-target-distance').fill('25');
+    await expect(previewSvg).toHaveAttribute('aria-label', /ALT AMMO @ 25 YD.*EXTRAPOLATED/);
+    await expect(holdoverSection).toContainText('Return to 15 yd Primary Zero');
+    await expect(holdoverSection).toContainText('Extrapolated');
+
+    // Manually backspacing both shift axes to empty restores Pure G1 cleanly
+    await page.locator('#alt-measured-elev').fill('');
+    await expect(previewSvg).toHaveAttribute('aria-label', /PURE G1/);
+    await expect(holdoverSection).toContainText('— (confirm live)');
+
     // Enter a measured 2D shift -> switches badge to Measured and unlocks RTZ summary bar
     await page.locator('#alt-target-distance').fill('15');
     await page.locator('#alt-test-distance').fill('15');

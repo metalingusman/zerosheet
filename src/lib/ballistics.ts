@@ -230,33 +230,7 @@ export function solveZeroAngle(
   sightHeightIn: number,
   zeroDistanceYds: number
 ): number {
-  const safeMv = Math.max(200, Math.min(4000, mvFps));
-  const safeBc = Math.max(0.02, Math.min(2.0, bcG1));
-  const safeZeroFt = Math.max(1, zeroDistanceYds) * 3;
-  const sightHeightFt = sightHeightIn / 12;
-
-  // Initial analytic guess (vacuum parabola + sight height)
-  const approxTime = safeZeroFt / safeMv;
-  const approxDrop = 0.5 * GRAVITY_FPS2 * approxTime * approxTime;
-  let a0 = Math.atan((sightHeightFt + approxDrop) / safeZeroFt);
-  let y0 = simulateToDistance(safeMv, safeBc, sightHeightFt, a0, safeZeroFt).y;
-
-  let a1 = a0 + 0.0005;
-  let y1 = simulateToDistance(safeMv, safeBc, sightHeightFt, a1, safeZeroFt).y;
-
-  // Secant method converges in 2–4 iterations to < 1e-8 ft
-  for (let iter = 0; iter < 12; iter++) {
-    if (Math.abs(y1) < 1e-7) return a1;
-    const denom = y1 - y0;
-    if (Math.abs(denom) < 1e-12) break;
-    const a2 = a1 - (y1 * (a1 - a0)) / denom;
-    a0 = a1;
-    y0 = y1;
-    a1 = a2;
-    y1 = simulateToDistance(safeMv, safeBc, sightHeightFt, a1, safeZeroFt).y;
-  }
-
-  return a1;
+  return solveTargetOffsetAngle(mvFps, bcG1, sightHeightIn, zeroDistanceYds, 0);
 }
 
 function makeTrajectoryPoint(
@@ -651,6 +625,21 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
       ...makeWindageMetrics(pt.distanceYds, obsWindIn, testDistYds),
     }));
 
+    const computeMeasuredClicks = (
+      pt: Pick<TrajectoryPoint, 'moa' | 'mrad'>,
+      wind: { windageMoa: number; windageMrad: number },
+    ): { elev: number | null; wind: number | null } => {
+      if (!hasMeasured || !hasClicks || !clickOption) {
+        return { elev: null, wind: null };
+      }
+      const elevAng = clickOption.unit === 'moa' ? pt.moa : pt.mrad;
+      const windAng = clickOption.unit === 'moa' ? wind.windageMoa : wind.windageMrad;
+      return {
+        elev: normalizeClicks(-elevAng / clickOption.valuePerClick),
+        wind: normalizeClicks(-windAng / clickOption.valuePerClick),
+      };
+    };
+
     const altHoldovers: AltHoldoverRow[] = uniqueHoldovers.map((d) => {
       const pt =
         altSim.pointByDist.get(d) ??
@@ -658,23 +647,15 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
       const wind = makeWindageMetrics(d, obsWindIn, testDistYds);
       const isExtrapolated =
         hasMeasured && testDistYds !== null ? isDistanceExtrapolated(d, testDistYds) : false;
-
-      let clicksToZero: number | null = null;
-      let windageClicksToZero: number | null = null;
-      if (hasMeasured && hasClicks && clickOption) {
-        const elevAng = clickOption.unit === 'moa' ? pt.moa : pt.mrad;
-        const windAng = clickOption.unit === 'moa' ? wind.windageMoa : wind.windageMrad;
-        clicksToZero = normalizeClicks(-elevAng / clickOption.valuePerClick);
-        windageClicksToZero = normalizeClicks(-windAng / clickOption.valuePerClick);
-      }
+      const clicks = computeMeasuredClicks(pt, wind);
 
       return {
         ...pt,
         ...wind,
         isZeroDistance: Math.abs(d - zeroYds) < 0.15,
         isTargetDistance: Math.abs(d - targetYds) < 0.15,
-        clicksToZero,
-        windageClicksToZero,
+        clicksToZero: clicks.elev,
+        windageClicksToZero: clicks.wind,
         isExtrapolated,
       };
     });
@@ -690,18 +671,11 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
     const shootingExtrapolated =
       hasMeasured && testDistYds !== null ? isDistanceExtrapolated(targetYds, testDistYds) : false;
 
-    let shootingElevClicks: number | null = null;
-    let shootingWindClicks: number | null = null;
-    let rtzElevClicks: number | null = null;
-    let rtzWindClicks: number | null = null;
-    if (hasMeasured && hasClicks && clickOption) {
-      const elevAng = clickOption.unit === 'moa' ? shootPt.moa : shootPt.mrad;
-      const windAng = clickOption.unit === 'moa' ? shootWind.windageMoa : shootWind.windageMrad;
-      shootingElevClicks = normalizeClicks(-elevAng / clickOption.valuePerClick);
-      shootingWindClicks = normalizeClicks(-windAng / clickOption.valuePerClick);
-      rtzElevClicks = normalizeClicks(-shootingElevClicks);
-      rtzWindClicks = normalizeClicks(-shootingWindClicks);
-    }
+    const shootClicks = computeMeasuredClicks(shootPt, shootWind);
+    const shootingElevClicks = shootClicks.elev;
+    const shootingWindClicks = shootClicks.wind;
+    const rtzElevClicks = shootingElevClicks !== null ? normalizeClicks(-shootingElevClicks) : null;
+    const rtzWindClicks = shootingWindClicks !== null ? normalizeClicks(-shootingWindClicks) : null;
 
     targetOffsetIn = shootPt.poiOffsetIn;
     altSolution = {

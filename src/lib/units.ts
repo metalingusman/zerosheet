@@ -123,6 +123,10 @@ export function formatSightHeight(inches: number, units: UnitSystem): string {
   return formatExactLength(inches, units);
 }
 
+export function getWindageThresholdIn(units: UnitSystem): number {
+  return units === 'metric' ? cmToIn(0.05) : 0.02;
+}
+
 export function formatSignedHorizontalOffset(inches: number, units: UnitSystem): string {
   const val = units === 'metric' ? inToCm(inches) : inches;
   const threshold = units === 'metric' ? 0.05 : 0.02;
@@ -153,39 +157,18 @@ export function formatWindageHoldInstruction(
     };
   }
   const absStr = units === 'metric' ? `${Math.abs(val).toFixed(1)} cm` : `${Math.abs(val).toFixed(2)}"`;
-  if (windageOffsetIn < 0) {
-    // Hits LEFT -> hold RIGHT
+  const hitsLeft = windageOffsetIn < 0;
+  if (hitsLeft) {
     return {
       direction: 'hold-right',
       shortText: `Hold ${absStr} RIGHT`,
       pdfText: `HLD ${absStr} R`,
     };
   }
-  // Hits RIGHT -> hold LEFT
   return {
     direction: 'hold-left',
     shortText: `Hold ${absStr} LEFT`,
     pdfText: `HLD ${absStr} L`,
-  };
-}
-
-export function formatCombinedHoldText(
-  poiOffsetIn: number,
-  windageOffsetIn: number,
-  units: UnitSystem
-): { shortText: string; pdfElevText: string; pdfWindText: string } {
-  const elev = formatHoldInstruction(poiOffsetIn, units);
-  const wind = formatWindageHoldInstruction(windageOffsetIn, units);
-  if (wind.direction === 'dead-on') {
-    return { shortText: elev.shortText, pdfElevText: elev.pdfText, pdfWindText: '' };
-  }
-  if (elev.direction === 'dead-on') {
-    return { shortText: wind.shortText, pdfElevText: 'V DEAD ON', pdfWindText: wind.pdfText };
-  }
-  return {
-    shortText: `${elev.shortText} / ${wind.shortText}`,
-    pdfElevText: elev.pdfText,
-    pdfWindText: wind.pdfText,
   };
 }
 

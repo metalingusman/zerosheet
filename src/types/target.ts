@@ -121,27 +121,18 @@ export interface TargetConfig {
   includeHoldoverTable: boolean;
   /** Distances (in yards internally) for the holdover table */
   holdoverDistancesYds: number[];
-  /** Shooting distance in yards used when zeroMode === 'alt-ammo' */
   altTargetDistanceYds?: number;
-  /** Alternate ammo preset ID (built-in or custom) used in Alt Ammo mode */
   altAmmoPresetId?: string;
-  /** Alternate load effective muzzle velocity in fps */
   altMuzzleVelocityFps?: number;
-  /** Alternate load effective G1 ballistic coefficient */
   altBcG1?: number;
-  /** Alternate load bullet weight in grains */
   altBulletWeightGr?: number;
-  /** Alternate load caliber display label */
   altCaliberLabel?: string;
-  /** Alternate load compact descriptor */
   altLoadDescriptor?: string;
-  /** Optional one-time measured shift test distance in yards */
   altTestDistanceYds?: number;
   /** Optional measured vertical shift relative to POA in inches (+ = high, - = low) */
   altMeasuredElevIn?: number | null;
   /** Optional measured horizontal shift relative to POA in inches (+ = right, - = left) */
   altMeasuredWindIn?: number | null;
-  /** Binding fingerprint validating stored measured shift against current pairing */
   altShiftBinding?: AltAmmoShiftBinding;
 }
 
@@ -203,7 +194,6 @@ export interface AltAmmoSolution {
   zeroCurve: TrajectoryPoint[];
   /** Alternate load trajectory curve on the shared chart axis */
   altCurve: AltTrajectoryPoint[];
-  /** Alternate load holdover ladder */
   altHoldovers: AltHoldoverRow[];
   altMaxOrdinateIn: number;
   altMaxOrdinateDistYds: number;
@@ -227,7 +217,6 @@ export interface BallisticSolution {
   clicksPerGridSquare: number | null;
   /** Grid square physical size in inches (1.0 in imperial, 25mm = 0.98425 in metric) */
   gridSquareSizeIn: number;
-  /** Alternate ammo prediction details when config.zeroMode === 'alt-ammo' */
   altSolution?: AltAmmoSolution;
 }
 

@@ -359,6 +359,32 @@ export const DEFAULT_ALT_AMMO_FIELDS = {
   altMeasuredWindIn: null,
 } as const;
 
+export type AmmoLoadSlot = 'zeroed' | 'alternate';
+
+export function ammoPresetToConfigPatch(
+  preset: AmmoPreset,
+  slot: AmmoLoadSlot = 'zeroed',
+): Partial<TargetConfig> {
+  if (slot === 'alternate') {
+    return {
+      altAmmoPresetId: preset.id,
+      altCaliberLabel: preset.caliber,
+      altBulletWeightGr: preset.grain,
+      altMuzzleVelocityFps: preset.muzzleVelocityFps,
+      altBcG1: preset.bcG1,
+      altLoadDescriptor: preset.compactDescriptor ?? '',
+    };
+  }
+  return {
+    ammoPresetId: preset.id,
+    caliberLabel: preset.caliber,
+    bulletWeightGr: preset.grain,
+    muzzleVelocityFps: preset.muzzleVelocityFps,
+    bcG1: preset.bcG1,
+    loadDescriptor: preset.compactDescriptor ?? '',
+  };
+}
+
 export function findAmmoPreset(id: string, customLoads: AmmoPreset[] = []): AmmoPreset | undefined {
   return customLoads.find((p) => p.id === id) ?? AMMO_PRESETS.find((p) => p.id === id);
 }

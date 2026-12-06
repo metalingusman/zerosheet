@@ -20,6 +20,7 @@ import {
   formatSignedOffset,
   formatVelocity,
   formatWindageHoldInstruction,
+  getWindageThresholdIn,
 } from './units';
 
 export interface TargetCell {
@@ -222,7 +223,7 @@ export function computeTargetLayout(
     subtitle = `${config.caliberLabel} ${config.bulletWeightGr}gr${descriptorPart}  •  ${formatVelocity(config.muzzleVelocityFps, config.units)}  •  HOB ${formatSightHeight(config.sightHeightIn, config.units)}  •  ${clickSummary}`;
   }
 
-  // Footer region geometry needed early to size target area accurately
+  const CELL_EDGE_BREATHING_ROOM_IN = 0.45;
   const notesH = 0.26;
   const notesY = pageHeightIn - marginIn - notesH;
 
@@ -231,8 +232,8 @@ export function computeTargetLayout(
   const showTable =
     config.includeHoldoverTable &&
     (isAltAmmo ? altRows.length > 0 : solution.holdovers.length > 0);
-  const showFooterClicks = hasClicks && (!isAltAmmo || altSol?.basis === 'measured');
-  const windageThresholdIn = config.units === 'metric' ? 0.05 / 2.54 : 0.02;
+  const showFooterClicks = hasClicks && (!isAltAmmo || Boolean(altSol?.hasMeasuredShift));
+  const windageThresholdIn = getWindageThresholdIn(config.units);
   const hasWindage =
     isAltAmmo && altRows.some((row) => Math.abs(row.windageOffsetIn) >= windageThresholdIn);
 
@@ -256,7 +257,7 @@ export function computeTargetLayout(
       altSol &&
       !showTable &&
       hasClicks &&
-      altSol.basis === 'measured' &&
+      altSol.hasMeasuredShift &&
       altShiftMag >= 0.02,
   );
 
@@ -300,27 +301,26 @@ export function computeTargetLayout(
   const startX = marginIn + (contentWidth - totalCellsW) / 2;
   const startY = targetAreaTop + (targetAreaH - totalCellsH) / 2;
 
-  // Check if offset fits cleanly inside snapped cell bounds (leaving 0.45" breathing room from edges)
   let offsetExceedsGrid = false;
-  let clampedDx = 0;
-  let clampedDy = 0;
+  let clampedRightIn = 0;
+  let clampedHighIn = 0;
 
   if (isAltAmmo && altSol) {
-    const maxAllowedX = Math.max(0.2, snappedW - 0.9);
-    const maxAllowedY = Math.max(0.2, snappedH - 0.9);
+    const maxAllowedX = Math.max(0.2, snappedW - CELL_EDGE_BREATHING_ROOM_IN * 2);
+    const maxAllowedY = Math.max(0.2, snappedH - CELL_EDGE_BREATHING_ROOM_IN * 2);
     const dxIn = altSol.shootingWindageOffsetIn;
     const dyIn = altSol.shootingPoiOffsetIn;
     const scaleX = Math.abs(dxIn) > 1e-9 ? maxAllowedX / Math.abs(dxIn) : Number.POSITIVE_INFINITY;
     const scaleY = Math.abs(dyIn) > 1e-9 ? maxAllowedY / Math.abs(dyIn) : Number.POSITIVE_INFINITY;
     const clampScale = Math.min(1, scaleX, scaleY);
     offsetExceedsGrid = clampScale < 1;
-    clampedDx = dxIn * clampScale;
-    clampedDy = dyIn * clampScale;
+    clampedRightIn = dxIn * clampScale;
+    clampedHighIn = dyIn * clampScale;
   } else {
-    const maxAllowedOffsetIn = Math.max(0.2, snappedH - 0.9);
+    const maxAllowedOffsetIn = Math.max(0.2, snappedH - CELL_EDGE_BREATHING_ROOM_IN * 2);
     const absOffset = Math.abs(solution.targetOffsetIn);
     offsetExceedsGrid = isOffsetZero && absOffset > maxAllowedOffsetIn;
-    clampedDy = isOffsetZero
+    clampedHighIn = isOffsetZero
       ? Math.sign(solution.targetOffsetIn) * Math.min(absOffset, maxAllowedOffsetIn)
       : 0;
   }
@@ -418,11 +418,11 @@ export function computeTargetLayout(
       const gridCenterX = x + snappedW / 2;
       const gridCenterY = y + snappedH / 2;
 
-      // Top-left origin: positive Y offset (hits HIGH) means smaller Y; positive X offset (RIGHT) means larger X.
-      const poaX = gridCenterX - clampedDx / 2;
-      const poiX = gridCenterX + clampedDx / 2;
-      const poaY = gridCenterY + clampedDy / 2;
-      const poiY = gridCenterY - clampedDy / 2;
+      const screenPoiDeltaY = -clampedHighIn;
+      const poaX = gridCenterX - clampedRightIn / 2;
+      const poiX = gridCenterX + clampedRightIn / 2;
+      const poaY = gridCenterY - screenPoiDeltaY / 2;
+      const poiY = gridCenterY + screenPoiDeltaY / 2;
 
       const label =
         cellCols * cellRows === 1
@@ -501,15 +501,10 @@ export function computeTargetLayout(
   } else {
     columns = solution.holdovers.slice(0, 10).map((row) => {
       const hold = formatHoldInstruction(row.poiOffsetIn, config.units);
-      let clicksLabel: string | null = null;
-      if (hasClicks && row.clicksToZero !== null) {
-        if (Math.abs(row.clicksToZero) < 0.05) {
-          clicksLabel = '0';
-        } else {
-          const dir = row.clicksToZero > 0 ? 'U' : 'D';
-          clicksLabel = `${Math.abs(row.clicksToZero).toFixed(1)} ${dir}`;
-        }
-      }
+      const clicksLabel =
+        hasClicks && row.clicksToZero !== null
+          ? formatClickAdjustment(row.clicksToZero, 'elev', true)
+          : null;
       return {
         distanceLabel: formatDistanceShort(row.distanceYds, config.units),
         poiLabel: formatSignedOffset(row.poiOffsetIn, config.units),
