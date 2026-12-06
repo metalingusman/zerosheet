@@ -36,7 +36,9 @@ export function ReticleFitCheckBar({
   const outerLabel = fit ? formatExactLength(fit.poaInscribedOuterIn, config.units) : '';
   const hollowLabel = fit ? formatExactLength(fit.poaInscribedHollowIn, config.units) : '';
 
-  const hasActions = Boolean(fit?.oneUpAction || fit?.offsetAction || fit?.combinedAction);
+  const hasActions = Boolean(
+    fit?.aimingMarkAction || fit?.oneUpAction || fit?.offsetAction || fit?.combinedAction,
+  );
 
   return (
     <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2.5 text-xs">
@@ -126,14 +128,23 @@ export function ReticleFitCheckBar({
             </p>
           )}
 
-          {fit.status === 'partial' && !fit.oneUpAction && (
-            <p className="text-[11px] text-amber-900">
-              Dot covers the hollow center but stays inside the outer POA diamond ({outerLabel}); frame the diamond edges or switch to an Offset Zero manually if desired.
-            </p>
+          {fit.partialAdvisoryText && (
+            <p className="text-[11px] text-amber-900">{fit.partialAdvisoryText}</p>
           )}
 
           {(hasActions || fit.noPracticalFixNote) && (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {fit.aimingMarkAction && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onApplyFix(fit.aimingMarkAction!.patch, fit.aimingMarkAction!.announcement)
+                  }
+                  className="inline-flex items-center rounded-md bg-cyan-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-cyan-800"
+                >
+                  {fit.aimingMarkAction.label}
+                </button>
+              )}
               {fit.oneUpAction && (
                 <button
                   type="button"

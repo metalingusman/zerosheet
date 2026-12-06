@@ -62,7 +62,7 @@ describe('reticleFitCheck', () => {
     expect(compactOffset.fit.poaInscribedOuterIn).toBeCloseTo((0.6 * 0.78) / Math.SQRT2, 4);
   });
 
-  it('Covers AE1: 25 yd Direct Zero 1-up with 6 MOA dot offers 5 yd Offset Zero partial fallback', () => {
+  it('prioritizes XL aiming-mark enlargement over Offset Zero at 25 yd with 6 MOA dot', () => {
     const { fit, config } = evaluate(
       { zeroMode: 'direct', zeroDistanceYds: 25, layoutMode: 'single' },
       'dot-6'
@@ -72,14 +72,50 @@ describe('reticleFitCheck', () => {
     expect(fit.primaryWidthIn).toBeCloseTo(1.57, 2);
     expect(fit.poaInscribedOuterIn).toBeCloseTo(0.537, 2);
     expect(fit.oneUpAction).toBeNull();
-    expect(fit.offsetAction).not.toBeNull();
-    expect(fit.offsetAction?.reducesFullToPartial).toBe(true);
-    expect(fit.offsetAction?.patch).toEqual({ zeroMode: 'offset', targetDistanceYds: 5 });
+    expect(fit.offsetAction).toBeNull();
+    expect(fit.combinedAction).toBeNull();
+    expect(fit.aimingMarkAction).not.toBeNull();
+    expect(fit.aimingMarkAction?.patch).toEqual({ aimingMarkSize: 'xl' });
 
-    // Applying the patch preserves 25 yd zero and drops occlusion from full to partial
-    const afterApply = evaluate({ ...config, ...fit.offsetAction!.patch }, 'dot-6');
+    // Applying XL preserves 25 yd Direct Zero and drops occlusion from full to partial
+    const afterApply = evaluate({ ...config, ...fit.aimingMarkAction!.patch }, 'dot-6');
+    expect(afterApply.config.zeroMode).toBe('direct');
     expect(afterApply.config.zeroDistanceYds).toBe(25);
     expect(afterApply.fit.status).toBe('partial');
+  });
+
+  it('recommends Large first for 25 yd 3.25 MOA and avoids two-click partial loops', () => {
+    const { fit, config } = evaluate(
+      { zeroMode: 'direct', zeroDistanceYds: 25, layoutMode: 'single' },
+      'dot-3.25'
+    );
+
+    expect(fit.status).toBe('full');
+    expect(fit.aimingMarkAction?.patch).toEqual({ aimingMarkSize: 'large' });
+    expect(fit.offsetAction).toBeNull();
+
+    // Once on Large, 3.25 MOA is partial with no 1-click escalation button, and advisory suggests XL before Offset Zero
+    const afterLarge = evaluate({ ...config, ...fit.aimingMarkAction!.patch }, 'dot-3.25');
+    expect(afterLarge.fit.status).toBe('partial');
+    expect(afterLarge.fit.aimingMarkAction).toBeNull();
+    expect(afterLarge.fit.offsetAction).toBeNull();
+    expect(afterLarge.fit.partialAdvisoryText).toContain('XL (25 yd+)');
+    expect(afterLarge.fit.partialAdvisoryText).not.toContain('Large or');
+
+    // Standard 25 yd 1-up with 2 MOA is partial: advisory mentions Large or XL before Offset Zero; Large clears 2 MOA
+    const twoMoaStd = evaluate(
+      { zeroMode: 'direct', zeroDistanceYds: 25, layoutMode: 'single' },
+      'dot-2'
+    );
+    expect(twoMoaStd.fit.status).toBe('partial');
+    expect(twoMoaStd.fit.aimingMarkAction).toBeNull();
+    expect(twoMoaStd.fit.partialAdvisoryText).toContain('Large or XL (25 yd+)');
+
+    const twoMoaLarge = evaluate(
+      { zeroMode: 'direct', zeroDistanceYds: 25, layoutMode: 'single', aimingMarkSize: 'large' },
+      'dot-2'
+    );
+    expect(twoMoaLarge.fit.status).toBe('clear');
   });
 
   it('Covers AE2: 10 yd Direct Zero 4-up with 2 MOA dot offers 1-up shortcut without Offset Zero nudge', () => {
@@ -122,24 +158,62 @@ describe('reticleFitCheck', () => {
     expect(farFourUp.fit.status).toBe('informational');
   });
 
-  it('surfaces a combined 1-up + Offset Zero fallback when single-axis fixes deadlock on 4-up', () => {
-    const { fit, config } = evaluate(
+  it('escalates cleanly on 4-up: same-layout preset first, standalone 1-up when already XL, or combined 1-up + XL', () => {
+    // 25 yd 4-up Standard + 3.25 MOA (0.85") -> same-layout Large or XL resolves without forcing 1-up
+    const threeMoaFourUp = evaluate(
+      { zeroMode: 'direct', zeroDistanceYds: 25, layoutMode: 'four-up' },
+      'dot-3.25'
+    );
+    expect(threeMoaFourUp.fit.status).toBe('full');
+    expect(threeMoaFourUp.fit.aimingMarkAction).not.toBeNull();
+    expect(threeMoaFourUp.fit.oneUpAction).toBeNull();
+    expect(threeMoaFourUp.fit.combinedAction).toBeNull();
+    expect(threeMoaFourUp.fit.offsetAction).toBeNull();
+
+    // 25 yd 4-up Standard + 6 MOA (1.57" exceeds clamped 4-up XL) -> combined 1-up + XL (not Offset Zero)
+    const sixMoaFourUp = evaluate(
       { zeroMode: 'direct', zeroDistanceYds: 25, layoutMode: 'four-up' },
       'dot-6'
     );
-
-    expect(fit.status).toBe('full');
-    expect(fit.oneUpAction).toBeNull();
-    expect(fit.offsetAction).toBeNull();
-    expect(fit.combinedAction).not.toBeNull();
-    expect(fit.combinedAction?.patch).toEqual({
+    expect(sixMoaFourUp.fit.status).toBe('full');
+    expect(sixMoaFourUp.fit.aimingMarkAction).toBeNull();
+    expect(sixMoaFourUp.fit.oneUpAction).toBeNull();
+    expect(sixMoaFourUp.fit.offsetAction).toBeNull();
+    expect(sixMoaFourUp.fit.combinedAction).not.toBeNull();
+    expect(sixMoaFourUp.fit.combinedAction?.patch).toEqual({
       layoutMode: 'single',
+      aimingMarkSize: 'xl',
+    });
+
+    const afterApply = evaluate(
+      { ...sixMoaFourUp.config, ...sixMoaFourUp.fit.combinedAction!.patch },
+      'dot-6'
+    );
+    expect(afterApply.fit.status).toBe('partial');
+
+    // 25 yd 4-up already on XL + 6 MOA -> standalone Switch to 1-up (no redundant aimingMarkSize patch)
+    const alreadyXlFourUp = evaluate(
+      { zeroMode: 'direct', zeroDistanceYds: 25, layoutMode: 'four-up', aimingMarkSize: 'xl' },
+      'dot-6'
+    );
+    expect(alreadyXlFourUp.fit.status).toBe('full');
+    expect(alreadyXlFourUp.fit.aimingMarkAction).toBeNull();
+    expect(alreadyXlFourUp.fit.combinedAction).toBeNull();
+    expect(alreadyXlFourUp.fit.oneUpAction?.patch).toEqual({ layoutMode: 'single' });
+  });
+
+  it('falls back to closer Offset Zero only when even 1-up XL stays fully occluded', () => {
+    const fiftyYdSixMoa = evaluate(
+      { zeroMode: 'direct', zeroDistanceYds: 50, layoutMode: 'single' },
+      'dot-6'
+    );
+    expect(fiftyYdSixMoa.fit.status).toBe('full');
+    expect(fiftyYdSixMoa.fit.aimingMarkAction).toBeNull();
+    expect(fiftyYdSixMoa.fit.offsetAction).not.toBeNull();
+    expect(fiftyYdSixMoa.fit.offsetAction?.patch).toEqual({
       zeroMode: 'offset',
       targetDistanceYds: 5,
     });
-
-    const afterApply = evaluate({ ...config, ...fit.combinedAction!.patch }, 'dot-6');
-    expect(afterApply.fit.status).toBe('partial');
   });
 
   it('enforces 5 m Metric floor and does not nudge 1-up partial occlusion to Offset Zero', () => {
@@ -151,26 +225,27 @@ describe('reticleFitCheck', () => {
     expect(partialSingle.fit.status).toBe('partial');
     expect(partialSingle.fit.offsetAction).toBeNull();
 
-    // Metric 25 m Direct Zero 1-up with 6 MOA dot: 0.344" at 5 m exceeds 0.331" compact outer -> hits 5 m floor note
+    // Metric 50 m Direct Zero 1-up with 6 MOA dot: exceeds XL (2.26") and 5 m (0.344" > 0.331" compact outer) -> hits 5 m floor note
     const metricSixMoa = evaluate(
       {
         units: 'metric',
         zeroMode: 'direct',
-        zeroDistanceYds: metersToYds(25),
+        zeroDistanceYds: metersToYds(50),
         layoutMode: 'single',
       },
       'dot-6'
     );
     expect(metricSixMoa.fit.status).toBe('full');
+    expect(metricSixMoa.fit.aimingMarkAction).toBeNull();
     expect(metricSixMoa.fit.offsetAction).toBeNull();
     expect(metricSixMoa.fit.noPracticalFixNote).toContain('5 m');
 
-    // Metric 25 m Direct Zero 1-up with 3.25 MOA dot -> offers furthest qualifying Offset Zero >= 5 m
+    // Metric 70 m Direct Zero 1-up with 3.25 MOA dot: exceeds XL (2.26") -> offers furthest qualifying Offset Zero >= 5 m
     const metricThreeMoa = evaluate(
       {
         units: 'metric',
         zeroMode: 'direct',
-        zeroDistanceYds: metersToYds(25),
+        zeroDistanceYds: metersToYds(70),
         layoutMode: 'single',
       },
       'dot-3.25'
@@ -254,7 +329,7 @@ describe('reticleFitCheck', () => {
 
   it('rejects Offset Zero candidates that collapse to Direct Zero near the conjugate crossing', () => {
     const { config, fit } = evaluate(
-      { zeroMode: 'direct', zeroDistanceYds: 50, layoutMode: 'single' },
+      { zeroMode: 'direct', zeroDistanceYds: 70, layoutMode: 'single' },
       'dot-3.25'
     );
     expect(fit.status).toBe('full');
