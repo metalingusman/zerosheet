@@ -872,7 +872,7 @@ export function TargetForm({
                     Measured Group Shift (Optional)
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    Enter actual paper POI vs POA to unlock optic dial &amp; RTZ clicks.
+                    Optional: enter actual paper POI vs POA to replace the G1 estimates with measured clicks.
                   </p>
                 </div>
                 <span
