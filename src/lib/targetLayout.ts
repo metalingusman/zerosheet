@@ -130,17 +130,26 @@ function formatDualClickInstruction(
   return parts.length > 0 ? parts.join(', ') : estimated ? '~0' : '0';
 }
 
+function altClickStrings(
+  altSol: AltAmmoSolution,
+  estimated: boolean,
+): { dialStr: string; rtzStr: string } {
+  return {
+    dialStr: formatDualClickInstruction(
+      altSol.shootingElevClicks,
+      altSol.shootingWindClicks,
+      estimated,
+    ),
+    rtzStr: formatDualClickInstruction(altSol.rtzElevClicks, altSol.rtzWindClicks, estimated),
+  };
+}
+
 function formatAltBannerClicks(
   altSol: AltAmmoSolution,
   config: TargetConfig,
   estimated: boolean,
 ): string {
-  const dialStr = formatDualClickInstruction(
-    altSol.shootingElevClicks,
-    altSol.shootingWindClicks,
-    estimated,
-  );
-  const rtzStr = formatDualClickInstruction(altSol.rtzElevClicks, altSol.rtzWindClicks, estimated);
+  const { dialStr, rtzStr } = altClickStrings(altSol, estimated);
   return `Dial for alt: ${dialStr}  •  RTZ to ${formatDistance(config.zeroDistanceYds, config.units)} primary zero: ${rtzStr}`;
 }
 
@@ -248,9 +257,8 @@ export function computeTargetLayout(
   const showTable =
     config.includeHoldoverTable &&
     (isAltAmmo ? altRows.length > 0 : solution.holdovers.length > 0);
-  const isPureG1Alt = isAltAmmo && altSol !== undefined && !altSol.hasMeasuredShift;
-  const showFooterClicks =
-    hasClicks && (!isAltAmmo || isPureG1Alt || Boolean(altSol?.hasMeasuredShift));
+  const isPureG1Alt = altSol?.basis === 'pure-g1';
+  const showFooterClicks = hasClicks;
   const windageThresholdIn = getWindageThresholdIn(config.units);
   const hasWindage =
     isAltAmmo && altRows.some((row) => Math.abs(row.windageOffsetIn) >= windageThresholdIn);
@@ -271,12 +279,7 @@ export function computeTargetLayout(
       ? Math.hypot(altSol.shootingPoiOffsetIn, altSol.shootingWindageOffsetIn)
       : 0;
   const showBannerClicks = Boolean(
-    isAltAmmo &&
-      altSol &&
-      !showTable &&
-      hasClicks &&
-      (isPureG1Alt || altSol.hasMeasuredShift) &&
-      altShiftMag >= 0.02,
+    isAltAmmo && altSol && !showTable && hasClicks && altShiftMag >= 0.02,
   );
 
   // Instruction / click key banner directly below header
@@ -508,12 +511,7 @@ export function computeTargetLayout(
 
     if (altSol.basis === 'pure-g1') {
       if (hasClicks) {
-        const dialStr = formatDualClickInstruction(
-          altSol.shootingElevClicks,
-          altSol.shootingWindClicks,
-          true,
-        );
-        const rtzStr = formatDualClickInstruction(altSol.rtzElevClicks, altSol.rtzWindClicks, true);
+        const { dialStr, rtzStr } = altClickStrings(altSol, true);
         footerSummaryLine = `Est: Dial ${dialStr} @ ${formatDistance(shootingDistYds, config.units)}  •  RTZ ${rtzStr}  •  barrel time & recoil-impulse differences still require live confirmation  |  * Primary Zero, T Target`;
       } else {
         footerSummaryLine = `* Primary Zero (${formatDistance(config.zeroDistanceYds, config.units)}), T Target (${formatDistance(shootingDistYds, config.units)})  •  Pure G1 impact estimate`;

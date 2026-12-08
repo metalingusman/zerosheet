@@ -230,6 +230,10 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
                 ? formatWindageHoldInstruction(altRow.windageOffsetIn, config.units)
                 : null;
               const isExtrapolated = Boolean(altRow?.isExtrapolated);
+              const dialClicksText =
+                row.clicksToZero !== null
+                  ? formatClickAdjustment(row.clicksToZero, 'elev', false, isPureG1WithClicks)
+                  : null;
 
               let rowBg: string;
               let thBg: string;
@@ -331,8 +335,8 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
                     <td
                       data-label={dialClicksLabel}
                       aria-label={
-                        isPureG1WithClicks && row.clicksToZero !== null
-                          ? `${formatClickAdjustment(row.clicksToZero, 'elev', false, true)} (estimated)`
+                        isPureG1WithClicks && dialClicksText !== null
+                          ? `${dialClicksText} (estimated)`
                           : undefined
                       }
                       className="px-3 py-2 font-mono text-slate-700"
@@ -341,7 +345,7 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
                         <span className="text-xs text-slate-500">—</span>
                       ) : (
                         <>
-                          <div>{formatClickAdjustment(row.clicksToZero, 'elev', false, isPureG1WithClicks)}</div>
+                          <div>{dialClicksText}</div>
                           {hasWindageColumn &&
                             altRow &&
                             altRow.windageClicksToZero !== null && (
