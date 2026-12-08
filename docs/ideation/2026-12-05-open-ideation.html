@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ideation: ZeroSheet next directions</title>
+<style>
+  :root {
+    --ink: #1c2228;
+    --muted: #55606c;
+    --line: #d8dee5;
+    --bg: #fbfcfd;
+    --card: #ffffff;
+    --accent: #155e63;
+    --accent-tint: #e3f0f0;
+    --amber: #9a4d09;
+    --amber-tint: #fdf2e4;
+    --neutral-tint: #eef1f4;
+    --neutral-ink: #36434f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.6 Georgia, 'Times New Roman', serif;
+  }
+  header.page, main, footer.composition-signal {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0 1.25rem;
+  }
+  header.page { padding-top: 2.5rem; }
+  h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 .35rem; }
+  .dateline { color: var(--muted); font-size: .95rem; margin: 0 0 1.25rem; }
+  h2 {
+    font-size: 1.35rem;
+    border-bottom: 2px solid var(--line);
+    padding-bottom: .3rem;
+    margin-top: 2.5rem;
+  }
+  h3 { font-size: 1.15rem; line-height: 1.35; margin: 0; color: var(--ink); }
+  details.meta {
+    margin: 0 0 1.5rem;
+    color: var(--muted);
+    font: 14px/1.5 system-ui, -apple-system, sans-serif;
+  }
+  details.meta summary { cursor: pointer; }
+  details.meta dl { margin: .5rem 0 0; }
+  details.meta dt { font-weight: 600; margin-top: .45rem; color: var(--ink); }
+  details.meta dd { margin: .1rem 0 .25rem 0; }
+  section > p, section li { max-width: 72ch; }
+  nav.jump {
+    font: 14px/1.8 system-ui, -apple-system, sans-serif;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: .75rem 1rem;
+    margin: 1rem 0 1.5rem;
+  }
+  nav.jump ol { margin: .25rem 0 0 1.25rem; padding: 0; }
+  nav.jump a { color: var(--accent); text-decoration: none; }
+  nav.jump a:hover { text-decoration: underline; }
+  article.idea {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1.2rem 1.3rem;
+    margin: 1.25rem 0;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+    margin: .55rem 0 .85rem;
+    font: 12px/1 system-ui, -apple-system, sans-serif;
+  }
+  .chip {
+    display: inline-block;
+    background: var(--accent-tint);
+    color: var(--accent);
+    border-radius: 999px;
+    padding: .35em .85em;
+    font-weight: 600;
+  }
+  .chip.neutral { background: var(--neutral-tint); color: var(--neutral-ink); }
+  .chip.amber { background: var(--amber-tint); color: var(--amber); }
+  dl.fields { margin: .5rem 0 0; }
+  dl.fields dt {
+    font: 700 12px/1 system-ui, -apple-system, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+    margin-top: .95rem;
+  }
+  dl.fields dd { margin: .3rem 0 0 0; max-width: 72ch; }
+  code {
+    font: 13px/1.4 ui-monospace, Menlo, monospace;
+    background: #f0f3f6;
+    color: #1c2228;
+    padding: .05em .35em;
+    border-radius: 4px;
+  }
+  figure.diagram {
+    margin: 1.15rem 0 .25rem;
+    padding: .75rem;
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    text-align: center;
+  }
+  figure.diagram svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 640px;
+    margin: 0 auto;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  figure.diagram figcaption {
+    font: 13px/1.5 system-ui, -apple-system, sans-serif;
+    color: var(--muted);
+    margin-top: .5rem;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    margin: 1rem 0;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 540px;
+    font: 14px/1.5 system-ui, -apple-system, sans-serif;
+    background: var(--card);
+  }
+  th, td {
+    border: 1px solid var(--line);
+    padding: .5rem .65rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f2f5f8; font-weight: 600; color: var(--ink); }
+  footer.composition-signal {
+    color: var(--muted);
+    font: 13px/1.6 system-ui, -apple-system, sans-serif;
+    border-top: 1px solid var(--line);
+    margin-top: 3rem;
+    padding-top: 1rem;
+    padding-bottom: 2.5rem;
+  }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Ideation: ZeroSheet next directions</h1>
+  <p class="dateline">December 5, 2026 &middot; Open-ended exploration across ZeroSheet (fresh pass after the One-Drawing, Print-Fidelity, and Click-Calibrated Grid releases).</p>
+  <details class="meta">
+    <summary>Document metadata</summary>
+    <dl>
+      <dt>date</dt><dd>2026-12-05</dd>
+      <dt>topic</dt><dd>zerosheet-open</dd>
+      <dt>mode</dt><dd>repo-grounded</dd>
+    </dl>
+  </details>
+</header>
+
+<main>
+<section id="grounding-context">
+  <h2>Grounding Context</h2>
+  <p>ZeroSheet is a zero-backend Vite, React 19, TypeScript, and Tailwind v4 client-side app (~7.9k LOC across <code>src/lib/</code> and <code>src/components/</code>, 12 Vitest suites / 111 tests passing) that generates exact 1:1 scale vector PDF pistol zeroing targets (<code>72 pt/in</code> via lazy-loaded <code>pdf-lib</code>) and computes RK4 G1 ballistic holdovers. Three major foundations have shipped since December 3: the One-Drawing Architecture (<code>ADR-012</code>, <code>targetLayout.ts</code> + <code>drawOps.ts</code> driving thin <code>TargetPreview.tsx</code> and <code>pdfGenerator.ts</code> interpreters), the container-pinned 150 DPI raster fidelity harness and Playwright smoke suite (<code>ADR-013</code>), and the Target Template Registry with the Click-Calibrated Grid (<code>ADR-014</code>, <code>targetTemplates.ts</code> and <code>clickCalibratedGrid.ts</code>).</p>
+  <p>Three strains remain in the codebase. First, <code>src/lib/divergenceRegistry.ts</code> still carries 603 lines of legacy preview-vs-PDF mismatches alongside <code>pdf*Pt</code> point-space escape hatches in <code>drawOps.ts</code> pinned by frozen <code>.pdf.txt</code> references, and the 10-column footer in <code>09-direct-wide-holdovers</code> remains cramped. Second, <code>pdfGenerator.ts</code> hardcodes a single-page export, <code>DrawOp</code> has no <code>clip</code> primitive (blocking circular NRA B-8 repair centers), and the solver already computes <code>maxOrdinateIn</code>, <code>secondaryZeroYds</code>, and <code>boreAngleRad</code> without surfacing them on printed output. Third, metric inputs above 137.16 m silently clamp against a 150-yard ceiling in <code>TargetForm.tsx</code> and <code>storage.ts</code>, <code>TrajectoryChart.tsx</code> steps metric X-ticks in yards (<code>4.6m</code>, <code>9.1m</code>), and <code>ProfileBar.tsx</code> lacks dirty-state tracking, update-in-place, or rename actions. Institutional learnings also record painter's-order Z-layering hazards in <code>DrawOp</code> streams, silent <code>pdf-lib</code> chunk folding outside <code>src/lib/</code>, and the create-only <code>UPDATE_GOLDENS</code> fence.</p>
+  <p>External market signals align with these seams. Static pistol PDFs break for micro-compacts (3.0&ndash;3.1&Prime; barrels losing 70&ndash;100 fps) and high-mount chassis optics; shooters strongly prefer free, zero-account web tools over subscription ballistic apps; turret-direction inversion and 7-yard micro-click fatigue (~0.07&Prime;/MOA) cause wasted ammo at indoor ranges; geometry-only scaled dry-fire generators ignore Height-Over-Bore (HOB) offset for bore lasers; and silent 2&ndash;5% printer scaling plus asymmetric inkjet roller feed skew remain the top physical failure modes.</p>
+</section>
+
+<section id="topic-axes">
+  <h2>Topic Axes</h2>
+  <p>Decomposition skipped &mdash; surprise-me mode</p>
+</section>
+
+<section id="ranked-ideas">
+  <h2>Ranked Ideas</h2>
+  <nav class="jump" aria-label="Ranked ideas">
+    <strong>Jump to idea:</strong>
+    <ol>
+      <li><a href="#idea-1">Pre-Print Optical &amp; Ballistic Fit-Check Workbench</a></li>
+      <li><a href="#idea-2">Draw-Op v2 Convergence: Retire Legacy Divergence Debt &amp; Add AFM Widths, Z-Pass Layering, and Circular ClipOp</a></li>
+      <li><a href="#idea-3">Composable Multi-Page Range-Day Packet Pipeline</a></li>
+      <li><a href="#idea-4">Unified Display-Unit &amp; Platform Scale Contract (platformScale.ts)</a></li>
+      <li><a href="#idea-5">Angular-Scaled Dry-Fire &amp; Bore-Laser HOB Compensation Targets</a></li>
+      <li><a href="#idea-6">PDF Page-CTM Dual-Axis Printer Calibration &amp; ISO ID-1 Card Verification Gauge</a></li>
+    </ol>
+  </nav>
+
+  <article class="idea" id="idea-1">
+    <h3>1. Pre-Print Optical &amp; Ballistic Fit-Check Workbench</h3>
+    <div class="chips">
+      <span class="chip">Confidence: 88% (High)</span>
+      <span class="chip neutral">Complexity: Medium</span>
+      <span class="chip amber">Basis: direct + external</span>
+    </div>
+    <dl class="fields">
+      <dt>Description</dt>
+      <dd>Turn the existing web UI into a pre-print decision workbench without touching PDF goldens. Add three tightly coupled checks: (1) a non-printing 1:1 angular optic-reticle overlay (<code>2 / 3.25 / 6 MOA</code> dot, <code>32 MOA</code> circle-dot, or iron front blade) directly inside <code>TargetPreview</code>'s inch-space SVG <code>viewBox</code> that warns when a dot swallows the <code>0.76&Prime;</code> POA diamond (for example, a <code>6 MOA</code> dot subtends <code>1.57&Prime;</code> at 25 yd); (2) an inverse Point-Blank Corridor (MPBR) Zero Advisor on <code>TrajectoryChart</code> that sweeps <code>solveBallistics()</code> to recommend the zero maximizing flat dead-hold reach inside a chosen tolerance (<code>&plusmn;0.75&Prime;</code>, <code>&plusmn;1.0&Prime;</code>, or <code>&plusmn;1.5&Prime;</code>, reporting <code>[nearCrossing .. farCrossing]</code> whenever <code>sightHeightIn</code> exceeds the corridor) alongside a <code>&plusmn;100 fps</code> sensitivity band; and (3) dirty-state tracking on <code>ProfileBar</code> (Update, Save as New, Rename, Revert) plus a "Compare Against Profile" overlay on both chart and table.</dd>
+      <dt>Basis</dt>
+      <dd><code>direct:</code> <code>src/components/TargetPreview.tsx:29-31, 197-202</code> renders in an exact physical-inch <code>viewBox</code> (<code>viewBox={`0 0 ${layout.pageWidthIn} ${layout.pageHeightIn}`}</code>); <code>src/lib/drawOps.ts:720-722</code> fixes the POA diamond at <code>diamondPts(0.38 * s)</code> (<code>0.76&Prime;</code> tip-to-tip); <code>src/types/target.ts:72, 135-138</code> and <code>src/lib/ballistics.ts:244-256, 396-398</code> already compute <code>maxOrdinateIn</code>, <code>maxOrdinateDistYds</code>, and <code>secondaryZeroYds</code> on every solve; and <code>src/components/ProfileBar.tsx:28, 48-54, 114-121</code> plus <code>src/App.tsx:200-209</code> keep selection in local <code>selectedId</code> state with no dirty flag, rename, or update-in-place. <code>external:</code> Shooters routinely debate 10 vs. 15 vs. 25 yd zeros without seeing how HOB and barrel velocity shape flat dead-hold reach, and 3.25&ndash;6 MOA pistol dots easily occlude small aiming points at 25 yd.</dd>
+      <dt>Rationale</dt>
+      <dd>Every sub-feature reuses the fast in-browser RK4 solver (<code>&lt;5 ms</code> for dual comparison) and the exact-inch preview SVG, carries zero PDF raster regression risk, fixes daily profile-editing friction, and catches unusable dot-to-diamond proportions or suboptimal zero distances before ink hits paper.</dd>
+      <dt>Downsides</dt>
+      <dd><code>HoldoverTable.tsx:157-176</code> already renders six columns, so side-by-side profile comparison needs careful compact formatting to preserve container-responsive legibility; new workbench controls must stay inside progressive-disclosure drawers to keep the sidebar uncluttered.</dd>
+      <dt>Confidence</dt>
+      <dd>88%</dd>
+      <dt>Complexity</dt>
+      <dd>Medium</dd>
+    </dl>
+    <figure class="diagram">
+      <svg viewBox="0 0 640 210" role="img" aria-label="Reticle occlusion comparison and MPBR corridor interval">
+        <rect x="10" y="10" width="295" height="190" rx="8" fill="#ffffff" stroke="#d8dee5"/>
+        <text x="24" y="30" font-size="12" font-weight="700" fill="#1c2228">A. Reticle Subtension vs. 0.76" POA (25 yd)</text>
+
+        <polygon points="92,88 114,110 92,132 70,110" fill="#ffffff" stroke="#1c2228" stroke-width="2"/>
+        <circle cx="92" cy="110" r="45" fill="rgba(217,119,6,0.18)" stroke="#b45309" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="92" y="174" text-anchor="middle" font-size="11" font-weight="600" fill="#9a4d09">6 MOA dot (1.57")</text>
+        <text x="92" y="190" text-anchor="middle" font-size="11" fill="#55606c">Occludes 0.76" POA</text>
+
+        <polygon points="228,88 250,110 228,132 206,110" fill="#ffffff" stroke="#1c2228" stroke-width="2"/>
+        <circle cx="228" cy="110" r="14" fill="rgba(21,94,99,0.22)" stroke="#155e63" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="228" y="174" text-anchor="middle" font-size="11" font-weight="600" fill="#155e63">2 MOA dot (0.52")</text>
+        <text x="228" y="190" text-anchor="middle" font-size="11" fill="#55606c">Clear apex contrast</text>
+
+        <rect x="320" y="10" width="310" height="190" rx="8" fill="#ffffff" stroke="#d8dee5"/>
+        <text x="334" y="30" font-size="12" font-weight="700" fill="#1c2228">B. MPBR Corridor when HOB &gt; Tolerance</text>
+
+        <rect x="355" y="86" width="255" height="52" fill="#e3f0f0"/>
+        <line x1="355" y1="86" x2="610" y2="86" stroke="#155e63" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <line x1="355" y1="138" x2="610" y2="138" stroke="#155e63" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <line x1="355" y1="112" x2="610" y2="112" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 3"/>
+
+        <path d="M 355 156 Q 475 74 606 160" fill="none" stroke="#1c2228" stroke-width="2.2"/>
+        <circle cx="355" cy="156" r="3" fill="#1c2228"/>
+        <circle cx="386" cy="138" r="3.5" fill="#155e63"/>
+        <circle cx="426" cy="112" r="3.5" fill="#b45309"/>
+        <circle cx="536" cy="112" r="3.5" fill="#b45309"/>
+        <circle cx="574" cy="138" r="3.5" fill="#155e63"/>
+
+        <text x="355" y="77" font-size="10.5" fill="#155e63">+1.0" upper limit</text>
+        <text x="482" y="77" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1c2228">maxOrdinateIn</text>
+        <text x="336" y="172" font-size="10.5" fill="#55606c">Muzzle (-HOB)</text>
+
+        <line x1="386" y1="178" x2="574" y2="178" stroke="#155e63" stroke-width="1.5"/>
+        <line x1="386" y1="173" x2="386" y2="183" stroke="#155e63" stroke-width="1.5"/>
+        <line x1="574" y1="173" x2="574" y2="183" stroke="#155e63" stroke-width="1.5"/>
+        <text x="480" y="195" text-anchor="middle" font-size="10.5" font-weight="600" fill="#155e63">[nearCrossing .. farCrossing] dead-hold</text>
+      </svg>
+      <figcaption>Non-printing reticle subtension checks aiming-diamond visibility, while MPBR sweep reports the continuous in-corridor span when HOB starts below tolerance.</figcaption>
+    </figure>
+  </article>
+
+  <article class="idea" id="idea-2">
+    <h3>2. Draw-Op v2 Convergence: Retire Legacy Divergence Debt &amp; Add AFM Widths, Z-Pass Layering, and Circular <code>ClipOp</code></h3>
+    <div class="chips">
+      <span class="chip">Confidence: 86% (High)</span>
+      <span class="chip amber">Complexity: High</span>
+      <span class="chip neutral">Basis: direct</span>
+    </div>
+    <dl class="fields">
+      <dt>Description</dt>
+      <dd>Sunset the temporary pre-refactor scaffold from <code>ADR-012</code> now that <code>ADR-013</code> provides deterministic <code>linux/arm64</code> 150 DPI <code>pdftoppm</code> + <code>pixelmatch</code> raster baselines. Collapse accidental preview-vs-PDF mismatches in the 603-line <code>divergenceRegistry.ts</code> (font size drift, <code>0.31&Prime;</code> vs. <code>0.32&Prime;</code> scale box height, differing notes underscore counts, reversed line endpoints) to single canonical inch-space values and delete <code>pdf*Pt</code> point-space escape hatches in <code>drawOps.ts</code>. Simultaneously upgrade the op engine with three compounding primitives: (1) a ~2 KB pure-TS Standard-14 Helvetica/Courier WinAnsi glyph advance-width table (keeping <code>pdf-lib</code> strictly lazy while replacing character-count mask heuristics and unifying badge/table widths), (2) explicit Z-pass layering buckets flattened by the emitter so gridlines cannot paint over masks, and (3) a scoped <code>ClipOp</code> (<code>rect</code> / <code>circle</code> via SVG <code>&lt;clipPath&gt;</code> and 4-segment cubic B&eacute;zier PDF operators). Apply the upgrade immediately to fix the cramped 10-column <code>09-direct-wide-holdovers</code> footer and unblock circular NRA B-8 repair centers.</dd>
+      <dt>Basis</dt>
+      <dd><code>direct:</code> <code>src/lib/divergenceRegistry.ts:5-9</code> explicitly defines the registry as temporary until a follow-up divergence fix (<code>"each surface keeps its own current rendering of these values until a separate divergence-fix follow-up changes them as visible intentional diffs"</code>); <code>src/lib/divergenceRegistry.ts:60-69, 233-236, 576</code> catalog split <code>BADGE_WIDTH_COEFFICIENTS</code>, differing notes underscores, and legacy PDF footer row slack; <code>src/lib/drawOps.ts:23-25, 111-121, 188-193, 230, 582-584</code> document <code>pdf*Pt</code> float-grouping escape hatches, the interpreter-resident font measurement rule, and missing <code>clip</code> ops; <code>src/lib/clickCalibratedGrid.ts:71</code> guesses mask width via <code>label.length * 0.046 + 0.04</code>; <code>docs/decisions.md:83</code> flags tight column spacing in <code>09-direct-wide-holdovers</code>; <code>docs/requirements.md:84</code> blocks NRA B-8 on circular clipping; and <code>docs/solutions/logic-errors/painters-order-gridlines-overwrite-masked-labels.md</code> records a prior Z-order overwrite bug.</dd>
+      <dt>Rationale</dt>
+      <dd>Every new template and layout fix currently pays maintenance tax on 603 lines of dual-surface divergence rules and frozen pre-refactor float grouping. Converging onto one op stream backed by raster baselines makes live SVG preview truly WYSIWYG with print and clears structural blockers for the entire template roadmap.</dd>
+      <dt>Downsides</dt>
+      <dd>Requires an explicit ADR amending <code>AGENTS.md</code> &sect;4.1 (the frozen <code>.pdf.txt</code> non-re-recording rule) and a deliberate visual signoff of refreshed raster PNGs. Fast local Vitest geometric/scale-invariant tests must replace <code>.pdf.txt</code> stream equality because <code>fidelity:raster</code> runs inside the <code>linux/arm64</code> container, and SVG system sans-serif metrics can still vary slightly across OSes compared to Helvetica AFM.</dd>
+      <dt>Confidence</dt>
+      <dd>86%</dd>
+      <dt>Complexity</dt>
+      <dd>High</dd>
+    </dl>
+    <figure class="diagram">
+      <svg viewBox="0 0 640 165" role="img" aria-label="Transition from legacy divergence registry to DrawOp v2 under raster fidelity">
+        <rect x="10" y="15" width="250" height="135" rx="8" fill="#fdf2e4" stroke="#d8dee5"/>
+        <text x="24" y="38" font-size="12" font-weight="700" fill="#9a4d09">Legacy (ADR-012 bridge)</text>
+        <text x="24" y="62" font-size="11.5" fill="#1c2228">603-line divergenceRegistry.ts</text>
+        <text x="24" y="83" font-size="11.5" fill="#1c2228">pdf*Pt point escape hatches</text>
+        <text x="24" y="104" font-size="11.5" fill="#1c2228">Char-count mask heuristics</text>
+        <text x="24" y="125" font-size="11.5" fill="#1c2228">No clip op (blocks NRA B-8)</text>
+
+        <line x1="268" y1="84" x2="310" y2="84" stroke="#155e63" stroke-width="2.2"/>
+        <polygon points="312,84 303,79 303,89" fill="#155e63"/>
+        <text x="290" y="72" text-anchor="middle" font-size="11" font-weight="600" fill="#155e63">Converge</text>
+
+        <rect x="320" y="15" width="310" height="135" rx="8" fill="#e3f0f0" stroke="#155e63"/>
+        <text x="334" y="38" font-size="12" font-weight="700" fill="#155e63">DrawOp v2 + Raster Oracle</text>
+        <text x="334" y="62" font-size="11.5" fill="#1c2228">Pure-TS Standard-14 AFM widths</text>
+        <text x="334" y="83" font-size="11.5" fill="#1c2228">Z-pass layers (grid -&gt; mask -&gt; text)</text>
+        <text x="334" y="104" font-size="11.5" fill="#1c2228">Scoped ClipOp (rect / circle)</text>
+        <text x="334" y="125" font-size="11.5" fill="#1c2228">WYSIWYG SVG &amp; PDF + 150 DPI PNGs</text>
+      </svg>
+      <figcaption>Retiring historical drift pairs with three small DrawOp primitives so future templates render identically across preview and print.</figcaption>
+    </figure>
+  </article>
+
+  <article class="idea" id="idea-3">
+    <h3>3. Composable Multi-Page Range-Day Packet Pipeline</h3>
+    <div class="chips">
+      <span class="chip">Confidence: 84% (High)</span>
+      <span class="chip amber">Complexity: High</span>
+      <span class="chip amber">Basis: direct + external</span>
+    </div>
+    <dl class="fields">
+      <dt>Description</dt>
+      <dd>Generalize the document contract from one hardcoded sheet to an ordered page stream (<code>SheetPage[] -&gt; DrawOp[][]</code>) across <code>targetLayout.ts</code>, page tabs in <code>TargetPreview.tsx</code>, page iteration in <code>pdfGenerator.ts</code>, and multi-page rasterization in <code>fidelity/pdfRaster.test.ts</code>. Layer three range-day compositions onto that shared contract: (1) a 1-click <strong>2-Stage Zero Pack</strong> (Page 1: indoor close-range Offset Zero sheet with an angular-leverage reminder to rough-zero close and confirm far; Page 2: matching Direct Zero confirmation grid), (2) a <strong>Walk-Back Distance Ladder</strong> (5 / 10 / 15 / 25 yd confirmation cells across one sheet or packet), and (3) a <strong>Cut-Out Wallet Pocket DOPE Card Sheet</strong> (4-up/6-up ISO ID-1 cards with crop marks surfacing 3&ndash;7 yd HOB holds, <code>secondaryZeroYds</code>, and <code>maxOrdinateIn</code> for one or multiple selected <code>SavedProfile</code>s).</dd>
+      <dt>Basis</dt>
+      <dd><code>direct:</code> <code>src/lib/pdfGenerator.ts:31-44, 61-73</code> invokes <code>pdfDoc.addPage([pageW, pageH])</code> and the five section emitters once per export; <code>src/types/target.ts:135-138, 149-154</code> already defines <code>SavedProfile</code> plus unused <code>maxOrdinateIn</code> and <code>secondaryZeroYds</code>; and <code>docs/requirements.md:83</code> places Printable Pocket DOPE Cards on the deferred roadmap. <code>external:</code> Practical pistol zeroing pairs close-range rough offset with 25-yd confirmation, shooters miss low on tight 3&ndash;7 yd shots without close-range HOB DOPE, and legacy web solvers (<code>JBM</code>, <code>ShootersCalculator</code>) require manual spreadsheet formatting to build pocket cards.</dd>
+      <dt>Rationale</dt>
+      <dd>Real range sessions rarely involve one sheet for one distance and one gun. Lifting the 1-page contract once lets Pocket DOPE cards, guided two-stage zeroing, and multi-profile batch prints share the same vector rendering and raster verification pipeline.</dd>
+      <dt>Downsides</dt>
+      <dd>Requires amending the v1 non-goal in <code>docs/requirements.md:76</code> ("multi-page target packets") and upgrading <code>fidelity/pdfRaster.test.ts:35</code> (where <code>rasterizeSinglePagePdf</code> currently rejects multi-page PDFs). Intentionally excludes external-only "Carry vs. Practice" ammo-shift targets because fixed-<code>boreAngleRad</code> drop ignores handgun recoil dwell-time harmonics.</dd>
+      <dt>Confidence</dt>
+      <dd>84%</dd>
+      <dt>Complexity</dt>
+      <dd>High</dd>
+    </dl>
+    <figure class="diagram">
+      <svg viewBox="0 0 640 175" role="img" aria-label="SheetPage array emitting a three-page range-day PDF packet">
+        <rect x="10" y="42" width="148" height="88" rx="8" fill="#e3f0f0" stroke="#155e63"/>
+        <text x="84" y="75" text-anchor="middle" font-size="12" font-weight="700" fill="#155e63">SheetPage[]</text>
+        <text x="84" y="95" text-anchor="middle" font-size="11.5" fill="#1c2228">-&gt; DrawOp[][]</text>
+        <text x="84" y="114" text-anchor="middle" font-size="10.5" fill="#55606c">Preview / PDF / Raster</text>
+
+        <line x1="158" y1="86" x2="180" y2="86" stroke="#155e63" stroke-width="2"/>
+        <line x1="180" y1="34" x2="180" y2="138" stroke="#155e63" stroke-width="2"/>
+        <line x1="180" y1="34" x2="202" y2="34" stroke="#155e63" stroke-width="2"/>
+        <line x1="180" y1="86" x2="202" y2="86" stroke="#155e63" stroke-width="2"/>
+        <line x1="180" y1="138" x2="202" y2="138" stroke="#155e63" stroke-width="2"/>
+
+        <rect x="204" y="12" width="426" height="44" rx="6" fill="#ffffff" stroke="#d8dee5"/>
+        <text x="220" y="39" font-size="12" fill="#1c2228"><tspan font-weight="700" fill="#155e63">Page 1:</tspan> Indoor Offset Zero (or Walk-Back 5/10/15/25 yd Ladder)</text>
+
+        <rect x="204" y="64" width="426" height="44" rx="6" fill="#ffffff" stroke="#d8dee5"/>
+        <text x="220" y="91" font-size="12" fill="#1c2228"><tspan font-weight="700" fill="#155e63">Page 2:</tspan> Direct Zero Confirmation Grid</text>
+
+        <rect x="204" y="116" width="426" height="44" rx="6" fill="#ffffff" stroke="#d8dee5"/>
+        <text x="220" y="143" font-size="12" fill="#1c2228"><tspan font-weight="700" fill="#155e63">Page 3:</tspan> 4-up Cut-Out Wallet DOPE Cards (3-7 yd HOB + MPBR)</text>
+      </svg>
+      <figcaption>One generalized page contract lets preview tabs, pdf-lib output, and raster tests compose multi-page packets uniformly.</figcaption>
+    </figure>
+  </article>
+
+  <article class="idea" id="idea-4">
+    <h3>4. Unified Display-Unit &amp; Platform Scale Contract (<code>platformScale.ts</code>)</h3>
+    <div class="chips">
+      <span class="chip">Confidence: 92% (High)</span>
+      <span class="chip">Complexity: Low</span>
+      <span class="chip neutral">Basis: direct</span>
+    </div>
+    <dl class="fields">
+      <dt>Description</dt>
+      <dd>Consolidate distance bounds, default holdover ladders, and chart axis-stepping logic into a single display-unit-aware <code>platformScale.ts</code> module. Fix three live metric bugs together: (1) eliminate silent clamping where <code>max={150}</code> in metric mode truncates <code>138&ndash;150 m</code> down to <code>137.16 m</code> (<code>150 yd</code>), (2) step <code>TrajectoryChart</code> X-axis gridlines on round display-unit intervals (<code>5m / 10m / 20m</code> rather than yard-stepped <code>4.6m / 9.1m / 13.7m</code>), and (3) deduplicate the metric default holdover ladder shared between <code>TargetForm</code> and <code>HoldoverTable</code>. Express limits as declarative platform envelopes (<code>pistol</code> default; future opt-in <code>pcc-rifle</code> at <code>25&ndash;300 yd</code> / <code>1.5&ndash;2.9&Prime;</code> HOB, paired with updating <code>ballistics.ts</code> distance clamps when enabled).</dd>
+      <dt>Basis</dt>
+      <dd><code>direct:</code> <code>src/components/TargetForm.tsx:89-90, 97, 240-241, 282-283</code> and <code>src/lib/storage.ts:156-157</code> clamp metric inputs above <code>137.16 m</code> against a 150-yard ceiling; <code>src/components/TrajectoryChart.tsx:62-66</code> steps ticks in canonical yards (<code>xStep = 5/10/20</code>) and formats them as meters; and <code>src/components/TargetForm.tsx:140-143</code> duplicates <code>src/components/HoldoverTable.tsx:56</code>.</dd>
+      <dt>Rationale</dt>
+      <dd>Lowest-risk immediate correctness fix in the repo: removes visible rounding and clamping flaws for metric and mil/mrad shooters while putting the clean structural seam in place for opt-in Rifle/PCC support.</dd>
+      <dt>Downsides</dt>
+      <dd>Narrower headline impact than new target workflows; enabling opt-in Rifle/PCC mode itself still requires updating <code>ballistics.ts:249, 252, 273</code> clamps (currently <code>200</code>/<code>250 yd</code>) and amending <code>docs/requirements.md:74</code> in a separate decision.</dd>
+      <dt>Confidence</dt>
+      <dd>92%</dd>
+      <dt>Complexity</dt>
+      <dd>Low</dd>
+    </dl>
+  </article>
+
+  <article class="idea" id="idea-5">
+    <h3>5. Angular-Scaled Dry-Fire &amp; Bore-Laser HOB Compensation Targets</h3>
+    <div class="chips">
+      <span class="chip neutral">Confidence: 76% (Medium)</span>
+      <span class="chip neutral">Complexity: Medium</span>
+      <span class="chip amber">Basis: direct + external</span>
+    </div>
+    <dl class="fields">
+      <dt>Description</dt>
+      <dd>Add an opt-in Reduced-Range / Dry-Fire template mode that scales simulated match rings (MOA rings or NRA B-8 once <code>ClipOp</code> lands) angularly by <code>roomDist / simulatedDist</code> (for example, a 3&ndash;5 yd room simulating 25 yd) while printing a secondary <strong>Bore-Laser Hit Ring</strong> at true unscaled 1:1 physical offset (<code>y_laser = -sightHeightIn + roomDistIn * tan(boreAngleRad)</code>). Because bore-laser cartridges project a straight line with zero gravity drop, the secondary box marks the exact spot a laser strikes on a zeroed pistol&mdash;resolving the common confusion where indoor laser hits land <code>0.6&Prime;&ndash;0.9&Prime;</code> below a tiny scaled dry-fire bullseye.</dd>
+      <dt>Basis</dt>
+      <dd><code>direct:</code> <code>src/lib/ballistics.ts:256, 393-395</code> (<code>const boreAngleRad = solveZeroAngle(...)</code>) and <code>src/types/target.ts:90, 131-133</code> (<code>sightHeightIn</code>, <code>boreAngleRad</code>, <code>targetOffsetIn</code>) already compute the exact bore angle and mechanical offset. <code>external:</code> Scaled dry-fire PDF makers (<code>ActionPistol.ca</code>, <code>PracticalSharpshooter.com</code>) validate demand for 3&ndash;5 yd room-scaled targets, yet all are pure geometry and ignore HOB bore-laser parallax.</dd>
+      <dt>Rationale</dt>
+      <dd>Extends ZeroSheet from an occasional live-fire range trip tool into a weekly indoor dry-fire training utility using physics the engine already solves and geometry-only generators omit.</dd>
+      <dt>Downsides</dt>
+      <dd>Requires angular match-ring or B-8 geometry rather than shrinking <code>classic-diamond</code>'s fixed <code>0.38&Prime;</code> diamond down to <code>0.076&Prime;</code>, plus explicit sheet labeling so shooters never confuse a scaled dry-fire sheet with a live-fire zeroing target.</dd>
+      <dt>Confidence</dt>
+      <dd>76%</dd>
+      <dt>Complexity</dt>
+      <dd>Medium</dd>
+    </dl>
+    <figure class="diagram">
+      <svg viewBox="0 0 640 195" role="img" aria-label="Room-distance bore-laser parallax versus angular-scaled aiming bullseye">
+        <rect x="10" y="10" width="370" height="175" rx="8" fill="#ffffff" stroke="#d8dee5"/>
+        <text x="24" y="30" font-size="12" font-weight="700" fill="#1c2228">Room-Scale Geometry (3-5 yd Dry Fire)</text>
+
+        <circle cx="68" cy="64" r="4" fill="#155e63"/>
+        <line x1="68" y1="64" x2="342" y2="64" stroke="#155e63" stroke-width="1.8" stroke-dasharray="5 3"/>
+        <text x="195" y="54" text-anchor="middle" font-size="11" fill="#155e63">Optic LOS -&gt; Scaled Bullseye</text>
+
+        <line x1="52" y1="64" x2="52" y2="118" stroke="#55606c" stroke-width="1.4"/>
+        <line x1="48" y1="64" x2="56" y2="64" stroke="#55606c" stroke-width="1.4"/>
+        <line x1="48" y1="118" x2="56" y2="118" stroke="#55606c" stroke-width="1.4"/>
+        <text x="32" y="95" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2228">HOB</text>
+
+        <circle cx="68" cy="118" r="4" fill="#9a4d09"/>
+        <line x1="68" y1="118" x2="342" y2="104" stroke="#9a4d09" stroke-width="2"/>
+        <text x="195" y="136" text-anchor="middle" font-size="11" fill="#9a4d09">Straight bore-laser beam (0 gravity drop)</text>
+
+        <line x1="342" y1="42" x2="342" y2="148" stroke="#1c2228" stroke-width="2.5"/>
+        <circle cx="342" cy="64" r="3.5" fill="#155e63"/>
+        <circle cx="342" cy="104" r="3.5" fill="#9a4d09"/>
+        <text x="195" y="170" text-anchor="middle" font-size="10.5" fill="#55606c">Target at roomDist (3-5 yd) simulates 25 yd sight picture</text>
+
+        <rect x="395" y="10" width="235" height="175" rx="8" fill="#f8fafc" stroke="#d8dee5"/>
+        <text x="512" y="30" text-anchor="middle" font-size="12" font-weight="700" fill="#1c2228">Printed 1:1 Room Sheet</text>
+
+        <circle cx="445" cy="74" r="18" fill="#ffffff" stroke="#155e63" stroke-width="1.8"/>
+        <circle cx="445" cy="74" r="8" fill="#e3f0f0" stroke="#155e63" stroke-width="1.4"/>
+        <text x="476" y="70" font-size="11" font-weight="600" fill="#155e63">Scaled Aiming Ring</text>
+        <text x="476" y="85" font-size="10.5" fill="#55606c">(roomDist / simDist)</text>
+
+        <rect x="431" y="124" width="28" height="28" fill="#fdf2e4" stroke="#9a4d09" stroke-width="1.6"/>
+        <circle cx="445" cy="138" r="7" fill="#ffffff" stroke="#9a4d09" stroke-width="1.6"/>
+        <text x="476" y="135" font-size="11" font-weight="600" fill="#9a4d09">Bore-Laser Hit Ring</text>
+        <text x="476" y="150" font-size="10.5" fill="#55606c">(true 1:1 y_laser offset)</text>
+      </svg>
+      <figcaption>Angular scaling keeps the 25-yard sight picture accurate while true 1:1 offset accounts for bore-laser HOB parallax at room distance.</figcaption>
+    </figure>
+  </article>
+
+  <article class="idea" id="idea-6">
+    <h3>6. PDF Page-CTM Dual-Axis Printer Calibration &amp; ISO ID-1 Card Verification Gauge</h3>
+    <div class="chips">
+      <span class="chip neutral">Confidence: 74% (Medium)</span>
+      <span class="chip neutral">Complexity: Medium</span>
+      <span class="chip amber">Basis: external + direct</span>
+    </div>
+    <dl class="fields">
+      <dt>Description</dt>
+      <dd>Turn ZeroSheet's passive <code>1.00&Prime;</code> / <code>25 mm</code> corner check box into an opt-in closed-loop printer calibration workflow. Print a one-page calibration sheet carrying long 6&Prime;&times;8&Prime; (150&times;200 mm) X/Y ruler bars alongside an exact ISO/IEC 7810 ID-1 credit-card fiducial silhouette (<code>3.370&Prime; &times; 2.125&Prime;</code>) so shooters without calipers can verify both axes at a kitchen table. Persisting measured X and Y lengths saves a per-printer calibration profile (<code>scaleX</code>, <code>scaleY</code>) in <code>localStorage</code> and <code>BackupPayload</code>, applied inside <code>pdfGenerator.ts</code> via a <strong>page-level PDF transformation matrix (<code>cm</code> operator via <code>pdf-lib</code> <code>pushOperators</code>)</strong> centered on the page so rectangles, circles (counter-skewed into ellipses), paths, text, and escape hatches all scale uniformly. Default export stays strictly <code>1.000&times;</code> (<code>72 pt/in</code>); calibrated PDFs stamp an unmistakable footer receipt (<code>PRINTER CAL: 102.4% X / 100.8% Y</code>).</dd>
+      <dt>Basis</dt>
+      <dd><code>external:</code> Silent 2&ndash;5% "Fit to Page" driver scaling and asymmetric inkjet roller Y-axis feed skew are the #1 failure mode invalidating 1:1 targets; sewing and luthier web tools (<code>PrintyTools</code>, <code>Dart Sewing Scale Checker</code>, <code>FretFind2D</code>) solve both with independent X/Y reverse-compensation. <code>direct:</code> <code>src/lib/storage.ts:282-290</code> already versions portable user state in <code>BackupPayload</code> (<code>schemaVersion: 1</code>), while inspecting <code>src/lib/pdfGenerator.ts:52-53, 132-194</code> confirms that scaling <code>px</code>/<code>py</code> alone leaves <code>rect</code> dimensions, scalar <code>circle</code> radii, SVG <code>path</code> strings, and <code>pdf*Pt</code> escape hatches unscaled&mdash;requiring a PDF page CTM (<code>cm</code>) instead.</dd>
+      <dt>Rationale</dt>
+      <dd>Transforms ZeroSheet's core 1:1 physical scale guarantee from "fight OS print dialogs and hope" into a closed-loop physical guarantee on real consumer printers, an advantage static downloadable PDFs cannot match.</dd>
+      <dt>Downsides</dt>
+      <dd>Requires an explicit ADR clarifying how opt-in printer compensation coexists with <code>AGENTS.md</code> &sect;4.2 (<code>72 pt/in</code>), clear UX warnings so a printer-calibrated PDF is not mistakenly printed on a second printer, and clipping guards if compensation exceeds ~104%.</dd>
+      <dt>Confidence</dt>
+      <dd>74%</dd>
+      <dt>Complexity</dt>
+      <dd>Medium</dd>
+    </dl>
+    <figure class="diagram">
+      <svg viewBox="0 0 640 155" role="img" aria-label="Four-step closed-loop printer calibration via PDF page CTM">
+        <rect x="10" y="20" width="136" height="96" rx="8" fill="#ffffff" stroke="#d8dee5"/>
+        <text x="78" y="47" text-anchor="middle" font-size="11.5" font-weight="700" fill="#155e63">1. Calibration Sheet</text>
+        <text x="78" y="69" text-anchor="middle" font-size="11" fill="#1c2228">6"x8" X/Y bars +</text>
+        <text x="78" y="87" text-anchor="middle" font-size="11" fill="#1c2228">ISO ID-1 card gauge</text>
+
+        <line x1="146" y1="68" x2="164" y2="68" stroke="#155e63" stroke-width="2"/>
+        <polygon points="168,68 160,63 160,73" fill="#155e63"/>
+
+        <rect x="170" y="20" width="136" height="96" rx="8" fill="#ffffff" stroke="#d8dee5"/>
+        <text x="238" y="47" text-anchor="middle" font-size="11.5" font-weight="700" fill="#155e63">2. Measure Once</text>
+        <text x="238" y="69" text-anchor="middle" font-size="11" fill="#1c2228">Enter actual X &amp; Y</text>
+        <text x="238" y="87" text-anchor="middle" font-size="11" fill="#1c2228">(e.g. 5.88" / 7.90")</text>
+
+        <line x1="306" y1="68" x2="324" y2="68" stroke="#155e63" stroke-width="2"/>
+        <polygon points="328,68 320,63 320,73" fill="#155e63"/>
+
+        <rect x="330" y="20" width="136" height="96" rx="8" fill="#e3f0f0" stroke="#155e63"/>
+        <text x="398" y="47" text-anchor="middle" font-size="11.5" font-weight="700" fill="#155e63">3. PDF Page CTM</text>
+        <text x="398" y="69" text-anchor="middle" font-size="11" fill="#1c2228">Inject cm matrix</text>
+        <text x="398" y="87" text-anchor="middle" font-size="11" fill="#1c2228">1/scaleX, 1/scaleY</text>
+
+        <line x1="466" y1="68" x2="484" y2="68" stroke="#155e63" stroke-width="2"/>
+        <polygon points="488,68 480,63 480,73" fill="#155e63"/>
+
+        <rect x="490" y="20" width="140" height="96" rx="8" fill="#ffffff" stroke="#d8dee5"/>
+        <text x="560" y="47" text-anchor="middle" font-size="11.5" font-weight="700" fill="#155e63">4. Stamped 1:1</text>
+        <text x="560" y="69" text-anchor="middle" font-size="11" fill="#1c2228">All ops counter-skew</text>
+        <text x="560" y="87" text-anchor="middle" font-size="11" fill="#1c2228">+ CAL receipt stamp</text>
+
+        <text x="320" y="140" text-anchor="middle" font-size="11" fill="#55606c">Default export remains strict 1.000x (72 pt/in) until a printer profile is enabled.</text>
+      </svg>
+      <figcaption>Applying inverse X/Y scale as a PDF page transformation matrix catches rects, circles, paths, and text uniformly.</figcaption>
+    </figure>
+  </article>
+</section>
+
+<section id="rejection-summary">
+  <h2>Rejection Summary</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Idea</th>
+          <th>Reason Rejected</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td>C4 &mdash; Vector QR Paper-to-App Stamp &amp; Mobile Range Companion</td>
+          <td>Full <code>encodeConfigToQuery</code> URLs (~270&ndash;320 chars) force dense Version 10&ndash;12 QR matrices (~0.011&Prime; modules prone to printer bleed and ~1,500&ndash;2,000 SVG nodes), and prints from <code>localhost:8080</code> or offline ranges fail on phones without a public origin and offline PWA cache.</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>C5 &mdash; Prescriptive Optic-Action Grids &amp; Brand CW/CCW Glyphs</td>
+          <td>Multi-word action labels (<code>DIAL UP 5c</code>) overflow <code>0.48&Prime;</code> column spacing on 4-up grids (<code>targetTemplates.ts:107-108</code>), and hardcoding brand CW/CCW turret conventions risks giving wrong physical instructions across optic generations.</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td>C6 &mdash; Iron-Sight Mechanical Calibration Grid &amp; Paper Vernier</td>
+          <td>A <code>0.4 mm</code> (<code>0.016&Prime;</code>) printed paper vernier is finer than printer tolerance and hand measurement error, front-sight height changes require post-range blade swaps rather than live clicks, and it adds a new <code>sightRadiusIn</code> input (<code>AGENTS.md</code> &sect;4.5).</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td>C7 &mdash; SPC "Do-Not-Dial" Noise Deadband Ring (2&ndash;4 MOA)</td>
+          <td>Geometrically refuted: at 7 yd, 2&ndash;4 MOA is <code>0.15&Prime;&ndash;0.29&Prime;</code> diameter, smaller than the existing <code>0.38&Prime;</code> POA diamond (<code>drawOps.ts:721</code>) and <code>0.26&Prime;</code> POI ring (<code>drawOps.ts:857</code>), cluttering the aiming point.</td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td>C9 &mdash; Chrono-Free Empirical Velocity Truing (Reverse RK4 Back-Solver)</td>
+          <td>Physically refuted: at pistol ranges, <code>&Delta;MV = 100 fps</code> shifts 9mm POI by only ~<code>0.15&Prime;</code> at 25 yd and ~<code>0.5&Prime;&ndash;0.8&Prime;</code> at 50 yd, swamped by pistol group dispersion (1.5&Prime;&ndash;3&Prime;) and <code>0.10&Prime;</code> HOB error (<code>0.50&Prime;</code> at 50 yd).</td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td>C10 &mdash; Single-Sheet Multi-Hypothesis Diagnostic Target</td>
+          <td>Physically and geometrically refuted: mixes incompatible distances on one Letter sheet (+20 1-MOA clicks at 50 yd = <code>10.47&Prime;</code>, overflowing Letter height), and 50-yd <code>&plusmn;75 fps</code> rungs (~<code>0.4&Prime;</code> apart) vanish inside normal 50-yd pistol groups.</td>
+        </tr>
+        <tr>
+          <td>7</td>
+          <td>C14 &mdash; Heterogeneous "Carry vs. Practice Ammo Shift" Sheet</td>
+          <td>Carry-vs-Practice half is physically refuted: holding only external <code>boreAngleRad</code> fixed predicts <code>0.02&Prime;&ndash;0.11&Prime;</code> shift at 10&ndash;25 yd while ignoring handgun recoil dwell-time harmonics (the sound Walk-Back Distance Ladder half folded into Idea 3).</td>
+        </tr>
+        <tr>
+          <td>8</td>
+          <td>C15 &mdash; Home-Printer Multi-Page Tiled Targets (18&Prime; Tall-Target &amp; Silhouettes)</td>
+          <td>Depends on both <code>ClipOp</code> (Idea 2) and multi-page export (Idea 3), and hand-taping Letter tiles introduces physical seam and plumbness error right where tall-target tracking requires strict vertical accuracy; revisit after Ideas 2 and 3 land.</td>
+        </tr>
+        <tr>
+          <td>9</td>
+          <td>X1 &mdash; Closed-Loop Zeroing Instrument (C5 + C6 + C7)</td>
+          <td>Inherits C5's tight-grid label overflow and risky CW/CCW lookup, C7's sub-reticle deadband ring, and C6's sub-tolerance paper vernier.</td>
+        </tr>
+        <tr>
+          <td>10</td>
+          <td>X2 &mdash; Range-Day Binder + Carry-vs-Practice + QR Companion (C3 + C4 + C14)</td>
+          <td>Oversized bundle weakened by C14's misleading external-only ammo shift and C4's dense <code>localhost</code>-fragile QR code; the sound multi-page binder stands cleaner alone as Idea 3.</td>
+        </tr>
+        <tr>
+          <td>11</td>
+          <td>X3 &mdash; Self-Verifying Paper Metrology Suite (C1 + C9 + C10)</td>
+          <td>Centerpiece diagnostic-to-MV back-solver loop was refuted by pistol dispersion physics; only the CTM-corrected printer calibration track survives as Idea 6.</td>
+        </tr>
+        <tr>
+          <td>12</td>
+          <td>X6 &mdash; Full-Year Pistol Training Platform (C12 + C16)</td>
+          <td>Duplicates stronger standalone tracks: dry-fire bore-laser targets (Idea 5) and the metric/platform scale contract (Idea 4) ship cleanly on their own.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Base candidates <code>C8</code>, <code>C13</code>, and <code>C17</code> merged into Idea 1 (<code>X5</code>); <code>C2</code> and <code>C11</code> merged into Idea 2 (<code>X4</code>); <code>C3</code> absorbed the sound Walk-Back half of <code>C14</code> into Idea 3; and <code>C1</code> was reworked onto a PDF page CTM as Idea 6.</p>
+</section>
+</main>
+
+<footer class="composition-signal">Composed 2026-12-05 by ce-ideate from an open-ended exploration of ZeroSheet.</footer>
+</body>
+</html>
