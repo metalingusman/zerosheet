@@ -64,7 +64,7 @@ where $C_{d,\text{G1}}(M)$ is linearly interpolated across a 50-point standard G
    - `clicksPerGridSquare` at the shooting distance (`gridSquareSizeIn` = `1.00"` Imperial or `25 / 25.4"` Metric).
 
 5. **Alternate Ammo POI Prediction (`zeroMode: 'alt-ammo'`)**:
-   - **Pure G1** solves the primary zero bore elevation $\theta_0$ for the zeroed load at `zeroDistanceYds`, then simulates the alternate load at the fixed angle $\theta_0$ (withholding actionable click adjustments as `null` due to barrel time & recoil impulse uncertainty).
+   - **Pure G1** solves the primary zero bore elevation $\theta_0$ for the zeroed load at `zeroDistanceYds`, then simulates the alternate load at the fixed angle $\theta_0$. Elevation dial/`RTZ` clicks are computed from the G1-predicted POI and marked as estimates with the shared ASCII `~` prefix (`formatClickAdjustment` estimate variant; dead-center renders `~0`), paired on screen and paper with the caveat that barrel time & recoil impulse still require live confirmation; windage clicks stay `null` until a measured shift supplies a horizontal signal.
    - **Measured Shift Calibration**: When `altMeasuredElevIn` / `altMeasuredWindIn` are provided at `altTestDistanceYds` matching `altShiftBinding`, `solveTargetOffsetAngle` secant-solves the alternate vertical bore adjustment so $y_{\text{alt}}(T_{\text{test}}) = \text{measuredElevIn}$, projects linear angular windage $y_h(d) = d \cdot \tan(\theta_h)$, computes shooting-distance-anchored `RTZ` clicks back to the primary zero optic setting, and marks distances beyond `testDist + 0.05 yd` (for `testDist < 9.95 yd`) or `2 * testDist + 0.05 yd` as `isExtrapolated`.
 
 ### 2.3 Sign Conventions (Critical)

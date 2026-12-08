@@ -376,7 +376,7 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     expect(standardBytes.byteLength).toBeGreaterThan(1500);
   });
 
-  it('generates Alt Ammo Pure G1 PDF without click dial row and includes barrel-time caveat', async () => {
+  it('generates Alt Ammo Pure G1 PDF with estimated click dial row, RTZ summary, and barrel-time caveat', async () => {
     const cfg: TargetConfig = {
       ...DEFAULT_CONFIG,
       zeroMode: 'alt-ammo',
@@ -399,9 +399,29 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     const sol = solveBallistics(cfg);
     const layout = computeTargetLayout(cfg, sol);
     expect(layout.header.modeBadge).toContain('PURE G1');
-    expect(layout.footerTable.hasClicks).toBe(false);
-    expect(layout.footerTable.summaryLine).toContain('withheld until shift measured');
-    expect(layout.instructionBanner.secondaryText).toContain('clicks withheld');
+    expect(layout.footerTable.hasClicks).toBe(true);
+    expect(layout.footerTable.summaryLine).not.toContain('withheld');
+    expect(layout.footerTable.summaryLine).toContain('~');
+    expect(layout.footerTable.summaryLine).toContain('RTZ');
+    expect(layout.footerTable.summaryLine).toContain(
+      'barrel time & recoil-impulse differences still require live confirmation',
+    );
+    expect(layout.instructionBanner.secondaryText).not.toContain('withheld');
+    expect(layout.instructionBanner.secondaryText).toContain('~');
+    expect(layout.instructionBanner.secondaryText).toContain(
+      'barrel time & recoil-impulse differences still require live confirmation',
+    );
+
+    // Width-proof the replacement copy at the sizes drawOps renders it (no auto-shrink)
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    expect(bold.widthOfTextAtSize(sanitizePdfText(layout.footerTable.summaryLine ?? ''), 7.0)).toBeLessThan(
+      layout.footerTable.width * 72 - 16,
+    );
+    expect(font.widthOfTextAtSize(sanitizePdfText(layout.instructionBanner.secondaryText), 7.4)).toBeLessThan(
+      layout.instructionBanner.width * 72 - 16,
+    );
 
     const bytes = await generateTargetPdf(cfg, sol);
     const parsed = await PDFDocument.load(bytes);
@@ -411,7 +431,135 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     expect(labels.some((t) => t.includes('PURE G1'))).toBe(true);
     expect(labels.some((t) => t.startsWith('Zeroed: 9mm Luger 135gr'))).toBe(true);
     expect(labels.some((t) => t.startsWith('Shooting: 9mm Luger 100gr'))).toBe(true);
-    expect(labels).not.toContain('DIAL (U/D)');
+    expect(labels).toContain('DIAL (U/D)');
+    const markedClickLabels = labels.filter((t) => t.startsWith('~'));
+    expect(markedClickLabels.length).toBeGreaterThan(0);
+    // Windage has no Pure G1 estimate: no horizontal click markers on print
+    expect(labels.some((t) => /^[~\-]?\d+(\.\d+)? [LR]$/.test(t))).toBe(false);
+  });
+
+  it('shows estimated dial and RTZ lines in the banner when Alt Ammo Pure G1 hides the footer table', async () => {
+    const cfg: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 10,
+      ammoPresetId: '9mm-135-csj',
+      muzzleVelocityFps: 1125,
+      bcG1: 0.145,
+      bulletWeightGr: 135,
+      caliberLabel: '9mm Luger',
+      loadDescriptor: 'FN CSJ',
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+      clickValueId: '1-moa',
+      includeHoldoverTable: false,
+    };
+    const sol = solveBallistics(cfg);
+    const layout = computeTargetLayout(cfg, sol);
+    // Predicted shift must exceed the 0.02" gate for this fixture to exercise the banner path
+    const altShiftMag = Math.hypot(
+      sol.altSolution!.shootingPoiOffsetIn,
+      sol.altSolution!.shootingWindageOffsetIn,
+    );
+    expect(altShiftMag).toBeGreaterThanOrEqual(0.02);
+    expect(layout.footerTable.visible).toBe(false);
+    expect(layout.instructionBanner.height).toBeCloseTo(0.58, 6);
+    expect(layout.instructionBanner.tertiaryText).toContain('Dial for alt: ~');
+    expect(layout.instructionBanner.tertiaryText).toContain('RTZ to 25 yd primary zero: ~');
+
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    expect(font.widthOfTextAtSize(sanitizePdfText(layout.instructionBanner.secondaryText), 7.4)).toBeLessThan(
+      layout.instructionBanner.width * 72 - 16,
+    );
+    expect(
+      font.widthOfTextAtSize(sanitizePdfText(layout.instructionBanner.tertiaryText ?? ''), 7.4),
+    ).toBeLessThan(layout.instructionBanner.width * 72 - 16);
+
+    const bytes = await generateTargetPdf(cfg, sol);
+    const instr = (await snapshotPdf(bytes)).objects.flatMap((o) => o.instructions);
+    const labels = extractPdfTextDraws(instr).map((t) => t.text);
+    expect(labels.some((t) => t.startsWith('Dial for alt: ~'))).toBe(true);
+  });
+
+  it('keeps the Pure G1 banner on its no-Dial line when the predicted shift is below 0.02 inches', async () => {
+    const cfg: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 25,
+      ammoPresetId: '9mm-135-csj',
+      muzzleVelocityFps: 1125,
+      bcG1: 0.145,
+      bulletWeightGr: 135,
+      caliberLabel: '9mm Luger',
+      loadDescriptor: 'FN CSJ',
+      altAmmoPresetId: '9mm-135-csj',
+      altMuzzleVelocityFps: 1125,
+      altBcG1: 0.145,
+      altBulletWeightGr: 135,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN CSJ',
+      clickValueId: '1-moa',
+      includeHoldoverTable: false,
+    };
+    const sol = solveBallistics(cfg);
+    const altShiftMag = Math.hypot(
+      sol.altSolution!.shootingPoiOffsetIn,
+      sol.altSolution!.shootingWindageOffsetIn,
+    );
+    expect(altShiftMag).toBeLessThan(0.02);
+    const layout = computeTargetLayout(cfg, sol);
+    expect(layout.instructionBanner.height).toBeCloseTo(0.44, 6);
+    expect(layout.instructionBanner.tertiaryText).toBeUndefined();
+    expect(layout.instructionBanner.secondaryText).toContain('~');
+    expect(layout.instructionBanner.secondaryText).toContain(
+      'barrel time & recoil-impulse differences still require live confirmation',
+    );
+  });
+
+  it('keeps Alt Ammo Measured and Extrapolated print copy unmarked and unchanged', async () => {
+    const extCfg: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 25,
+      clickValueId: '1-moa',
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+      altTestDistanceYds: 10,
+      altMeasuredElevIn: -0.9,
+      altMeasuredWindIn: 0.35,
+    };
+    extCfg.altShiftBinding = computeAltShiftBinding(extCfg);
+    const sol = solveBallistics(extCfg);
+    expect(sol.altSolution?.basis).toBe('extrapolated');
+
+    const layout = computeTargetLayout(extCfg, sol);
+    expect(layout.footerTable.summaryLine).toContain('RTZ from 25 yd (Extrapolated)');
+    expect(layout.footerTable.summaryLine).not.toContain('~');
+    expect(layout.instructionBanner.secondaryText).not.toContain('~');
+    expect(layout.instructionBanner.secondaryText).not.toContain(
+      'barrel time & recoil-impulse differences still require live confirmation',
+    );
+
+    const bytes = await generateTargetPdf(extCfg, sol);
+    const instr = (await snapshotPdf(bytes)).objects.flatMap((o) => o.instructions);
+    const labels = extractPdfTextDraws(instr).map((t) => t.text);
+    expect(labels.some((t) => t.includes('~'))).toBe(false);
+
+    const hidden = computeTargetLayout({ ...extCfg, includeHoldoverTable: false }, sol);
+    expect(hidden.instructionBanner.tertiaryText).toContain('Dial for alt: ');
+    expect(hidden.instructionBanner.tertiaryText).not.toContain('~');
   });
 
   it('generates Alt Ammo Measured 2D PDF with stacked V/H footer cells, RTZ summary, and hidden-footer banner clicks', async () => {
@@ -455,6 +603,7 @@ describe('Click-Calibrated Grid PDF exact scale & coordinates', () => {
     expect(labels).toContain('DIAL (V/H)');
     expect(labels.some((t) => t.startsWith('ALT POI (1.25" LOW, 0.45" R)'))).toBe(true);
     expect(labels.some((t) => t.startsWith('RTZ from 15 yd (Measured)'))).toBe(true);
+    expect(labels.some((t) => t.includes('~'))).toBe(false);
 
     // Hidden footer table surfaces click & RTZ adjustments directly in instruction banner
     const hiddenFooterCfg: TargetConfig = { ...baseMeasured, includeHoldoverTable: false };

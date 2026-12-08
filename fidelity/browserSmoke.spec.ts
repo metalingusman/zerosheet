@@ -517,7 +517,9 @@ test.describe('ZeroSheet built app smoke', () => {
 
     const holdoverSection = page.locator('section[aria-labelledby="holdover-table-heading"]');
     await expect(holdoverSection).toContainText('Primary Zero');
-    await expect(holdoverSection).toContainText('— (confirm live)');
+    await expect(holdoverSection).toContainText('Dial Clicks (est.)');
+    await expect(holdoverSection).toContainText('still require live confirmation');
+    await expect(holdoverSection).not.toContainText('— (confirm live)');
 
     // Enter single-axis measured shift (leaving Wind blank) -> commits Measured at 10 yd
     await page.locator('#alt-target-distance').fill('10');
@@ -535,9 +537,10 @@ test.describe('ZeroSheet built app smoke', () => {
     // Manually backspacing both shift axes to empty restores Pure G1 cleanly
     await page.locator('#alt-measured-elev').fill('');
     await expect(previewSvg).toHaveAttribute('aria-label', /PURE G1/);
-    await expect(holdoverSection).toContainText('— (confirm live)');
+    await expect(holdoverSection).toContainText('Dial Clicks (est.)');
+    await expect(holdoverSection).toContainText('Estimated');
 
-    // Enter a measured 2D shift -> switches badge to Measured and unlocks RTZ summary bar
+    // Enter a measured 2D shift -> switches badge to Measured and replaces estimates with data-backed clicks
     await page.locator('#alt-target-distance').fill('15');
     await page.locator('#alt-test-distance').fill('15');
     await page.locator('#alt-measured-elev').fill('-1.25');
@@ -546,7 +549,8 @@ test.describe('ZeroSheet built app smoke', () => {
 
     await expect(previewSvg).toHaveAttribute('aria-label', /ALT AMMO @ 15 YD.*MEASURED/);
     await expect(holdoverSection).toContainText('Return to 15 yd Primary Zero');
-    await expect(holdoverSection).not.toContainText('— (confirm live)');
+    await expect(holdoverSection).not.toContainText('Dial Clicks (est.)');
+    await expect(holdoverSection).not.toContainText('Estimated');
 
     // Bound-field change (zero distance) clears stale measured shift with dismissible role="status" notice
     await page.locator('#zero-distance').fill('25');

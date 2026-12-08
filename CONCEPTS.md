@@ -47,3 +47,9 @@ The continuous distance span `[near .. far]` over which a pistol's bullet path r
 
 ### Alt Ammo mode
 A zeroing mode that holds a pistol's bore angle fixed from a zeroed load and distance, then predicts vertical and optional measured horizontal **POI** relative to **POA** for a second load across distances, rendered on screen and on `1:1` confirmation sheets through the active **Target template** and **Draw-op stream**.
+
+### Estimated clicks
+Optic dial-click prescriptions in **Alt Ammo mode**'s **Pure G1 state**, derived from the predicted **POI** without any range data, visibly marked as estimates alongside a barrel-time caveat. Entering a measured shift replaces every estimated click with a data-backed one.
+
+### Pure G1 state
+The starting state of **Alt Ammo mode** in which no measured group shift has been entered, so the predicted **POI** and any derived **Estimated clicks** come solely from the ballistic model of the alternate load. Once a measured shift is entered the solution is no longer Pure G1; clicks become data-backed, or extrapolated when predictions extend materially beyond the distance the shift was measured at, rather than merely differing from it.

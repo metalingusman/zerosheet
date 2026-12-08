@@ -1,5 +1,6 @@
 import { findClickOption, formatClickOptionShortLabel, PAPER_SIZES } from '../data/presets';
 import type {
+  AltAmmoSolution,
   BallisticSolution,
   ClickGridSpec,
   TargetConfig,
@@ -117,15 +118,39 @@ export interface TargetSheetLayout {
 function formatDualClickInstruction(
   vClicks: number | null,
   hClicks: number | null,
+  estimated = false,
 ): string {
   const parts: string[] = [];
   if (vClicks !== null && Math.abs(vClicks) >= 0.05) {
-    parts.push(formatClickAdjustment(vClicks, 'elev', true));
+    parts.push(formatClickAdjustment(vClicks, 'elev', true, estimated));
   }
   if (hClicks !== null && Math.abs(hClicks) >= 0.05) {
-    parts.push(formatClickAdjustment(hClicks, 'wind', true));
+    parts.push(formatClickAdjustment(hClicks, 'wind', true, estimated));
   }
-  return parts.length > 0 ? parts.join(', ') : '0';
+  return parts.length > 0 ? parts.join(', ') : estimated ? '~0' : '0';
+}
+
+function altClickStrings(
+  altSol: AltAmmoSolution,
+  estimated: boolean,
+): { dialStr: string; rtzStr: string } {
+  return {
+    dialStr: formatDualClickInstruction(
+      altSol.shootingElevClicks,
+      altSol.shootingWindClicks,
+      estimated,
+    ),
+    rtzStr: formatDualClickInstruction(altSol.rtzElevClicks, altSol.rtzWindClicks, estimated),
+  };
+}
+
+function formatAltBannerClicks(
+  altSol: AltAmmoSolution,
+  config: TargetConfig,
+  estimated: boolean,
+): string {
+  const { dialStr, rtzStr } = altClickStrings(altSol, estimated);
+  return `Dial for alt: ${dialStr}  •  RTZ to ${formatDistance(config.zeroDistanceYds, config.units)} primary zero: ${rtzStr}`;
 }
 
 function formatAltShiftSummary(
@@ -232,7 +257,8 @@ export function computeTargetLayout(
   const showTable =
     config.includeHoldoverTable &&
     (isAltAmmo ? altRows.length > 0 : solution.holdovers.length > 0);
-  const showFooterClicks = hasClicks && (!isAltAmmo || Boolean(altSol?.hasMeasuredShift));
+  const isPureG1Alt = altSol?.basis === 'pure-g1';
+  const showFooterClicks = hasClicks;
   const windageThresholdIn = getWindageThresholdIn(config.units);
   const hasWindage =
     isAltAmmo && altRows.some((row) => Math.abs(row.windageOffsetIn) >= windageThresholdIn);
@@ -253,12 +279,7 @@ export function computeTargetLayout(
       ? Math.hypot(altSol.shootingPoiOffsetIn, altSol.shootingWindageOffsetIn)
       : 0;
   const showBannerClicks = Boolean(
-    isAltAmmo &&
-      altSol &&
-      !showTable &&
-      hasClicks &&
-      altSol.hasMeasuredShift &&
-      altShiftMag >= 0.02,
+    isAltAmmo && altSol && !showTable && hasClicks && altShiftMag >= 0.02,
   );
 
   // Instruction / click key banner directly below header
@@ -379,7 +400,10 @@ export function computeTargetLayout(
         templateId === 'click-calibrated' && clickGrid
           ? `Click grid: 1 sq = ${clickGrid.clicksPerSquare}c (${formatExactLength(clickGrid.gridStepIn, config.units)})`
           : `Grid = ${gridLabel} squares`;
-      secondaryText = `Excludes barrel time & recoil; clicks withheld until shift measured.  •  ${shortGridKey}`;
+      secondaryText = `Estimates (~): barrel time & recoil-impulse differences still require live confirmation  •  ${shortGridKey}`;
+      if (showBannerClicks) {
+        tertiaryText = formatAltBannerClicks(altSol, config, true);
+      }
     } else {
       const basisWord = altSol.shootingExtrapolated ? 'EXTRAPOLATED' : 'MEASURED';
       const testStr = altSol.testDistanceYds
@@ -388,12 +412,7 @@ export function computeTargetLayout(
       primaryText = `${clampedPrefix}${basisWord} @ ${distStr}: Aim at POA; ALT POI ${shiftSummary} (tested @ ${testStr}).`;
       secondaryText = gridKeyText;
       if (showBannerClicks) {
-        const dialStr = formatDualClickInstruction(
-          altSol.shootingElevClicks,
-          altSol.shootingWindClicks,
-        );
-        const rtzStr = formatDualClickInstruction(altSol.rtzElevClicks, altSol.rtzWindClicks);
-        tertiaryText = `Dial for alt: ${dialStr}  •  RTZ to ${formatDistance(config.zeroDistanceYds, config.units)} primary zero: ${rtzStr}`;
+        tertiaryText = formatAltBannerClicks(altSol, config, false);
       }
     }
   } else {
@@ -465,9 +484,14 @@ export function computeTargetLayout(
       let clicksLabel: string | null = null;
       let clicksSubLabel: string | undefined;
       if (showFooterClicks && row.clicksToZero !== null) {
-        clicksLabel = formatClickAdjustment(row.clicksToZero, 'elev', true);
+        clicksLabel = formatClickAdjustment(row.clicksToZero, 'elev', true, isPureG1Alt);
         if (hasWindage && row.windageClicksToZero !== null) {
-          clicksSubLabel = formatClickAdjustment(row.windageClicksToZero, 'wind', true);
+          clicksSubLabel = formatClickAdjustment(
+            row.windageClicksToZero,
+            'wind',
+            true,
+            isPureG1Alt,
+          );
         }
       }
       return {
@@ -486,9 +510,12 @@ export function computeTargetLayout(
     });
 
     if (altSol.basis === 'pure-g1') {
-      footerSummaryLine = hasClicks
-        ? `Pure G1 estimate: dial & RTZ clicks withheld until shift measured on paper  |  * Primary Zero, T Target`
-        : `* Primary Zero (${formatDistance(config.zeroDistanceYds, config.units)}), T Target (${formatDistance(shootingDistYds, config.units)})  •  Pure G1 impact estimate`;
+      if (hasClicks) {
+        const { dialStr, rtzStr } = altClickStrings(altSol, true);
+        footerSummaryLine = `Est: Dial ${dialStr} @ ${formatDistance(shootingDistYds, config.units)}  •  RTZ ${rtzStr}  •  barrel time & recoil-impulse differences still require live confirmation  |  * Primary Zero, T Target`;
+      } else {
+        footerSummaryLine = `* Primary Zero (${formatDistance(config.zeroDistanceYds, config.units)}), T Target (${formatDistance(shootingDistYds, config.units)})  •  Pure G1 impact estimate`;
+      }
     } else {
       const basisWord = altSol.shootingExtrapolated ? 'Extrapolated' : 'Measured';
       if (hasClicks && (altSol.rtzElevClicks !== null || altSol.rtzWindClicks !== null)) {

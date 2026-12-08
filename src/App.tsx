@@ -100,7 +100,7 @@ export default function App() {
         altShiftBinding: undefined,
       };
       setShiftInvalidationNotice(
-        'Cleared measured shift because load, zero distance, or sight height changed. Re-confirm on paper or use the Pure G1 estimate.',
+        'Cleared measured shift because load, zero distance, or sight height changed. The G1-estimated clicks are shown again; re-confirm on paper when you can.',
       );
     }
 

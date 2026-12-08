@@ -35,14 +35,17 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
     altSol.altHoldovers.some((row) => Math.abs(row.windageOffsetIn) >= windageThresholdIn);
 
   const rtzParts: string[] = [];
-  if (isAltAmmo && altSol.hasMeasuredShift && hasClicks) {
+  if (isAltAmmo && hasClicks) {
     if (altSol.rtzElevClicks !== null && Math.abs(altSol.rtzElevClicks) >= 0.05) {
-      rtzParts.push(formatClickAdjustment(altSol.rtzElevClicks, 'elev'));
+      rtzParts.push(formatClickAdjustment(altSol.rtzElevClicks, 'elev', false, isPureG1WithClicks));
     }
     if (altSol.rtzWindClicks !== null && Math.abs(altSol.rtzWindClicks) >= 0.05) {
-      rtzParts.push(formatClickAdjustment(altSol.rtzWindClicks, 'wind'));
+      rtzParts.push(formatClickAdjustment(altSol.rtzWindClicks, 'wind', false, isPureG1WithClicks));
     }
   }
+
+  const dialClicksHeader = hasWindageColumn ? 'Dial Clicks (V / H)' : 'Dial Clicks';
+  const dialClicksLabel = isPureG1WithClicks ? `${dialClicksHeader} (est.)` : dialClicksHeader;
 
   const handleAddDistance = (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,11 +169,11 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
           role="note"
           className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950"
         >
-          <strong>Pure G1 estimate:</strong> Excludes barrel time and recoil impulse variance. Dial clicks and Return-to-Zero adjustments are withheld (<span className="font-mono">— (confirm live)</span>) until you enter a measured group shift.
+          <strong>Pure G1 estimate:</strong> Dial clicks and Return-to-Zero numbers below are G1-predicted estimates marked <span className="font-mono">~</span>. Barrel time and recoil-impulse differences still require live confirmation; enter a measured group shift to replace them with data-backed clicks.
         </p>
       )}
 
-      {isAltAmmo && altSol.hasMeasuredShift && hasClicks && (
+      {isAltAmmo && hasClicks && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-200 bg-cyan-50/70 px-3 py-2 text-xs text-slate-900">
           <span>
             <strong>
@@ -178,11 +181,11 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
             </strong>{' '}
             (from {formatDistance(altSol.shootingDistanceYds, config.units)} zeroed alt optic):{' '}
             <span className="font-mono font-bold text-cyan-950">
-              {rtzParts.length > 0 ? `Dial ${rtzParts.join(', ')}` : '0 (dead-on)'}
+              {rtzParts.length > 0 ? `Dial ${rtzParts.join(', ')}` : isPureG1WithClicks ? '~0 (dead-on)' : '0 (dead-on)'}
             </span>
           </span>
           <span className="rounded bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
-            {altSol.shootingExtrapolated ? 'Extrapolated' : 'Measured'}
+            {isPureG1WithClicks ? 'Estimated' : altSol.shootingExtrapolated ? 'Extrapolated' : 'Measured'}
           </span>
         </div>
       )}
@@ -208,7 +211,7 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
               </th>
               {hasClicks && (
                 <th scope="col" className="px-3 py-2.5 font-semibold">
-                  {hasWindageColumn ? 'Dial Clicks (V / H)' : 'Dial Clicks'}
+                  {dialClicksLabel}
                 </th>
               )}
               <th scope="col" className="px-3 py-2.5 font-semibold">
@@ -227,6 +230,10 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
                 ? formatWindageHoldInstruction(altRow.windageOffsetIn, config.units)
                 : null;
               const isExtrapolated = Boolean(altRow?.isExtrapolated);
+              const dialClicksText =
+                row.clicksToZero !== null
+                  ? formatClickAdjustment(row.clicksToZero, 'elev', false, isPureG1WithClicks)
+                  : null;
 
               let rowBg: string;
               let thBg: string;
@@ -325,17 +332,25 @@ export function HoldoverTable({ config, solution, onChangeDistances }: HoldoverT
                     </div>
                   </td>
                   {hasClicks && (
-                    <td data-label="Dial Clicks" className="px-3 py-2 font-mono text-slate-700">
-                      {isPureG1WithClicks || row.clicksToZero === null ? (
-                        <span className="text-xs text-slate-500">— (confirm live)</span>
+                    <td
+                      data-label={dialClicksLabel}
+                      aria-label={
+                        isPureG1WithClicks && dialClicksText !== null
+                          ? `${dialClicksText} (estimated)`
+                          : undefined
+                      }
+                      className="px-3 py-2 font-mono text-slate-700"
+                    >
+                      {row.clicksToZero === null ? (
+                        <span className="text-xs text-slate-500">—</span>
                       ) : (
                         <>
-                          <div>{formatClickAdjustment(row.clicksToZero, 'elev')}</div>
+                          <div>{dialClicksText}</div>
                           {hasWindageColumn &&
                             altRow &&
                             altRow.windageClicksToZero !== null && (
                               <div className="mt-0.5 text-xs text-slate-600">
-                                {formatClickAdjustment(altRow.windageClicksToZero, 'wind')}
+                                {formatClickAdjustment(altRow.windageClicksToZero, 'wind', false, isPureG1WithClicks)}
                               </div>
                             )}
                         </>

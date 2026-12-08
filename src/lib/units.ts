@@ -172,17 +172,24 @@ export function formatWindageHoldInstruction(
   };
 }
 
+/**
+ * Formats optic dial-click adjustments. With `estimated` the shared ASCII estimate
+ * marker (`~`) prefixes the identical signed text — safe for WinAnsi print — and
+ * wraps even dead-center (`~0`), because a predicted zero is still an estimate.
+ */
 export function formatClickAdjustment(
   clicks: number,
   axis: 'elev' | 'wind',
-  compact = false
+  compact = false,
+  estimated = false
 ): string {
-  if (Math.abs(clicks) < 0.05) return '0';
+  const marker = estimated ? '~' : '';
+  if (Math.abs(clicks) < 0.05) return `${marker}0`;
   const mag = Math.abs(clicks).toFixed(1);
   if (axis === 'elev') {
     const dir = clicks > 0 ? (compact ? 'U' : 'UP') : compact ? 'D' : 'DN';
-    return `${mag} ${dir}`;
+    return `${marker}${mag} ${dir}`;
   }
   const dir = clicks > 0 ? 'R' : 'L';
-  return `${mag} ${dir}`;
+  return `${marker}${mag} ${dir}`;
 }

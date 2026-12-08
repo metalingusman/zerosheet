@@ -172,7 +172,7 @@ export interface AltHoldoverRow extends HoldoverRow {
   windageOffsetIn: number;
   windageMoa: number;
   windageMrad: number;
-  /** Horizontal clicks to zero (+ = dial RIGHT, - = dial LEFT; null if clicks disabled or Pure G1) */
+  /** Horizontal clicks to zero (+ = dial RIGHT, - = dial LEFT; null if clicks disabled or Pure G1 — no measured group means no windage estimate) */
   windageClicksToZero: number | null;
   /** True when this distance is projected past canonical measured range limits */
   isExtrapolated: boolean;

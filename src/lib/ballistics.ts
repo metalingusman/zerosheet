@@ -629,14 +629,18 @@ export function solveBallistics(config: TargetConfig): BallisticSolution {
       pt: Pick<TrajectoryPoint, 'moa' | 'mrad'>,
       wind: { windageMoa: number; windageMrad: number },
     ): { elev: number | null; wind: number | null } => {
-      if (!hasMeasured || !hasClicks || !clickOption) {
+      if (!hasClicks || !clickOption) {
         return { elev: null, wind: null };
       }
       const elevAng = clickOption.unit === 'moa' ? pt.moa : pt.mrad;
+      // Elevation estimates flow from the G1-predicted POI even without a measured shift;
+      // windage has no horizontal signal to estimate until a measured group is entered.
       const windAng = clickOption.unit === 'moa' ? wind.windageMoa : wind.windageMrad;
       return {
         elev: normalizeClicks(-elevAng / clickOption.valuePerClick),
-        wind: normalizeClicks(-windAng / clickOption.valuePerClick),
+        wind: hasMeasured
+          ? normalizeClicks(-windAng / clickOption.valuePerClick)
+          : null,
       };
     };
 

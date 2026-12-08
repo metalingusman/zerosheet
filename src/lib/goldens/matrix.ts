@@ -285,7 +285,7 @@ export const ALT_AMMO_RASTER_FIXTURES: GoldenFixture[] = [
   {
     id: '26-alt-ammo-pure-g1-10yd',
     description:
-      'Alt Ammo: Pure G1 prediction (9mm 135gr CSJ @ 25 yd -> 100gr FRN @ 10 yd), Letter, single, B&W, clicks withheld',
+      'Alt Ammo: Pure G1 prediction (9mm 135gr CSJ @ 25 yd -> 100gr FRN @ 10 yd), Letter, single, B&W, estimated dial clicks',
     config: {
       ...DEFAULT_CONFIG,
       ...DEFAULT_ALT_AMMO_FIELDS,
@@ -353,6 +353,22 @@ export const ALT_AMMO_RASTER_FIXTURES: GoldenFixture[] = [
       altMeasuredElevIn: -1.1,
       altMeasuredWindIn: 0.4,
     }),
+  },
+  {
+    id: '31-alt-ammo-pure-g1-banner-clicks',
+    description:
+      'Alt Ammo Metric A4: Pure G1 prediction (9mm 135gr CSJ @ 25 yd -> 100gr FRN @ 10 yd, ~0.21 in shift) with footer suppressed so estimated dial & RTZ clicks surface in top banner',
+    config: {
+      ...DEFAULT_CONFIG,
+      ...DEFAULT_ALT_AMMO_FIELDS,
+      zeroMode: 'alt-ammo',
+      units: 'metric',
+      paperSize: 'a4',
+      zeroDistanceYds: 25 / 0.9144,
+      altTargetDistanceYds: 10,
+      clickValueId: '0.1-mrad',
+      includeHoldoverTable: false,
+    },
   },
 ];
 

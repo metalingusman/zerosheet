@@ -165,7 +165,7 @@ describe('G1 Pistol External Ballistics Engine', () => {
     expect(sixtyMetric.holdovers[2].distanceYds).toBeCloseTo(metersToYds(60), 4);
   });
 
-  it('computes Alt Ammo Pure G1 trajectory with clicks withheld and zeroed bore angle fixed', () => {
+  it('computes Alt Ammo Pure G1 trajectory with estimated elevation clicks, windage still withheld', () => {
     const sol = solveBallistics({
       ...DEFAULT_CONFIG,
       zeroMode: 'alt-ammo',
@@ -185,12 +185,40 @@ describe('G1 Pistol External Ballistics Engine', () => {
     const alt = sol.altSolution!;
     expect(alt.basis).toBe('pure-g1');
     expect(alt.hasMeasuredShift).toBe(false);
-    expect(alt.shootingElevClicks).toBeNull();
+    // Pure G1 estimates: elevation clicks flow from the G1-predicted POI...
+    expect(alt.shootingElevClicks).not.toBeNull();
+    expect(alt.shootingElevClicks!).toBeGreaterThan(0); // impacts LOW -> dial UP
+    expect(alt.rtzElevClicks).toBeCloseTo(-alt.shootingElevClicks!, 5);
+    expect(
+      alt.altHoldovers.every(
+        (r) => r.clicksToZero !== null && r.windageClicksToZero === null
+      )
+    ).toBe(true);
+    // ...while windage has no estimate without a measured group.
     expect(alt.shootingWindClicks).toBeNull();
-    expect(alt.rtzElevClicks).toBeNull();
-    expect(alt.altHoldovers.every((r) => r.clicksToZero === null && r.windageClicksToZero === null)).toBe(true);
+    expect(alt.rtzWindClicks).toBeNull();
     expect(sol.targetOffsetIn).toBeCloseTo(alt.shootingPoiOffsetIn, 4);
     expect(alt.shootingPoiOffsetIn).toBeLessThan(0);
+  });
+
+  it('keeps Pure G1 elevation clicks null when the optic click value is none', () => {
+    const sol = solveBallistics({
+      ...DEFAULT_CONFIG,
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 10,
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      clickValueId: 'none',
+      holdoverDistancesYds: [10, 15, 25],
+    });
+    const alt = sol.altSolution!;
+    expect(alt.basis).toBe('pure-g1');
+    expect(alt.shootingElevClicks).toBeNull();
+    expect(alt.rtzElevClicks).toBeNull();
+    expect(alt.altHoldovers.every((r) => r.clicksToZero === null)).toBe(true);
   });
 
   it('solves 2-axis measured shift, projects linear windage, anchors RTZ clicks, and flags Extrapolated bounds', () => {
@@ -260,6 +288,18 @@ describe('G1 Pistol External Ballistics Engine', () => {
     });
     expect(formatClickAdjustment(-2.5, 'wind')).toBe('2.5 L');
     expect(formatClickAdjustment(2.5, 'wind')).toBe('2.5 R');
+  });
+
+  it('prefixes the shared ASCII estimate marker on estimated click text', () => {
+    expect(formatClickAdjustment(3.5, 'elev', false, true)).toBe('~3.5 UP');
+    expect(formatClickAdjustment(-3.5, 'elev', true, true)).toBe('~3.5 D');
+    expect(formatClickAdjustment(1.2, 'wind', false, true)).toBe('~1.2 R');
+    // The estimate marker wraps dead-center: a Pure G1 zero is still an estimate.
+    expect(formatClickAdjustment(0, 'elev', false, true)).toBe('~0');
+    expect(formatClickAdjustment(0.01, 'elev', false, true)).toBe('~0');
+    // Measured-path output byte-unchanged.
+    expect(formatClickAdjustment(3.5, 'elev')).toBe('3.5 UP');
+    expect(formatClickAdjustment(0, 'elev')).toBe('0');
   });
 
   it('uses direct testDist + 0.05 yd extrapolation threshold when testDistance < 9.95 yd', () => {
