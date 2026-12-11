@@ -85,11 +85,6 @@
 # plan_effort: high              # low | medium | high | xhigh | max (default: high)
 # brainstorm_effort: high        # low | medium | high | xhigh | max (default: high)
 
-cross_model_review_mode: auto # auto | off (default: auto)
-cross_model_peer: opencode # codex | claude | grok | antigravity | cursor | composer | opencode | pi
-cross_model_model: openrouter/openrouter/auto-code # model alias or full id for the resolved peer target (no default)
-cross_model_effort: high # reasoning effort for the resolved peer target (no default)
-
 
 # --- PR concept teaching (ce-commit-push-pr) ---
 # When a PR introduces a concept new to the codebase, the generated PR

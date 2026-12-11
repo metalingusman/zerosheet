@@ -218,8 +218,8 @@ Import validation (`parseBackupJson`) verifies `app === "ZeroSheet"`, `schemaVer
 
 ### 6.1 Native Unraid Docker Manager
 
-`unraid/zerosheet.xml` defines a v2 user template for `ghcr.io/metalingusman/zerosheet:latest`. Because `metalingusman/zerosheet` is a private repository, the GHCR package is private and Unraid requires `docker login ghcr.io` with a GitHub PAT having `read:packages` scope before pulling.
+`unraid/zerosheet.xml` defines a v2 user template for `ghcr.io/metalingusman/zerosheet:latest`. Because the GHCR package is public, Unraid pulls the image directly without registry authentication.
 
 The template uses bridge networking with a configurable host port (default `8080`) mapped to container TCP port `80`. Its WebUI URL, `http://[IP]:[PORT:80]/`, lets Docker Manager resolve the selected host port. It requests no privileged mode, volumes, devices, or application environment variables. Unraid's Auto-Start control manages startup independently of Compose.
 
-Once authenticated to `ghcr.io`, Unraid's native **Update** / **Force Update** actions pull new images directly, and rebuilding the Docker image store restores cleanly from the saved template. Profiles and loads remain browser-side, and changing the hostname, port, or scheme requires JSON export/import to move them to the new origin. See [the installation guide](unraid.md) and ADR-021.
+Unraid's native **Update** / **Force Update** actions pull new images directly, and rebuilding the Docker image store restores cleanly from the saved template. Profiles and loads remain browser-side, and changing the hostname, port, or scheme requires JSON export/import to move them to the new origin. See [the installation guide](unraid.md), ADR-021, and ADR-022.

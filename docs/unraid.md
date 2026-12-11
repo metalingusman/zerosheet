@@ -1,38 +1,27 @@
 # Run ZeroSheet on Unraid
 
-Use [`unraid/zerosheet.xml`](../unraid/zerosheet.xml) with Unraid's native Docker Manager to pull the multi-arch GHCR image (`ghcr.io/metalingusman/zerosheet:latest`). No Community Applications plugin, Compose plugin, or template authoring mode is required.
-
-Because the repository is private, the GHCR package is **private** by default and Unraid must authenticate with `ghcr.io` using a GitHub Personal Access Token (PAT) with `read:packages` scope.
+Use [`unraid/zerosheet.xml`](../unraid/zerosheet.xml) with Unraid's native Docker Manager to pull the public multi-arch GHCR image (`ghcr.io/metalingusman/zerosheet:latest`). No Community Applications plugin, Compose plugin, template authoring mode, or GHCR authentication is required.
 
 ## Before installing
 
 - Enable Docker in Unraid and confirm the server is reachable over SSH.
-- Create a GitHub Personal Access Token (classic) with at least `read:packages` scope (or reuse an existing token already stored on your Unraid server for other private `ghcr.io/metalingusman/*` images). Do not embed tokens in the XML template or leave them in shell history.
 - Replace `tower.local` below with your Unraid server's hostname or IP address.
 - If moving existing profiles or custom loads, export the app's JSON backup first. Browser storage is separate for each scheme, hostname, and port. Data at `http://localhost:8080` will not appear automatically at `http://tower.local:8080`.
 
 ZeroSheet has no built-in authentication or HTTPS listener. These instructions expose it on the LAN; do not forward its port to the internet without placing it behind an authenticated reverse proxy.
 
-## 1. Authenticate Unraid with GHCR and test the pull
+## 1. Verify the GHCR image pull (optional)
 
-If Unraid is already logged into `ghcr.io` for other private `metalingusman` images, you can skip `docker login` and test `docker pull` directly.
-
-Otherwise, SSH into Unraid and authenticate with your GitHub username and `read:packages` PAT (stdin keeps the token out of command arguments and shell history):
+`ghcr.io/metalingusman/zerosheet:latest` is public, so no `docker login` step is required. To confirm Unraid can pull the `linux/amd64` manifest ahead of adding the template, SSH into Unraid and run:
 
 ```bash
 ssh "root@tower.local"
-docker login ghcr.io -u metalingusman --password-stdin
-```
-
-Paste the PAT, press Enter, then press `Ctrl+D`. Verify Unraid can pull the `linux/amd64` manifest:
-
-```bash
 docker pull ghcr.io/metalingusman/zerosheet:latest
 docker image inspect ghcr.io/metalingusman/zerosheet:latest \
   --format '{{.Os}}/{{.Architecture}}'
 ```
 
-Confirm the output reports `linux/amd64` before continuing. `docker login` stores credentials in `/root/.docker/config.json` on the server so subsequent pulls and Unraid UI updates work automatically.
+Confirm the output reports `linux/amd64` before continuing.
 
 ## 2. Install the XML template
 
@@ -83,10 +72,10 @@ Use the app's JSON backup export/import to move profiles and custom loads betwee
 
 Every push to `main` (and `v*` tag) that passes CI builds and pushes a new multi-arch image to `ghcr.io/metalingusman/zerosheet`.
 
-- **Normal updates**: Once `ghcr.io` credentials are configured on Unraid, use **Update** or **Force Update** on the `zerosheet` container in Unraid's Docker tab to pull the latest `:latest` image and recreate the container.
+- **Normal updates**: Use **Update** or **Force Update** on the `zerosheet` container in Unraid's Docker tab to pull the latest `:latest` image and recreate the container.
 - **Pinning or rolling back**: Every build is also tagged with `sha-<short>` (and semver tags such as `1.2.3`, `1.2`, `1` for `v*` releases). Edit the container's **Repository** field in Unraid to pin a specific tag if needed.
-- **Image-store recovery**: If Unraid's Docker image store is rebuilt, re-authenticate with `docker login ghcr.io` if `/root/.docker/config.json` was reset, then use **Docker → Add Container** with the saved `my-zerosheet` user template. Browser data is unaffected as long as its browser storage and origin are preserved.
-- **Pull / `unauthorized` errors**: Verify `docker pull ghcr.io/metalingusman/zerosheet:latest` from Unraid's terminal. If it fails with `unauthorized` or `denied`, re-run `docker login ghcr.io -u <github-username> --password-stdin` with an unexpired PAT that has `read:packages` scope.
+- **Image-store recovery**: If Unraid's Docker image store is rebuilt, use **Docker → Add Container** with the saved `my-zerosheet` user template. Browser data is unaffected as long as its browser storage and origin are preserved.
+- **Pull / registry errors**: Verify `docker pull ghcr.io/metalingusman/zerosheet:latest` from Unraid's terminal. Check Unraid DNS/outbound HTTPS access to `ghcr.io`, and if `/root/.docker/config.json` holds an expired `ghcr.io` credential from earlier setup, run `docker logout ghcr.io` so pulls proceed anonymously.
 
 ## References
 

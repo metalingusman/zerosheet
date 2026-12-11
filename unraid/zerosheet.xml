@@ -7,7 +7,7 @@
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
   <Project>https://github.com/metalingusman/zerosheet</Project>
-  <Overview>Generate printable pistol zeroing targets and ballistic holdover tables. Pulls the private multi-arch GHCR image (ghcr.io/metalingusman/zerosheet:latest), which requires authenticating Unraid with `docker login ghcr.io` using a GitHub PAT with `read:packages`; see docs/unraid.md in the repository. Profiles and custom loads are stored in the browser, not in an appdata volume.</Overview>
+  <Overview>Generate printable pistol zeroing targets and ballistic holdover tables. Pulls the public multi-arch GHCR image (ghcr.io/metalingusman/zerosheet:latest) with no registry authentication required; see docs/unraid.md in the repository. Profiles and custom loads are stored in the browser, not in an appdata volume.</Overview>
   <WebUI>http://[IP]:[PORT:80]/</WebUI>
   <Config Name="Web UI Port" Target="80" Default="8080" Mode="tcp" Description="Host port for ZeroSheet. Choose an unused port; leave the container port at 80." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
 </Container>

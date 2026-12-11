@@ -31,7 +31,7 @@ docker compose down
 
 ## Run on Unraid
 
-Use the [native Docker Manager template](unraid/zerosheet.xml) and follow the [Unraid installation guide](docs/unraid.md) to authenticate against the private GHCR package (`ghcr.io/metalingusman/zerosheet:latest`), add the container, and manage updates. No Community Applications submission is required.
+Use the [native Docker Manager template](unraid/zerosheet.xml) and follow the [Unraid installation guide](docs/unraid.md) to pull the public GHCR package (`ghcr.io/metalingusman/zerosheet:latest`) without registry authentication, add the container, and manage updates. No Community Applications submission is required.
 
 ## Local Development
 
@@ -53,5 +53,9 @@ npm run fidelity:all
 - [`docs/requirements.md`](docs/requirements.md) — Product vision, v1 functional/non-functional requirements, non-goals, and potential future enhancements.
 - [`docs/decisions.md`](docs/decisions.md) — Architecture & Product Decision Record (ADR) log.
 - [`docs/architecture.md`](docs/architecture.md) — G1 RK4 ballistics math, sign conventions, `72 pt/in` layout engine, `localStorage` keys, URL query parameters, and JSON backup v1 schema.
-- [`docs/unraid.md`](docs/unraid.md) — Native Unraid template installation, private GHCR pull auth, updates, and browser-data migration.
+- [`docs/unraid.md`](docs/unraid.md) — Native Unraid template installation, public GHCR pulls, updates, and browser-data migration.
 - [`AGENTS.md`](AGENTS.md) — Authoritative coding agent guide, invariants, and strict QA checklist (referenced by [`CLAUDE.md`](CLAUDE.md)).
+
+## License
+
+[MIT](LICENSE)

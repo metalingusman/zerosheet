@@ -2,7 +2,9 @@ node_modules
 dist
 .DS_Store
 *.log
+*.tsbuildinfo
 
 .context/compound-engineering/
+.compound-engineering/config.local.yaml
 fidelity/test-results/
 playwright-report/
