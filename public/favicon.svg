@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="ZeroSheet favicon">
+  <rect width="512" height="512" rx="88" fill="#0F172A" />
+
+  <!-- Chamfered target sheet outline -->
+  <polygon
+    points="164,96 368,96 368,396 348,416 144,416 144,116"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="18"
+    stroke-linejoin="miter"
+  />
+
+  <!-- 3x3 calibration grid -->
+  <g stroke="#FFFFFF" stroke-width="4" stroke-linecap="square">
+    <line x1="206" y1="96" x2="206" y2="416" />
+    <line x1="306" y1="96" x2="306" y2="416" />
+    <line x1="144" y1="184" x2="368" y2="184" />
+    <line x1="144" y1="328" x2="368" y2="328" />
+  </g>
+
+  <!-- Center crosshair axes and calibrated ticks -->
+  <g stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="square">
+    <line x1="256" y1="96" x2="256" y2="136" />
+    <line x1="244" y1="112" x2="268" y2="112" stroke-width="4" />
+    <line x1="238" y1="126" x2="274" y2="126" stroke-width="4" />
+
+    <line x1="256" y1="308" x2="256" y2="416" />
+    <line x1="244" y1="324" x2="268" y2="324" stroke-width="4" />
+    <line x1="238" y1="342" x2="274" y2="342" stroke-width="4" />
+    <line x1="244" y1="360" x2="268" y2="360" stroke-width="4" />
+    <line x1="238" y1="378" x2="274" y2="378" stroke-width="4" />
+    <line x1="244" y1="396" x2="268" y2="396" stroke-width="4" />
+
+    <line x1="144" y1="256" x2="210" y2="256" />
+    <line x1="160" y1="244" x2="160" y2="268" stroke-width="4" />
+    <line x1="176" y1="238" x2="176" y2="274" stroke-width="4" />
+    <line x1="192" y1="244" x2="192" y2="268" stroke-width="4" />
+
+    <line x1="302" y1="256" x2="368" y2="256" />
+    <line x1="320" y1="244" x2="320" y2="268" stroke-width="4" />
+    <line x1="336" y1="238" x2="336" y2="274" stroke-width="4" />
+    <line x1="352" y1="244" x2="352" y2="268" stroke-width="4" />
+  </g>
+
+  <!-- Offset POI target ring (Amber) -->
+  <circle cx="256" cy="176" r="24" fill="none" stroke="#F59E0B" stroke-width="11" />
+  <circle cx="256" cy="176" r="7" fill="#F59E0B" />
+
+  <!-- Center POA aiming diamond (Cyan) -->
+  <polygon points="256,214 298,256 256,298 214,256" fill="#06B6D4" />
+  <polygon points="256,230 282,256 256,282 230,256" fill="#0F172A" />
+  <line x1="256" y1="226" x2="256" y2="286" stroke="#06B6D4" stroke-width="4" />
+  <line x1="226" y1="256" x2="286" y2="256" stroke="#06B6D4" stroke-width="4" />
+  <circle cx="256" cy="256" r="8" fill="#06B6D4" />
+</svg>

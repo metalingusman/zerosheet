@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/logo-wordmark.svg" alt="ZeroSheet — Pistol Zeroing Target & Holdover PDF Generator" width="480" />
+</p>
+
 # ZeroSheet — Pistol Zeroing Target & Holdover PDF Generator
 
 Client-side web app that generates exact **1:1 scale vector PDF** pistol zeroing targets (`72 pt/in`) with **direct zeroing**, **offset (reduced-distance) zeroing**, **custom pistol ammo loads**, and **G1 external ballistic holdovers**.
