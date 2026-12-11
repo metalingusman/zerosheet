@@ -207,10 +207,19 @@ Import validation (`parseBackupJson`) verifies `app === "ZeroSheet"`, `schemaVer
 
 ## 6. Packaging & Runtime (`Dockerfile`, `nginx.conf`, `docker-compose.yml`)
 
-- **Build stage (`node:22-alpine`)**: Runs `npm ci` and `npm run build` (`tsc -b && vite build`), producing `/app/dist`.
+- **Build stage (`--platform=$BUILDPLATFORM node:22-alpine`)**: Runs `npm ci` and `npm run build` (`tsc -b && vite build`), producing platform-independent static files in `/app/dist` natively during multi-arch builds.
 - **Serve stage (`nginx:1.27-alpine`)**: Serves `/usr/share/nginx/html` on port `80` with:
   - Gzip compression for HTML, CSS, JS, JSON, and SVG.
   - Immutable 1-year caching on hashed `/assets/*`.
   - SPA fallback (`try_files $uri $uri/ /index.html`).
   - Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`).
   - Built-in container `HEALTHCHECK` polling `http://127.0.0.1/` every 30s.
+- **CI Publishing (`CI & Container Image`)**: `.github/workflows/ci.yml` gates the `image` job on the `fidelity` job (`npm test`, `npm run fidelity:typecheck`, `npm run build`, raster reftests, and browser smoke). Pull requests run a multi-arch (`linux/amd64`, `linux/arm64`) build check without pushing; pushes to `main`, `v*` tags, and `workflow_dispatch` runs publish multi-arch manifests to `ghcr.io/metalingusman/zerosheet` (`latest` on `main`, `sha-<short>`, semver on `v*`, OCI labels, provenance/SBOM disabled). `docker-compose.yml` continues building locally for development and QA.
+
+### 6.1 Native Unraid Docker Manager
+
+`unraid/zerosheet.xml` defines a v2 user template for `ghcr.io/metalingusman/zerosheet:latest`. Because `metalingusman/zerosheet` is a private repository, the GHCR package is private and Unraid requires `docker login ghcr.io` with a GitHub PAT having `read:packages` scope before pulling.
+
+The template uses bridge networking with a configurable host port (default `8080`) mapped to container TCP port `80`. Its WebUI URL, `http://[IP]:[PORT:80]/`, lets Docker Manager resolve the selected host port. It requests no privileged mode, volumes, devices, or application environment variables. Unraid's Auto-Start control manages startup independently of Compose.
+
+Once authenticated to `ghcr.io`, Unraid's native **Update** / **Force Update** actions pull new images directly, and rebuilding the Docker image store restores cleanly from the saved template. Profiles and loads remain browser-side, and changing the hostname, port, or scheme requires JSON export/import to move them to the new origin. See [the installation guide](unraid.md) and ADR-021.

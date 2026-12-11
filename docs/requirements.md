@@ -65,7 +65,7 @@ It is designed for everyday pistol shooters—both casual range shooters (who kn
 - **NFR-1 Client-Side Only**: Zero backend, zero database, zero external API calls at runtime; works offline once loaded.
 - **NFR-2 Performance**: Ballistic solve completes in `< 5 ms`; initial JS bundle stays lean by lazy-loading `pdf-lib` on demand when generating/printing PDFs.
 - **NFR-3 Accessibility & Modern Web Standards**: Semantic forms, keyboard-navigable controls, visible `:focus-visible` outlines, `aria-live` status announcements, native `<dialog>` modals and `<details>` disclosures, and container-responsive tables.
-- **NFR-4 Containerized Packaging**: Ships with a reproducible multi-stage `Dockerfile` and `docker-compose.yml` suitable for running locally via Docker Desktop or deploying behind a reverse proxy.
+- **NFR-4 Containerized Packaging**: Ships with a reproducible multi-stage `Dockerfile` and `docker-compose.yml` suitable for running locally via Docker Desktop or deploying behind a reverse proxy. GitHub Actions publishes multi-arch (`linux/amd64`, `linux/arm64`) images to `ghcr.io/metalingusman/zerosheet` after CI and print-fidelity checks pass, and a native Unraid Docker Manager v2 template supports direct deployment from GHCR without Community Applications; installation, private registry auth, updates, and browser-data migration are documented in `docs/unraid.md`.
 - **NFR-5 Automated Test Verification**: Core ballistic math, custom load estimation, PDF dimensions, URL codec, and backup merge/replace logic are covered by automated Vitest tests.
 
 ---
@@ -89,4 +89,4 @@ Ideas explicitly deferred beyond v1 (not yet scheduled):
 - **Photo Target Shot-Group Analysis**: Upload a photo of a shot ZeroSheet target so the app measures group center against POA/grid scale and suggests optic click adjustments (or captures measured alternate-load shifts automatically).
 - **Printable Pocket DOPE Card**: Optional credit-card-sized cut-out holdover card (on page 2 or as a standalone export).
 - **Rifle / PCC Mode (Opt-In)**: Separate toggleable mode supporting longer distances (`25–300 yd`), higher optics (`1.5"–2.9"` HOB), and rifle calibers without cluttering the pistol default.
-- **Self-Hosted Production Deployment**: Optional Caddy reverse-proxy deployment (e.g., on UNRAID) using the existing `Dockerfile` image.
+- **HTTPS Reverse-Proxy Deployment**: Optional Caddy reverse-proxy deployment using the existing `Dockerfile` image. Native Unraid deployment without a reverse proxy is covered by `docs/unraid.md`.
