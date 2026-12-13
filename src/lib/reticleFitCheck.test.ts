@@ -408,13 +408,11 @@ describe('reticleFitCheck', () => {
     };
     const bigRes = evaluate(bigShiftXl, 'dot-6');
     expect(bigRes.fit.aimingMarkAction).toBeNull();
-    if (bigRes.fit.status === 'full') {
-      const fix = bigRes.fit.offsetAction ?? bigRes.fit.combinedAction;
-      if (fix) {
-        expect(fix!.patch.zeroMode).toBeUndefined();
-        expect(fix!.patch.altTargetDistanceYds ?? fix!.patch.layoutMode).toBeDefined();
-      }
-    }
+    expect(bigRes.fit.status).toBe('full');
+    const bigFix = bigRes.fit.offsetAction ?? bigRes.fit.combinedAction;
+    expect(bigFix).not.toBeNull();
+    expect(bigFix!.patch.zeroMode).toBeUndefined();
+    expect(bigFix!.patch.altTargetDistanceYds ?? bigFix!.patch.layoutMode).toBeDefined();
   });
 
   it('skips Alt Ammo distance candidates that overflow 2D bounds cleanly and offers combined 1-up fix', () => {
