@@ -10,6 +10,9 @@ The **Point of Aim** — where the shooter's sights are placed on the target. Pr
 ### POI
 The **Point of Impact** — where the bullet actually strikes at a given distance relative to the **POA**. Printed as a separate mark from the POA, and the quantity a zeroing target exists to reveal.
 
+### Impact overlay
+The printed layering in **Alt Ammo mode** where the predicted **POI** marker renders on top of the aiming mark at its chosen size, staying readable (white backing) even when it lands inside the diamond's ink.
+
 ## Drawing pipeline
 
 ### Draw-op stream
