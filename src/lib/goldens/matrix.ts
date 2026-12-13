@@ -370,6 +370,79 @@ export const ALT_AMMO_RASTER_FIXTURES: GoldenFixture[] = [
       includeHoldoverTable: false,
     },
   },
+  {
+    id: '32-alt-ammo-xl-separated-1up-bw',
+    description:
+      'Alt Ammo: XL aiming mark on separated ALT POI cell (measured -1.25" / +0.35" @ 15 yd), Letter, single, B&W',
+    config: makeMeasuredAltConfig({
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      clickValueId: '1-moa',
+      aimingMarkSize: 'xl',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -1.25,
+      altMeasuredWindIn: 0.35,
+    }),
+  },
+  {
+    id: '33-alt-ammo-xl-separated-1up-color',
+    description:
+      'Alt Ammo: XL aiming mark on separated ALT POI cell (measured -1.25" / +0.35" @ 15 yd), Letter, single, high-vis color',
+    config: makeMeasuredAltConfig({
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      clickValueId: '1-moa',
+      aimingMarkSize: 'xl',
+      colorMode: 'color',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -1.25,
+      altMeasuredWindIn: 0.35,
+    }),
+  },
+  {
+    id: '34-alt-ammo-xl-clamped-4up',
+    description:
+      'Alt Ammo: XL aiming mark on 4-up POA-anchored clamped separated cells (measured -6.00" / +4.00" @ 15 yd, [CLAMPED - NOT TO SCALE])',
+    config: makeMeasuredAltConfig({
+      templateId: 'click-calibrated',
+      layoutMode: 'four-up',
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      clickValueId: '1-moa',
+      aimingMarkSize: 'xl',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -6.0,
+      altMeasuredWindIn: 4.0,
+    }),
+  },
+  {
+    id: '35-alt-ammo-xl-dead-on',
+    description:
+      'Alt Ammo: XL aiming mark with dead-on ALT POI (0.00" / 0.00" @ 15 yd) — enlarged mark plus "ALT POI = POA" tag beyond the bracket',
+    config: makeMeasuredAltConfig({
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      clickValueId: '1-moa',
+      aimingMarkSize: 'xl',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: 0,
+      altMeasuredWindIn: 0,
+    }),
+  },
+  {
+    id: '36-alt-ammo-xl-near-dead-on',
+    description:
+      'Alt Ammo: XL aiming mark with near-dead-on ALT POI (-0.15" / +0.05" @ 15 yd) — marker overlay backs onto XL diamond ink',
+    config: makeMeasuredAltConfig({
+      zeroDistanceYds: 25,
+      altTargetDistanceYds: 15,
+      clickValueId: '1-moa',
+      aimingMarkSize: 'xl',
+      altTestDistanceYds: 15,
+      altMeasuredElevIn: -0.15,
+      altMeasuredWindIn: 0.05,
+    }),
+  },
 ];
 
 export const ALL_RASTER_FIXTURES: GoldenFixture[] = [

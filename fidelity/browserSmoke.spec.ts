@@ -501,14 +501,15 @@ test.describe('ZeroSheet built app smoke', () => {
 
     await page.goto('/');
 
-    // Save XL aiming mark in Direct mode, then verify Alt Ammo locks UI selector and restores XL on return
+    // Save XL aiming mark in Direct mode, then verify Alt Ammo keeps the XL selector unlocked at XL
     await page.locator('input[name="aimingMarkSize"][value="xl"]').check();
     await page.getByRole('radio', { name: /Alt Ammo/i }).check();
 
     const previewSvg = page.locator('svg[role="img"][aria-label^="Live 1-to-1 preview of"]');
     await expect(previewSvg).toHaveAttribute('aria-label', /ALT AMMO @ 10 YD.*PURE G1/);
-    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeDisabled();
-    await expect(page.locator('#aiming-mark-size-note')).toContainText('Alt Ammo prints the Standard diamond');
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeEnabled();
+    await expect(page.locator('input[name="aimingMarkSize"][value="xl"]')).toBeChecked();
+    await expect(page.locator('#aiming-mark-size-note')).toHaveCount(0);
 
     // Pure G1 holds clicks & hides MPBR
     const chartSection = page.locator('section[aria-labelledby="trajectory-heading"]');

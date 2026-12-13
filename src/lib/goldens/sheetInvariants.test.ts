@@ -204,8 +204,8 @@ function extractTextContent(line: string): string {
   return line.slice(idx + 3, -1);
 }
 
-describe('21-fixture sheet invariants (Draw-Op v2)', () => {
-  it('verifies 72 pt/in scale, grid spacing, Z-pass ordering, WinAnsi safety, and TargetPreview SVG parity across all 21 fixtures', async () => {
+describe('36-fixture sheet invariants (Draw-Op v2)', () => {
+  it('verifies 72 pt/in scale, grid spacing, Z-pass ordering, WinAnsi safety, and TargetPreview SVG parity across all 36 fixtures', async () => {
     const refDoc = await PDFDocument.create();
     const boldFont = await refDoc.embedFont(StandardFonts.HelveticaBold);
 
