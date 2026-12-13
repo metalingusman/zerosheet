@@ -3,6 +3,7 @@ import { emitClickCalibratedGridOps } from './clickCalibratedGrid';
 import {
   computePoaDiamondGeometry,
   diamondPoints,
+  effectiveMarkSize,
   isCellSeparated,
   type PoaDiamondGeometry,
 } from './poaGeometry';
@@ -899,11 +900,8 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       });
     }
     if (layout.isAltAmmo) {
-      // Dead-on annotation survives at any mark size. Standard keeps the
-      // byte-identical 0.56 x s anchor; Large/XL anchor from resolved
-      // geometry beyond the bracket extent so the mask punches no ring/hollow
-      // hole.
-      const tagSize = pt(7.0) * Math.max(0.85, s);
+      const tagSizeFactor = Math.max(0.85, s);
+      const tagSize = pt(7.0) * tagSizeFactor;
       const tagText = 'ALT POI = POA';
       const tagW = measureHelveticaBoldWidthIn(tagText, tagSize);
       const maxRight = cell.x + cell.width - 0.06;
@@ -914,9 +912,9 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       layers.calloutMasks.push({
         kind: 'rect',
         x: tagX - 0.03,
-        y: tagY - 0.06 * Math.max(0.85, s),
+        y: tagY - 0.06 * tagSizeFactor,
         width: tagW + 0.06,
-        height: 0.12 * Math.max(0.85, s),
+        height: 0.12 * tagSizeFactor,
         fill: colors.white,
       });
       layers.calloutLabels.push(
@@ -935,7 +933,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     const poaGeom = computePoaDiamondGeometry(
       cell,
       layout.isOffsetZero,
-      layout.isOffsetZero ? 'standard' : config.aimingMarkSize,
+      effectiveMarkSize(config, layout),
       true,
     );
     const offsetScale = poaGeom.offsetScale;
@@ -1023,9 +1021,6 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         ...markerOps,
       );
     } else {
-      // Enlarged Alt Ammo: diamond/hollow-grid/bracket emission first, then
-      // the ALT POI marker overlays the diamond ink (the white-filled outer
-      // circle is the backing). Wing strokes are dropped (ADR-018 restraint).
       layers.aiming.push(leaderOp);
       emitEnlargedDirectAimingOps({
         layers,
@@ -1085,8 +1080,6 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         return { anchor: 'end', tagX: Math.max(minX + labelWidth, leftDesiredX) };
       };
 
-      // For enlarged marks, anchor the POA callout outside bracket reach so
-      // its mask rect never punches the ring band; standard stays byte-identical.
       const bracketEnd = poaGeom.outerBracket?.endIn;
       const poaTagHalf = bracketEnd !== undefined ? bracketEnd + 0.12 : 0.75 * s;
       const poaLeaderL = bracketEnd !== undefined ? bracketEnd + 0.03 : 0.65 * s;

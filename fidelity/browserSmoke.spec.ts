@@ -501,7 +501,6 @@ test.describe('ZeroSheet built app smoke', () => {
 
     await page.goto('/');
 
-    // Save XL aiming mark in Direct mode, then verify Alt Ammo keeps the XL selector unlocked at XL
     await page.locator('input[name="aimingMarkSize"][value="xl"]').check();
     await page.getByRole('radio', { name: /Alt Ammo/i }).check();
 

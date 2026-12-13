@@ -11,7 +11,7 @@ import {
   solveTargetOffsetAngle,
 } from './ballistics';
 import { getShootingDistanceYds } from './displayScale';
-import { computePoaDiamondGeometry, isCellSeparated } from './poaGeometry';
+import { computePoaDiamondGeometry, effectiveMarkSize, isCellSeparated } from './poaGeometry';
 import { computeTargetLayout, type TargetCell, type TargetSheetLayout } from './targetLayout';
 import { formatDistance, formatDistanceValue, formatExactLength, metersToYds } from './units';
 import type { AimingMarkSize, BallisticSolution, TargetConfig } from '../types/target';
@@ -248,14 +248,6 @@ interface OffsetCandidate {
   readonly distLabel: string;
   readonly status: 'clear' | 'partial';
   readonly reducesFullToPartial: boolean;
-}
-
-function effectiveMarkSize(
-  config: Pick<TargetConfig, 'aimingMarkSize'>,
-  layout: Pick<TargetSheetLayout, 'isOffsetZero'>,
-): AimingMarkSize {
-  // Only Offset Zero locks the mark size; Alt Ammo measures at the configured size.
-  return layout.isOffsetZero ? 'standard' : config.aimingMarkSize;
 }
 
 function buildOffsetCandidateDistances(
@@ -697,18 +689,18 @@ export function evaluateReticleFitCheck(
   let partialAdvisoryText: string | null = null;
   if (status === 'partial' && !oneUpAction) {
     const outerLabel = formatExactLength(metrics.poaInscribedOuterIn, config.units);
+    const dotCoversCenter = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel})`;
     if (!layout.isOffsetZero && config.aimingMarkSize !== 'xl') {
       const suggestedSizes =
         config.aimingMarkSize === 'standard' ? 'Large or XL (25 yd+)' : 'XL (25 yd+)';
       const tail = layout.isAltAmmo
         ? ''
         : ', or switch to an Offset Zero manually';
-      partialAdvisoryText = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel}); try ${suggestedSizes} aiming mark sizing for wider framing${tail}.`;
+      partialAdvisoryText = `${dotCoversCenter}; try ${suggestedSizes} aiming mark sizing for wider framing${tail}.`;
     } else if (layout.isAltAmmo) {
-      // XL already selected: framing-at-distance is the only remaining advice.
-      partialAdvisoryText = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel}); frame the diamond edges at your shooting distance.`;
+      partialAdvisoryText = `${dotCoversCenter}; frame the diamond edges at your shooting distance.`;
     } else {
-      partialAdvisoryText = `Dot covers the hollow center but stays inside the outer POA diamond (${outerLabel}); frame the diamond edges or switch to an Offset Zero manually if desired.`;
+      partialAdvisoryText = `${dotCoversCenter}; frame the diamond edges or switch to an Offset Zero manually if desired.`;
     }
   }
 

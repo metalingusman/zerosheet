@@ -1,5 +1,5 @@
-import type { AimingMarkSize } from '../types/target';
-import type { TargetCell } from './targetLayout';
+import type { AimingMarkSize, TargetConfig } from '../types/target';
+import type { TargetCell, TargetSheetLayout } from './targetLayout';
 
 const DIRECT_POA_OUTER_RADIUS_IN = 0.38;
 const DIRECT_POA_HOLLOW_RADIUS_IN = 0.16;
@@ -55,6 +55,14 @@ export interface PoaDiamondGeometry {
   readonly outerBracket: PoaOuterBracketGeometry | null;
 }
 
+/** The aiming mark size a sheet renders at: only Offset Zero forces `standard`. */
+export function effectiveMarkSize(
+  config: Pick<TargetConfig, 'aimingMarkSize'>,
+  layout: Pick<TargetSheetLayout, 'isOffsetZero'>,
+): AimingMarkSize {
+  return layout.isOffsetZero ? 'standard' : config.aimingMarkSize;
+}
+
 /** Diamond vertices relative to the op origin: top, right, bottom, left. */
 export function diamondPoints(radiusIn: number): Array<[number, number]> {
   return [
@@ -75,7 +83,6 @@ export function diamondPoints(radiusIn: number): Array<[number, number]> {
  * `separated = true` with `isOffsetZero = false` so it can reach the
  * enlarged-preset branch at a configured `aimingMarkSize` while still
  * receiving the offset (compact-when-close) radii at `'standard'`.
- * When omitted it defaults to `isOffsetZero`, preserving prior behavior.
  */
 export function computePoaDiamondGeometry(
   cell: Pick<TargetCell, 'symbolScale' | 'poaY' | 'poiY'> &
