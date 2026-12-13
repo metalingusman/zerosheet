@@ -22,7 +22,7 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/vite": "^4.1.4",
     "@types/node": "^22.20.7",
     "@types/pngjs": "^6.0.5",
