@@ -52,7 +52,7 @@ For full context before making non-trivial changes, read:
     │   ├── poaGeometry.ts          # Single shared Direct/Offset POA diamond geometry source
     │   ├── drawOps.ts              # Emit layer: layout -> ordered 5-op inch stream with Z-pass layering
     │   ├── drawOps.conformance.test.ts # Interpreters conform to the 5-op inch vocabulary & Z-order
-    │   ├── goldens/                # 30-fixture matrix, local sheet invariants, & lazy-boundary checks
+    │   ├── goldens/                # 36-fixture matrix, local sheet invariants, & lazy-boundary checks
     │   ├── pdfGenerator.ts         # Exact 72 pt/in vector PDF interpreter of the draw-op stream (pdf-lib, lazy-loaded)
     │   ├── pdfGenerator.test.ts    # Vector PDF page dimensions & multi-mode generation tests
     │   ├── displayScale.ts         # Pistol display-unit bounds, default ladders, & chart axis contract
@@ -125,7 +125,7 @@ Never violate these invariants without an explicit user request and an updated A
 1. **One Drawing Architecture (emit-once / interpret-twice)**:
    - `src/lib/targetLayout.ts` is the **single source of truth** for all physical sheet geometry (in inches, top-left origin).
    - `src/lib/drawOps.ts` turns layout + config into one canonical 5-op physical-inch stream (`emitHeaderOps`, `emitBannerOps`, `emitCellOps`, `emitFooterOps`, `emitNotesOps`, composed by `emitTargetOps`) using explicit painter Z-pass buckets, WinAnsi sanitization + Helvetica-Bold AFM metrics (`src/lib/winAnsi.ts`), and shared POA diamond geometry (`src/lib/poaGeometry.ts`). Both `src/components/TargetPreview.tsx` (SVG) and `src/lib/pdfGenerator.ts` are **thin interpreters**: they map the 5-op vocabulary to SVG/pdf-lib calls and own **no drawing values** or per-surface overrides.
-   - Printed visual fidelity is gated by the `30` committed `linux/arm64` 150 DPI PNG baselines in `fidelity/baselines/` (`0` differing pixels in `fidelity/pdfRaster.test.ts`) paired with fast local Vitest invariants (`src/lib/goldens/sheetInvariants.test.ts` and `src/lib/drawOps.conformance.test.ts`). Legacy `.pdf.txt`/`.preview.txt` stream snapshots and `divergenceRegistry.ts` are retired per `ADR-017`.
+   - Printed visual fidelity is gated by the `36` committed `linux/arm64` 150 DPI PNG baselines in `fidelity/baselines/` (`0` differing pixels in `fidelity/pdfRaster.test.ts`) paired with fast local Vitest invariants (`src/lib/goldens/sheetInvariants.test.ts` and `src/lib/drawOps.conformance.test.ts`). Legacy `.pdf.txt`/`.preview.txt` stream snapshots and `divergenceRegistry.ts` are retired per `ADR-017`.
 2. **Exact Physical Scale (`72 pt/in`)**:
    - All PDF coordinates must remain exact physical inches converted via `PT_PER_IN = 72`.
    - Grid squares must stay true `1.00"` (Imperial) or `25 mm` (`25 / 25.4"`) (Metric), and the top-right scale verification box must remain exact `1.00"` / `25 mm`.

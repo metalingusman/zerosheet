@@ -296,7 +296,7 @@ export function TargetForm({
   const displayBounds = getDisplayBounds(config.units);
   const isOffsetZero = isSheetOffsetZero(config, solution);
   const isAltAmmo = config.zeroMode === 'alt-ammo';
-  const isAimingMarkLocked = isOffsetZero || isAltAmmo;
+  const isAimingMarkLocked = isOffsetZero;
 
   // Group ammo presets by caliber for clean <optgroup> scanning
   const ammoByCaliber = useMemo(() => {
@@ -1227,9 +1227,9 @@ export function TargetForm({
               id="aiming-mark-size-note"
               className="mt-1.5 text-[11px] leading-snug text-slate-600"
             >
-              {isAltAmmo
-                ? 'Alt Ammo prints the Standard diamond at POA so shifted impacts stay unobstructed. Your saved size stays preserved for Direct Zero.'
-                : 'Offset Zero prints the Standard diamond at POA so the offset POI circle stays unobstructed. Your saved size stays preserved for Direct Zero.'}
+              Offset Zero prints the Standard diamond at POA so the offset POI
+              circle stays unobstructed. Your saved size stays preserved for
+              Direct Zero.
             </p>
           )}
         </fieldset>

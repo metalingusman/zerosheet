@@ -19,6 +19,7 @@ import {
   type RectOp,
   type TextOp,
 } from './drawOps';
+import { computePoaDiamondGeometry } from './poaGeometry';
 import { drawOpsToPdf } from './pdfGenerator';
 import { renderDrawOp } from '../components/TargetPreview';
 import { serializePreview } from './goldens/previewSerializer';
@@ -645,7 +646,7 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
     }
   });
 
-  it('enforces Alt Ammo Z-order, locks Standard aiming mark even when config is XL, and anchors Click-Calibrated 0c cleanly', () => {
+  it('enforces Alt Ammo Z-order at the configured XL mark size (marker over diamond, no wings) and anchors Click-Calibrated 0c cleanly', () => {
     const baseAlt: TargetConfig = {
       ...DEFAULT_CONFIG,
       templateId: 'click-calibrated',
@@ -674,10 +675,44 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
     const sepCell = separatedLayout.cells[0];
     const sepOps = emitCellOps({ config: baseAlt, solution: separatedSol, layout: separatedLayout }, sepCell);
 
-    // Locked to Standard diamond despite config.aimingMarkSize = 'xl' (1.60" XL radius would exceed 0.30")
+    // Separated Alt Ammo reaches the enlarged preset at XL (no longer locked
+    // to the 0.30" compact diamond).
     const sepPaths = sepOps.filter((op): op is PathOp => op.kind === 'path');
     expect(sepPaths).toHaveLength(2);
-    expect(Math.max(...sepPaths[0].points.map(([x]) => Math.abs(x)))).toBeCloseTo(0.3, 3);
+    const sepOuterRadius = Math.max(...sepPaths[0].points.map(([x]) => Math.abs(x)));
+    expect(sepOuterRadius).toBeGreaterThan(0.3);
+
+    // The ALT POI marker overlays the diamond ink: every marker op (the
+    // white-filled backing circle at minimum) sits strictly after both
+    // diamond path ops in the flattened stream.
+    const sepLastPathIdx = sepOps.lastIndexOf(sepPaths[1]);
+    const sepCircleIdxs = sepOps.map((op, i) => (op.kind === 'circle' ? i : -1)).filter((i) => i >= 0);
+    expect(sepCircleIdxs.length).toBeGreaterThanOrEqual(2);
+    expect(Math.min(...sepCircleIdxs)).toBeGreaterThan(sepLastPathIdx);
+    const markerBacking = sepOps.find(
+      (op): op is CircleOp =>
+        op.kind === 'circle' &&
+        op.fill !== undefined &&
+        Math.abs(op.cx - sepCell.poiX) < 1e-6 &&
+        Math.abs(op.cy - sepCell.poiY) < 1e-6,
+    );
+    expect(markerBacking).toBeDefined();
+    // AE4: backing radius stays 0.26 * offsetScale — unchanged by mark size.
+    const sepSeparation = Math.hypot(sepCell.poiX - sepCell.poaX, sepCell.poiY - sepCell.poaY);
+    expect(markerBacking!.r).toBeCloseTo(0.26 * sepCell.symbolScale * (sepSeparation < 0.65 ? 0.78 : 1), 9);
+
+    // AE7: wing strokes are dropped for enlarged marks — no aiming `line`
+    // op terminates at the poaX ± 0.62 * s wing extent on the POA axis.
+    expect(
+      sepOps.filter(
+        (op): op is LineOp =>
+          op.kind === 'line' &&
+          Math.abs(op.y1 - sepCell.poaY) < 1e-9 &&
+          Math.abs(op.y2 - sepCell.poaY) < 1e-9 &&
+          (Math.abs(Math.abs(op.x1 - sepCell.poaX) - 0.62 * sepCell.symbolScale) < 1e-9 ||
+            Math.abs(Math.abs(op.x2 - sepCell.poaX) - 0.62 * sepCell.symbolScale) < 1e-9),
+      ),
+    ).toHaveLength(0);
 
     // Explicitly separated & unclamped Click-Calibrated anchors 0c gridlines on (poiX, poiY)
     const borderIdx = sepOps.findIndex((op) => op.kind === 'rect' && op.stroke !== undefined);
@@ -723,7 +758,8 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
     expect(maskIdxs.length).toBeGreaterThanOrEqual(2);
     expect(Math.max(...maskIdxs)).toBeLessThan(Math.min(...textIdxs));
 
-    // Coinciding (< 0.02") keeps Standard diamond (not enlarged XL circles omitted) and emits 0c only on POA
+    // Coinciding (< 0.02") dead-on Alt Ammo XL: enlarged mark emits no ring
+    // circles, no 0c label, and the dead-on tag survives at XL.
     const coincidingCfg: TargetConfig = {
       ...baseAlt,
       altMeasuredElevIn: 0,
@@ -732,15 +768,102 @@ describe('draw-op vocabulary: canonical five-band order and Z-pass layering', ()
     coincidingCfg.altShiftBinding = computeAltShiftBinding(coincidingCfg);
     const coincideSol = solveBallistics(coincidingCfg);
     const coincideLayout = computeTargetLayout(coincidingCfg, coincideSol);
+    const coincideCell = coincideLayout.cells[0];
     const coincideOps = emitCellOps(
       { config: coincidingCfg, solution: coincideSol, layout: coincideLayout },
-      coincideLayout.cells[0],
+      coincideCell,
     );
-    expect(coincideOps.filter((op) => op.kind === 'circle').length).toBe(2);
+    expect(coincideOps.filter((op) => op.kind === 'circle').length).toBe(0);
     expect(coincideOps.some((op) => op.kind === 'text' && op.text === '0c')).toBe(false);
-    expect(
-      coincideOps.some((op) => op.kind === 'text' && op.text.includes('ALT POI = POA')),
-    ).toBe(true);
+    const deadOnTexts = coincideOps.filter(
+      (op): op is TextOp => op.kind === 'text' && op.text.includes('ALT POI = POA'),
+    );
+    expect(deadOnTexts).toHaveLength(1);
+    // Dead-on tag anchors beyond the XL bracket extent, not the Standard 0.56*s anchor.
+    const coincGeom = computePoaDiamondGeometry(coincideCell, false, 'xl');
+    expect(coincGeom.outerBracket).not.toBeNull();
+    const deadOnRect = coincideOps.find(
+      (op): op is RectOp =>
+        op.kind === 'rect' && op.fill !== undefined && Math.abs(op.x - (deadOnTexts[0].x - 0.03)) < 1e-6,
+    );
+    expect(deadOnRect).toBeDefined();
+    expect(deadOnRect!.x).toBeGreaterThanOrEqual(coincideCell.poaX + coincGeom.outerBracket!.endIn - 0.03);
+
+    // AE2: dead-on Large — tag text + mask ops present, anchored beyond the
+    // Large bracket extent (and outside the Standard 0.56*s anchor).
+    const deadOnLargeCfg: TargetConfig = { ...coincidingCfg, aimingMarkSize: 'large' };
+    deadOnLargeCfg.altShiftBinding = computeAltShiftBinding(deadOnLargeCfg);
+    const largeSol = solveBallistics(deadOnLargeCfg);
+    const largeLayout = computeTargetLayout(deadOnLargeCfg, largeSol);
+    const largeCell = largeLayout.cells[0];
+    const largeOps = emitCellOps(
+      { config: deadOnLargeCfg, solution: largeSol, layout: largeLayout },
+      largeCell,
+    );
+    const largeTag = largeOps.find(
+      (op): op is TextOp => op.kind === 'text' && op.text.includes('ALT POI = POA'),
+    );
+    expect(largeTag).toBeDefined();
+    const largeGeom = computePoaDiamondGeometry(largeCell, false, 'large');
+    expect(largeGeom.outerBracket).not.toBeNull();
+    const largeRect = largeOps.find(
+      (op): op is RectOp =>
+        op.kind === 'rect' && op.fill !== undefined && Math.abs(op.x - (largeTag!.x - 0.03)) < 1e-6,
+    );
+    expect(largeRect).toBeDefined();
+    expect(largeRect!.x).toBeGreaterThanOrEqual(largeCell.poaX + largeGeom.outerBracket!.endIn - 0.03);
+
+    // Characterization: Standard Alt Ammo separated keeps today's compact
+    // stream — 0.30" x offsetScale diamond, wings terminating at ±0.62 * s.
+    const standardAltCfg: TargetConfig = { ...baseAlt, aimingMarkSize: 'standard' };
+    standardAltCfg.altShiftBinding = computeAltShiftBinding(standardAltCfg);
+    const stdSol = solveBallistics(standardAltCfg);
+    const stdLayout = computeTargetLayout(standardAltCfg, stdSol);
+    const stdCell = stdLayout.cells[0];
+    const stdOps = emitCellOps(
+      { config: standardAltCfg, solution: stdSol, layout: stdLayout },
+      stdCell,
+    );
+    const stdPaths = stdOps.filter((op): op is PathOp => op.kind === 'path');
+    expect(stdPaths).toHaveLength(2);
+    const stdSeparation = Math.hypot(stdCell.poiX - stdCell.poaX, stdCell.poiY - stdCell.poaY);
+    expect(Math.max(...stdPaths[0].points.map(([x]) => Math.abs(x)))).toBeCloseTo(
+      0.3 * stdCell.symbolScale * (stdSeparation < 0.65 ? 0.78 : 1),
+      9,
+    );
+    const stdWings = stdOps.filter(
+      (op): op is LineOp =>
+        op.kind === 'line' &&
+        Math.abs(op.y1 - stdCell.poaY) < 1e-9 &&
+        Math.abs(op.y2 - stdCell.poaY) < 1e-9 &&
+        (Math.abs(Math.abs(op.x1 - stdCell.poaX) - 0.62 * stdCell.symbolScale) < 1e-9 ||
+          Math.abs(Math.abs(op.x2 - stdCell.poaX) - 0.62 * stdCell.symbolScale) < 1e-9),
+    );
+    expect(stdWings).toHaveLength(2);
+
+    // Characterization: Offset Zero stays byte-identical to today's locked
+    // compact emission even when an XL size is saved in config.
+    const offsetCfg: TargetConfig = {
+      ...DEFAULT_CONFIG,
+      zeroMode: 'offset',
+      zeroDistanceYds: 25,
+      targetDistanceYds: 10,
+      layoutMode: 'single',
+    };
+    const offsetSolStd = solveBallistics(offsetCfg);
+    const offsetLayoutStd = computeTargetLayout(offsetCfg, offsetSolStd);
+    const offsetOpsStd = emitCellOps(
+      { config: offsetCfg, solution: offsetSolStd, layout: offsetLayoutStd },
+      offsetLayoutStd.cells[0],
+    );
+    const offsetCfgXl: TargetConfig = { ...offsetCfg, aimingMarkSize: 'xl' };
+    const offsetSolXl = solveBallistics(offsetCfgXl);
+    const offsetLayoutXl = computeTargetLayout(offsetCfgXl, offsetSolXl);
+    const offsetOpsXl = emitCellOps(
+      { config: offsetCfgXl, solution: offsetSolXl, layout: offsetLayoutXl },
+      offsetLayoutXl.cells[0],
+    );
+    expect(JSON.stringify(offsetOpsXl)).toBe(JSON.stringify(offsetOpsStd));
 
     // Clamped 4-up falls back 0c anchor to POA (does not label POI as 0c)
     const clampedCfg: TargetConfig = {

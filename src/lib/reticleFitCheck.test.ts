@@ -9,6 +9,7 @@ import {
   ironBladeSubtensionIn,
   moaSubtensionIn,
 } from './reticleFitCheck';
+import { isCellSeparated } from './poaGeometry';
 import { computeAltShiftBinding } from './storage';
 import { computeTargetLayout } from './targetLayout';
 import { metersToYds } from './units';
@@ -341,7 +342,7 @@ describe('reticleFitCheck', () => {
     expect(afterApply.fit.status).not.toBe('full');
   });
 
-  it('uses altTargetDistanceYds, locks Standard mark size (even with XL saved), and never switches zeroMode in Alt Ammo', () => {
+  it('uses altTargetDistanceYds, measures at the configured XL mark size, and never switches zeroMode in Alt Ammo', () => {
     const baseAlt: Partial<TargetConfig> = {
       zeroMode: 'alt-ammo',
       zeroDistanceYds: 15,
@@ -361,22 +362,57 @@ describe('reticleFitCheck', () => {
     // Uses altTargetDistanceYds (30 yd) rather than zeroDistanceYds (15 yd)
     expect(res.fit.shootingDistYds).toBe(30);
     expect(res.fit.primaryWidthIn).toBeCloseTo(moaSubtensionIn(6, 30), 6);
-    // Locks diamond geometry to Standard even though aimingMarkSize is 'xl'
-    expect(res.fit.poaOuterTipIn).toBeLessThan(0.8);
+    // Measures the XL mark actually printed on the sheet (separated Alt Ammo cell)
+    const cell0 = res.layout.cells[0];
+    const xlMetrics = computePoaDiamondMetrics(
+      cell0,
+      res.layout.isOffsetZero,
+      'xl',
+      isCellSeparated(cell0, res.layout),
+    );
+    expect(res.fit.poaOuterTipIn).toBe(xlMetrics.poaOuterTipIn);
+    expect(res.fit.poaHollowTipIn).toBe(xlMetrics.poaHollowTipIn);
+    // Standard would be smaller; XL was requested so the fit check uses XL.
+    const stdMetrics = computePoaDiamondMetrics(cell0, false, 'standard', true);
+    expect(xlMetrics.poaOuterTipIn).toBeGreaterThan(stdMetrics.poaOuterTipIn);
+    // XL is already the largest preset — no "use a bigger mark" action.
     expect(res.fit.aimingMarkAction).toBeNull();
-    expect(res.fit.status).toBe('full');
 
-    // Candidate search allows altTargetDistanceYds > zeroDistanceYds and finds a fix without touching zeroMode
-    const fix = res.fit.offsetAction ?? res.fit.combinedAction;
-    expect(fix).not.toBeNull();
-    expect(fix!.patch.zeroMode).toBeUndefined();
-    expect(fix!.patch.altTargetDistanceYds).toBeDefined();
-    expect(fix!.patch.altTargetDistanceYds!).toBeLessThan(30);
+    // With 'standard' selected, a fully occluded Alt Ammo dot offers the
+    // same-layout enlargement ladder (measured against enlarged Alt Ammo
+    // geometry), and it never changes zeroMode.
+    const stdRes = evaluate(
+      { ...baseAlt, aimingMarkSize: 'standard', layoutMode: 'single' },
+      'dot-6',
+    );
+    expect(stdRes.fit.status).toBe('full');
+    expect(stdRes.fit.aimingMarkAction).not.toBeNull();
+    expect(stdRes.fit.aimingMarkAction!.patch.zeroMode).toBeUndefined();
+    expect(['large', 'xl']).toContain(stdRes.fit.aimingMarkAction!.patch.aimingMarkSize);
+    const stdApplied = evaluate(
+      { ...stdRes.config, aimingMarkSize: stdRes.fit.aimingMarkAction!.patch.aimingMarkSize },
+      'dot-6',
+    );
+    expect(stdApplied.config.zeroMode).toBe('alt-ammo');
+    expect(stdApplied.fit.status).not.toBe('full');
 
-    const applied = evaluate({ ...res.config, ...fix!.patch }, 'dot-6');
-    expect(applied.config.zeroMode).toBe('alt-ammo');
-    expect(applied.config.aimingMarkSize).toBe('xl');
-    expect(applied.fit.status).not.toBe('full');
+    // With XL selected (can't go bigger), a full-occlusion Alt Ammo load falls
+    // to the distance ladder instead of a contradictory "bigger mark" action.
+    const bigShiftXl: Partial<TargetConfig> = {
+      ...baseAlt,
+      aimingMarkSize: 'xl',
+      altTargetDistanceYds: 25,
+      altTestDistanceYds: 10,
+      altMeasuredElevIn: -2.2,
+      altMeasuredWindIn: 1.5,
+    };
+    const bigRes = evaluate(bigShiftXl, 'dot-6');
+    expect(bigRes.fit.aimingMarkAction).toBeNull();
+    expect(bigRes.fit.status).toBe('full');
+    const bigFix = bigRes.fit.offsetAction ?? bigRes.fit.combinedAction;
+    expect(bigFix).not.toBeNull();
+    expect(bigFix!.patch.zeroMode).toBeUndefined();
+    expect(bigFix!.patch.altTargetDistanceYds ?? bigFix!.patch.layoutMode).toBeDefined();
   });
 
   it('skips Alt Ammo distance candidates that overflow 2D bounds cleanly and offers combined 1-up fix', () => {
@@ -441,5 +477,33 @@ describe('reticleFitCheck', () => {
     expect(fit.offsetAction).toBeNull();
     expect(fit.combinedAction).toBeNull();
     expect(fit.noPracticalFixNote).toContain('Alt Ammo shooting distance');
+  });
+
+  it('offers mark-size suggestions on partial Alt Ammo occlusion below XL, framing-at-distance only at XL', () => {
+    const altPartial: Partial<TargetConfig> = {
+      zeroMode: 'alt-ammo',
+      zeroDistanceYds: 15,
+      altTargetDistanceYds: 10,
+      layoutMode: 'single',
+      altAmmoPresetId: '9mm-100-frn',
+      altMuzzleVelocityFps: 1250,
+      altBcG1: 0.11,
+      altBulletWeightGr: 100,
+      altCaliberLabel: '9mm Luger',
+      altLoadDescriptor: 'FN FRN',
+    };
+    const stdRes = evaluate({ ...altPartial, aimingMarkSize: 'standard' }, 'dot-2');
+    expect(stdRes.layout.isAltAmmo).toBe(true);
+    expect(stdRes.fit.status).toBe('partial');
+    expect(stdRes.fit.partialAdvisoryText).toContain('try Large or XL (25 yd+)');
+    expect(stdRes.fit.partialAdvisoryText).not.toContain('Offset Zero');
+
+    const xlRes = evaluate(
+      { ...altPartial, aimingMarkSize: 'xl', altTargetDistanceYds: 25 },
+      'dot-6',
+    );
+    expect(xlRes.fit.status).toBe('partial');
+    expect(xlRes.fit.partialAdvisoryText).toContain('frame the diamond edges at your shooting distance');
+    expect(xlRes.fit.partialAdvisoryText).not.toContain('try ');
   });
 });
