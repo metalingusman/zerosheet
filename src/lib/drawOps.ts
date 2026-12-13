@@ -807,11 +807,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
   });
 
   if (!isSeparated) {
-    const poaGeom = computePoaDiamondGeometry(
-      cell,
-      false,
-      layout.isAltAmmo ? 'standard' : config.aimingMarkSize,
-    );
+    const poaGeom = computePoaDiamondGeometry(cell, false, config.aimingMarkSize);
     if (poaGeom.effectiveAimingMarkSize === 'standard') {
       if (cell.halfCols >= 2 && cell.halfRows >= 2) {
         layers.aiming.push({
@@ -893,34 +889,6 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
           width: alignmentTickWidth,
         },
       );
-      if (layout.isAltAmmo) {
-        const tagSize = pt(7.0) * Math.max(0.85, s);
-        const tagText = 'ALT POI = POA';
-        const tagW = measureHelveticaBoldWidthIn(tagText, tagSize);
-        const maxRight = cell.x + cell.width - 0.06;
-        const desiredX = cell.poaX + 0.56 * s;
-        const tagX = Math.min(desiredX, maxRight - tagW);
-        const tagY = Math.max(cell.y + 0.16, cell.poaY - 0.56 * s);
-        layers.calloutMasks.push({
-          kind: 'rect',
-          x: tagX - 0.03,
-          y: tagY - 0.06 * Math.max(0.85, s),
-          width: tagW + 0.06,
-          height: 0.12 * Math.max(0.85, s),
-          fill: colors.white,
-        });
-        layers.calloutLabels.push(
-          makeTextOp({
-            text: tagText,
-            x: tagX,
-            baselineY: tagY + pt(2.5),
-            anchor: 'start',
-            size: tagSize,
-            font: 'sansBold',
-            fill: colors.poiStroke,
-          }),
-        );
-      }
     } else {
       emitEnlargedDirectAimingOps({
         layers,
@@ -930,8 +898,46 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         colors,
       });
     }
+    if (layout.isAltAmmo) {
+      // Dead-on annotation survives at any mark size. Standard keeps the
+      // byte-identical 0.56 x s anchor; Large/XL anchor from resolved
+      // geometry beyond the bracket extent so the mask punches no ring/hollow
+      // hole.
+      const tagSize = pt(7.0) * Math.max(0.85, s);
+      const tagText = 'ALT POI = POA';
+      const tagW = measureHelveticaBoldWidthIn(tagText, tagSize);
+      const maxRight = cell.x + cell.width - 0.06;
+      const reach = poaGeom.outerBracket ? poaGeom.outerBracket.endIn + 0.05 : 0.56 * s;
+      const desiredX = cell.poaX + reach;
+      const tagX = Math.min(desiredX, maxRight - tagW);
+      const tagY = Math.max(cell.y + 0.16, cell.poaY - reach);
+      layers.calloutMasks.push({
+        kind: 'rect',
+        x: tagX - 0.03,
+        y: tagY - 0.06 * Math.max(0.85, s),
+        width: tagW + 0.06,
+        height: 0.12 * Math.max(0.85, s),
+        fill: colors.white,
+      });
+      layers.calloutLabels.push(
+        makeTextOp({
+          text: tagText,
+          x: tagX,
+          baselineY: tagY + pt(2.5),
+          anchor: 'start',
+          size: tagSize,
+          font: 'sansBold',
+          fill: colors.poiStroke,
+        }),
+      );
+    }
   } else {
-    const poaGeom = computePoaDiamondGeometry(cell, true);
+    const poaGeom = computePoaDiamondGeometry(
+      cell,
+      layout.isOffsetZero,
+      layout.isOffsetZero ? 'standard' : config.aimingMarkSize,
+      true,
+    );
     const offsetScale = poaGeom.offsetScale;
     const poiRadius = 0.26 * offsetScale;
     const wingGap = pt(3);
@@ -943,36 +949,17 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     const tagLeaderWidth = pt(0.6);
     const tagBaselineOffset = pt(2.5);
 
-    layers.aiming.push(
-      {
-        kind: 'line',
-        x1: cell.poaX,
-        y1: cell.poaY,
-        x2: cell.poiX,
-        y2: cell.poiY,
-        stroke: colors.muted,
-        width: pt(1.0),
-        dash: OFFSET_LEADER_DASH,
-      },
-      ...poaDiamondOps(cell, poaGeom, colors),
-      {
-        kind: 'line',
-        x1: cell.poaX - 0.62 * s,
-        y1: cell.poaY,
-        x2: cell.poaX - poaGeom.outerRadiusIn - wingGap,
-        y2: cell.poaY,
-        stroke: colors.poaStroke,
-        width: wingWidth,
-      },
-      {
-        kind: 'line',
-        x1: cell.poaX + poaGeom.outerRadiusIn + wingGap,
-        y1: cell.poaY,
-        x2: cell.poaX + 0.62 * s,
-        y2: cell.poaY,
-        stroke: colors.poaStroke,
-        width: wingWidth,
-      },
+    const leaderOp: LineOp = {
+      kind: 'line',
+      x1: cell.poaX,
+      y1: cell.poaY,
+      x2: cell.poiX,
+      y2: cell.poiY,
+      stroke: colors.muted,
+      width: pt(1.0),
+      dash: OFFSET_LEADER_DASH,
+    };
+    const markerOps: DrawOp[] = [
       {
         kind: 'circle',
         cx: cell.poiX,
@@ -1009,7 +996,46 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         stroke: colors.poiStroke,
         width: poiCrossWidth,
       },
-    );
+    ];
+
+    if (poaGeom.effectiveAimingMarkSize === 'standard') {
+      layers.aiming.push(
+        leaderOp,
+        ...poaDiamondOps(cell, poaGeom, colors),
+        {
+          kind: 'line',
+          x1: cell.poaX - 0.62 * s,
+          y1: cell.poaY,
+          x2: cell.poaX - poaGeom.outerRadiusIn - wingGap,
+          y2: cell.poaY,
+          stroke: colors.poaStroke,
+          width: wingWidth,
+        },
+        {
+          kind: 'line',
+          x1: cell.poaX + poaGeom.outerRadiusIn + wingGap,
+          y1: cell.poaY,
+          x2: cell.poaX + 0.62 * s,
+          y2: cell.poaY,
+          stroke: colors.poaStroke,
+          width: wingWidth,
+        },
+        ...markerOps,
+      );
+    } else {
+      // Enlarged Alt Ammo: diamond/hollow-grid/bracket emission first, then
+      // the ALT POI marker overlays the diamond ink (the white-filled outer
+      // circle is the backing). Wing strokes are dropped (ADR-018 restraint).
+      layers.aiming.push(leaderOp);
+      emitEnlargedDirectAimingOps({
+        layers,
+        cell,
+        poaGeom,
+        majorStepSquares: layout.clickGrid ? layout.clickGrid.majorStepSquares : 1,
+        colors,
+      });
+      layers.aiming.push(...markerOps);
+    }
 
     if (layout.isAltAmmo && solution.altSolution) {
       const altSol = solution.altSolution;
@@ -1059,7 +1085,13 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         return { anchor: 'end', tagX: Math.max(minX + labelWidth, leftDesiredX) };
       };
 
-      const poaPlace = resolveTagPlacement(dx > 0.02, cell.poaX - 0.75 * s, cell.poaX + 0.75 * s, poaW);
+      // For enlarged marks, anchor the POA callout outside bracket reach so
+      // its mask rect never punches the ring band; standard stays byte-identical.
+      const bracketEnd = poaGeom.outerBracket?.endIn;
+      const poaTagHalf = bracketEnd !== undefined ? bracketEnd + 0.12 : 0.75 * s;
+      const poaLeaderL = bracketEnd !== undefined ? bracketEnd + 0.03 : 0.65 * s;
+      const poaLeaderR = bracketEnd !== undefined ? bracketEnd + 0.03 : 0.68 * s;
+      const poaPlace = resolveTagPlacement(dx > 0.02, cell.poaX - poaTagHalf, cell.poaX + poaTagHalf, poaW);
       const poiPlace = resolveTagPlacement(
         dx < -0.02,
         cell.poiX - poiRadius - 0.18 * s,
@@ -1082,7 +1114,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
       layers.aiming.push(
         {
           kind: 'line',
-          x1: poaAnchor === 'end' ? cell.poaX - 0.65 * s : cell.poaX + 0.68 * s,
+          x1: poaAnchor === 'end' ? cell.poaX - poaLeaderL : cell.poaX + poaLeaderR,
           y1: cell.poaY,
           x2: poaAnchor === 'end' ? poaTagX + pt(3) : poaTagX - pt(3),
           y2: poaTagY,
