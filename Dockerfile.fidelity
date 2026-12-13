@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:84e34788d938177a099ac64088e9419d3c470800a50c0c2ff1244e67136fb17a
+FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
 
 USER root
 
