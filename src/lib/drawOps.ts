@@ -261,11 +261,11 @@ function isWhiteSheetBg(palette: SheetPalette): boolean {
   return r === 1 && g === 1 && b === 1;
 }
 
+type OpticHue = { stroke: RgbTriplet; fill: RgbTriplet };
+type OpticHueEntry = { light: OpticHue; dark: OpticHue };
+
 /** KTD4 optic hue table: stroke/fill pair per optic × flavor × sheet class. */
-const OPTIC_HUES: Record<
-  Exclude<OpticColor, 'none'>,
-  Record<OpticFlavor, { light: { stroke: RgbTriplet; fill: RgbTriplet }; dark: { stroke: RgbTriplet; fill: RgbTriplet } }>
-> = {
+const OPTIC_HUES: Record<Exclude<OpticColor, 'none'>, Record<OpticFlavor, OpticHueEntry>> = {
   red: {
     match: {
       light: { stroke: [0.83, 0.07, 0.1], fill: [0.83, 0.07, 0.1] },
@@ -304,9 +304,8 @@ const OPTIC_HUES: Record<
  * resolved triplets, so the SVG preview and PDF interpreters stay value-free.
  */
 export function resolveSheetColors(config: TargetConfig): SheetPalette {
-  const scheme: SheetScheme | undefined =
-    config.sheetScheme ?? (config.colorMode === 'color' ? 'color' : config.colorMode === 'bw' ? 'bw' : undefined);
-  const base = (scheme !== undefined ? SHEET_COLORS[scheme] : undefined) ?? SHEET_COLORS.bw;
+  const scheme: SheetScheme = config.sheetScheme ?? (config.colorMode === 'color' ? 'color' : 'bw');
+  const base = SHEET_COLORS[scheme] ?? SHEET_COLORS.bw;
   const optic = config.opticColor ?? 'none';
   if (optic === 'none') return base;
   const flavor: OpticFlavor = config.opticFlavor ?? 'contrast';
