@@ -38,8 +38,8 @@ A named print palette a shooter selects for the sheet — B&W, High-Vis, Blackou
 ### Optic declaration
 The shooter's declared dot color — none, red, green, or gold. It recolors only the **POA** aiming mark and **POI** mark; everything else follows the **Sheet scheme**.
 
-### Contrast and Match flavor
-The two ways the aiming marks relate to a declared dot: **Contrast** (default) keeps the mark away from the dot color so the projected dot stands off it; **Match** prints the mark in the dot's own color. Red appears on a sheet only via a red Match selection.
+### Flavor (Contrast and Match)
+The **Flavor** of an **Optic declaration** decides how the aiming marks relate to a declared dot: **Contrast** (default) keeps the mark away from the dot color so the projected dot stands off it; **Match** prints the mark in the dot's own color. Red appears on a sheet only via a red Match selection.
 
 ## Target templates
 
