@@ -341,7 +341,9 @@ export const DEFAULT_CONFIG: TargetConfig = {
   aimingMarkSize: 'standard',
   paperSize: 'letter',
   layoutMode: 'single',
-  colorMode: 'bw',
+  sheetScheme: 'bw',
+  opticColor: 'none',
+  opticFlavor: 'contrast',
   includeHoldoverTable: true,
   holdoverDistancesYds: [...DEFAULT_HOLDOVER_DISTANCES_YDS],
 };

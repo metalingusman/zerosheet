@@ -12,6 +12,61 @@ import {
 } from './storage';
 import type { SavedProfile } from '../types/target';
 
+describe('Sheet scheme and optic declaration persistence', () => {
+  it('round-trips sheetScheme, opticColor, and opticFlavor through the URL codec', () => {
+    const cfg = {
+      ...DEFAULT_CONFIG,
+      sheetScheme: 'blackout' as const,
+      opticColor: 'green' as const,
+      opticFlavor: 'match' as const,
+    };
+    const qs = encodeConfigToQuery(cfg);
+    const decoded = decodeConfigFromQuery(`?${qs}`);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.sheetScheme).toBe('blackout');
+    expect(decoded!.opticColor).toBe('green');
+    expect(decoded!.opticFlavor).toBe('match');
+  });
+
+  it('omits oc/of for the default none/contrast declaration and keeps cm always', () => {
+    const qs = encodeConfigToQuery({ ...DEFAULT_CONFIG, sheetScheme: 'midtone' });
+    const params = new URLSearchParams(qs);
+    expect(params.get('cm')).toBe('midtone');
+    expect(params.has('oc')).toBe(false);
+    expect(params.has('of')).toBe(false);
+  });
+
+  it('decodes legacy bw/color cm values onto the scheme axis', () => {
+    const decoded = decodeConfigFromQuery('?zd=25&cm=color');
+    expect(decoded?.sheetScheme).toBe('color');
+    const bw = decodeConfigFromQuery('?zd=25&cm=bw');
+    expect(bw?.sheetScheme).toBe('bw');
+  });
+
+  it('maps a legacy colorMode onto sheetScheme in sanitizeConfig', () => {
+    const merged = sanitizeConfig({ ...DEFAULT_CONFIG, sheetScheme: undefined, colorMode: 'color' });
+    expect(merged.sheetScheme).toBe('color');
+    const legacy = sanitizeConfig({
+      ...DEFAULT_CONFIG,
+      sheetScheme: undefined,
+      colorMode: 'bw',
+    });
+    expect(legacy.sheetScheme).toBe('bw');
+  });
+
+  it('clamps unknown scheme/optic/flavor values to today-safe defaults', () => {
+    const merged = sanitizeConfig({
+      ...DEFAULT_CONFIG,
+      sheetScheme: 'neon' as unknown as typeof DEFAULT_CONFIG.sheetScheme,
+      opticColor: 'purple' as unknown as typeof DEFAULT_CONFIG.opticColor,
+      opticFlavor: 'wild' as unknown as typeof DEFAULT_CONFIG.opticFlavor,
+    });
+    expect(merged.sheetScheme).toBe('bw');
+    expect(merged.opticColor).toBe('none');
+    expect(merged.opticFlavor).toBe('contrast');
+  });
+});
+
 describe('Storage, URL Codec, and Backup Export/Import', () => {
   it('round-trips loadDescriptor through URL query parameters', () => {
     const cfg = {
