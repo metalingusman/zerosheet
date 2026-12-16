@@ -157,8 +157,8 @@ export function TargetPreview({ config, solution, reticlePreset = 'off' }: Targe
             role="img"
             aria-label={`Live 1-to-1 preview of ${hdr.title}, ${hdr.modeBadge}`}
           >
-            <rect x={0} y={0} width={layout.pageWidthIn} height={layout.pageHeightIn} fill="#ffffff" />
-
+            {/* Page fill comes from the emitBackgroundOps stream rect — the
+                preview interpreter owns no page color of its own. */}
             {renderedOps}
 
             {reticleOverlay && primaryCell && (

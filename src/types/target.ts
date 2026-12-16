@@ -4,7 +4,14 @@ export type PaperSizeId = 'letter' | 'a4' | 'ledger';
 
 export type TargetLayoutMode = 'single' | 'two-up' | 'four-up';
 
+/** @deprecated Superseded by SheetScheme; retained only to load pre-scheme configs. */
 export type ColorMode = 'bw' | 'color';
+
+export type SheetScheme = 'bw' | 'color' | 'blackout' | 'heavy' | 'midtone';
+
+export type OpticColor = 'none' | 'red' | 'green' | 'gold';
+
+export type OpticFlavor = 'contrast' | 'match';
 
 export type ZeroMode = 'direct' | 'offset' | 'alt-ammo';
 
@@ -115,8 +122,14 @@ export interface TargetConfig {
   paperSize: PaperSizeId;
   /** Number of target zones on the sheet */
   layoutMode: TargetLayoutMode;
-  /** B&W printer-friendly or high-vis non-red accent colors */
-  colorMode: ColorMode;
+  /** @deprecated Legacy two-mode color toggle; sanitizedConfig maps it onto sheetScheme for old payloads. */
+  colorMode?: ColorMode;
+  /** Selected print palette for the sheet */
+  sheetScheme: SheetScheme;
+  /** Declared dot color for the aiming marks */
+  opticColor: OpticColor;
+  /** How the aiming marks relate to the declared dot color */
+  opticFlavor: OpticFlavor;
   /** Whether to include the footer holdover table on the PDF */
   includeHoldoverTable: boolean;
   /** Distances (in yards internally) for the holdover table */

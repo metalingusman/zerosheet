@@ -52,7 +52,8 @@ For full context before making non-trivial changes, read:
     │   ├── poaGeometry.ts          # Single shared Direct/Offset POA diamond geometry source
     │   ├── drawOps.ts              # Emit layer: layout -> ordered 5-op inch stream with Z-pass layering
     │   ├── drawOps.conformance.test.ts # Interpreters conform to the 5-op inch vocabulary & Z-order
-    │   ├── goldens/                # 36-fixture matrix, local sheet invariants, & lazy-boundary checks
+    │   ├── drawOps.palette.test.ts # Scheme/optic palette resolution, sheetBg, weightScale, R3 separation
+    │   ├── goldens/                # 42-fixture matrix, local sheet invariants, & lazy-boundary checks
     │   ├── pdfGenerator.ts         # Exact 72 pt/in vector PDF interpreter of the draw-op stream (pdf-lib, lazy-loaded)
     │   ├── pdfGenerator.test.ts    # Vector PDF page dimensions & multi-mode generation tests
     │   ├── displayScale.ts         # Pistol display-unit bounds, default ladders, & chart axis contract
@@ -125,7 +126,7 @@ Never violate these invariants without an explicit user request and an updated A
 1. **One Drawing Architecture (emit-once / interpret-twice)**:
    - `src/lib/targetLayout.ts` is the **single source of truth** for all physical sheet geometry (in inches, top-left origin).
    - `src/lib/drawOps.ts` turns layout + config into one canonical 5-op physical-inch stream (`emitHeaderOps`, `emitBannerOps`, `emitCellOps`, `emitFooterOps`, `emitNotesOps`, composed by `emitTargetOps`) using explicit painter Z-pass buckets, WinAnsi sanitization + Helvetica-Bold AFM metrics (`src/lib/winAnsi.ts`), and shared POA diamond geometry (`src/lib/poaGeometry.ts`). Both `src/components/TargetPreview.tsx` (SVG) and `src/lib/pdfGenerator.ts` are **thin interpreters**: they map the 5-op vocabulary to SVG/pdf-lib calls and own **no drawing values** or per-surface overrides.
-   - Printed visual fidelity is gated by the `36` committed `linux/arm64` 150 DPI PNG baselines in `fidelity/baselines/` (`0` differing pixels in `fidelity/pdfRaster.test.ts`) paired with fast local Vitest invariants (`src/lib/goldens/sheetInvariants.test.ts` and `src/lib/drawOps.conformance.test.ts`). Legacy `.pdf.txt`/`.preview.txt` stream snapshots and `divergenceRegistry.ts` are retired per `ADR-017`.
+   - Printed visual fidelity is gated by the `42` committed `linux/arm64` 150 DPI PNG baselines in `fidelity/baselines/` (`0` differing pixels in `fidelity/pdfRaster.test.ts`) paired with fast local Vitest invariants (`src/lib/goldens/sheetInvariants.test.ts` and `src/lib/drawOps.conformance.test.ts`). Legacy `.pdf.txt`/`.preview.txt` stream snapshots and `divergenceRegistry.ts` are retired per `ADR-017`.
 2. **Exact Physical Scale (`72 pt/in`)**:
    - All PDF coordinates must remain exact physical inches converted via `PT_PER_IN = 72`.
    - Grid squares must stay true `1.00"` (Imperial) or `25 mm` (`25 / 25.4"`) (Metric), and the top-right scale verification box must remain exact `1.00"` / `25 mm`.
@@ -140,10 +141,10 @@ Never violate these invariants without an explicit user request and an updated A
 5. **Pistol-Only Progressive-Disclosure UX**:
    - The app must work cleanly out of the box with only **Zero Distance** (plus Target Distance in offset mode) and **Caliber & Bullet Weight**.
    - Keep optional ballistic inputs (`Sight Height`, `Click Value`, `Muzzle Velocity`, `G1 BC`) inside the collapsed `<details>` panel or optional auto-estimated fields in `CustomLoadDialog`. Do not add rifle-only clutter (wind drift, Coriolis, atmospheric density altitude, spin drift) to the v1 UI.
-6. **Red-Dot-Friendly Contrast & Ink Restraint**:
-   - Default print mode is printer-friendly **B&W**.
-   - High-Vis color mode uses **Cyan/Teal (`POA`)** and **Amber/Orange (`POI`)** — intentionally avoiding red so red-dot optics never wash out against the aiming point.
-   - Aiming diamonds keep a crisp hollow white center for clear dot/front-sight contrast in both B&W and color modes.
+6. **Red-Dot-Friendly Contrast & Ink Restraint** (scheme selector added by ADR-024):
+   - Default sheet scheme is printer-friendly **B&W**; the **Sheet scheme** selector (`sheetScheme`) adds High-Vis, Blackout, Heavy Line Art, and Mid-tone, each resolved through the single `resolveSheetColors()` palette source.
+   - High-Vis color mode uses **Cyan/Teal (`POA`)** and **Amber/Orange (`POI`)**. Red never prints unless the shooter explicitly opts into the red **Match** flavor of the **Optic declaration** (`opticColor`/`opticFlavor`); every other optic choice keeps the marks on an off-dot hue so the projected dot never washes out against the aiming point.
+   - Aiming diamonds keep a crisp hollow white center (the reserved `white` token) on every scheme; knockout masks, table data cells, and the sheet background follow the palette's `sheetBg`, never a hardcoded white.
 7. **Modern Web Platform & Accessibility Standards**:
    - Use native `<dialog>` with `showModal()`, `aria-labelledby` pointing to an `<h1>`, `closedby="any"` + Safari pointer-bounds fallback, and `overscroll-behavior: contain` on `dialog:modal` and `dialog::backdrop` (never add `role="dialog"`, `aria-modal`, or body scroll locks).
    - Use native `<details>`/`<summary>` for disclosure (no headings inside `<summary>`).

@@ -45,7 +45,9 @@ It is designed for everyday pistol shooters—both casual range shooters (who kn
   - Paper sizes: US Letter (`8.5 × 11"`), A4 (`210 × 297 mm`), and Ledger/Tabloid (`11 × 17"`).
   - Target layouts: `Single`, `2-Up`, and `4-Up`.
   - Aiming Mark Size: `Standard` (default), `Large`, or `XL (25 yd+)` selector for Direct Zero targets (disabled with an inline note on rendered Offset Zero sheets while preserving the saved Direct Zero choice).
-  - Color modes: Printer-friendly **B&W** default and **High-Vis Cyan/Amber** color mode (avoiding red to preserve red-dot visibility).
+  - Sheet scheme selector: Printer-friendly **B&W** (default), **High-Vis** (Cyan/Amber), **Blackout**, **Heavy Line Art**, and **Mid-tone**, each resolved through one palette source and keeping all print-scale geometry exact.
+  - Dot Optic declaration: `None` (default) or `Red`/`Green`/`Gold`, each with `Contrast` (default, off-dot hue) and `Match` (dot's own color) flavors; the declaration recolors only the aiming diamond and POI marks. Red prints only when the shooter explicitly picks the red optic in `Match` flavor.
+  - Scheme and optic selections save with the config, travel in share links, and round-trip through JSON backup/restore; legacy saved configs and links that only carried the old `bw`/`color` mode load unchanged (mapped to B&W/High-Vis).
   - Optional custom sheet title and printable Date / Ammo Lot / Notes footer line.
   - Compact single-line header subtitle including custom load profile/jacket abbreviations (e.g., `9mm Luger 135gr FN CSJ | 1075 fps | HOB 0.95" | 1 MOA / click`).
 - **FR-12 Printable Holdover Footer**: Toggleable footer table on the PDF showing distance (with `*` marking zero distance), signed POI offset, unambiguous hold instruction (`HOLD +0.62" HI`, `DEAD ON`, `HOLD -0.28" LO`), and dial clicks (when enabled).

@@ -139,7 +139,7 @@ describe('Vector PDF Target Generator', () => {
       targetDistanceYds: 10,
       paperSize: 'a4' as const,
       layoutMode: 'four-up' as const,
-      colorMode: 'color' as const,
+      sheetScheme: 'color' as const,
     };
     const sol = solveBallistics(cfg);
     const bytes = await generateTargetPdf(cfg, sol);

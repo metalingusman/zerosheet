@@ -20,6 +20,16 @@ import {
   resolveEffectiveTemplateId,
 } from './targetTemplates';
 
+const VALID_SHEET_SCHEMES: readonly TargetConfig['sheetScheme'][] = [
+  'bw',
+  'color',
+  'blackout',
+  'heavy',
+  'midtone',
+];
+const VALID_OPTIC_COLORS: readonly TargetConfig['opticColor'][] = ['none', 'red', 'green', 'gold'];
+const VALID_OPTIC_FLAVORS: readonly TargetConfig['opticFlavor'][] = ['contrast', 'match'];
+
 const PROFILES_KEY = 'pistol-zero-profiles-v1';
 const LAST_CONFIG_KEY = 'pistol-zero-last-config-v1';
 const CUSTOM_LOADS_KEY = 'pistol-zero-custom-loads-v1';
@@ -198,8 +208,21 @@ export function sanitizeConfig(partial: Partial<TargetConfig>): TargetConfig {
   ) {
     merged.layoutMode = 'single';
   }
-  if (merged.colorMode !== 'bw' && merged.colorMode !== 'color') {
-    merged.colorMode = 'bw';
+  // Legacy configs carry only colorMode; map it onto the scheme axis.
+  if (
+    partial.sheetScheme === undefined &&
+    (partial.colorMode === 'bw' || partial.colorMode === 'color')
+  ) {
+    merged.sheetScheme = partial.colorMode;
+  }
+  if (!VALID_SHEET_SCHEMES.includes(merged.sheetScheme)) {
+    merged.sheetScheme = 'bw';
+  }
+  if (!VALID_OPTIC_COLORS.includes(merged.opticColor)) {
+    merged.opticColor = 'none';
+  }
+  if (!VALID_OPTIC_FLAVORS.includes(merged.opticFlavor)) {
+    merged.opticFlavor = 'contrast';
   }
   if (!isAimingMarkSize(merged.aimingMarkSize)) {
     merged.aimingMarkSize = 'standard';
@@ -379,7 +402,9 @@ export function encodeConfigToQuery(config: TargetConfig): string {
   params.set('ck', config.clickValueId);
   params.set('ps', config.paperSize);
   params.set('lm', config.layoutMode);
-  params.set('cm', config.colorMode);
+  params.set('cm', config.sheetScheme);
+  if (config.opticColor !== 'none') params.set('oc', config.opticColor);
+  if (config.opticFlavor === 'match') params.set('of', config.opticFlavor);
   if (config.templateId !== DEFAULT_TEMPLATE_ID) {
     params.set('tpl', config.templateId);
   }
@@ -458,7 +483,9 @@ export function decodeConfigFromQuery(
   if (params.has('ck')) partial.clickValueId = params.get('ck') ?? '1-moa';
   if (params.has('ps')) partial.paperSize = params.get('ps') as TargetConfig['paperSize'];
   if (params.has('lm')) partial.layoutMode = params.get('lm') as TargetConfig['layoutMode'];
-  if (params.has('cm')) partial.colorMode = params.get('cm') as TargetConfig['colorMode'];
+  if (params.has('cm')) partial.sheetScheme = params.get('cm') as TargetConfig['sheetScheme'];
+  if (params.has('oc')) partial.opticColor = params.get('oc') as TargetConfig['opticColor'];
+  if (params.has('of')) partial.opticFlavor = params.get('of') as TargetConfig['opticFlavor'];
   if (params.has('tpl')) partial.templateId = params.get('tpl') as TargetConfig['templateId'];
   if (params.has('am')) partial.aimingMarkSize = params.get('am') as TargetConfig['aimingMarkSize'];
   if (params.has('ht')) partial.includeHoldoverTable = params.get('ht') !== '0';

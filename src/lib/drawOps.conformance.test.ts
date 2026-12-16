@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  emitBackgroundOps,
   emitBannerOps,
   emitCellOps,
   emitFooterOps,
@@ -419,12 +420,13 @@ describe('draw-op conformance: palette round-trip', () => {
 });
 
 describe('draw-op vocabulary: canonical five-band order and Z-pass layering', () => {
-  it('emits header, banner, cells, footer, and notes in canonical painter order via emitTargetOps', () => {
+  it('emits background, header, banner, cells, footer, and notes in canonical painter order via emitTargetOps', () => {
     for (const fixture of GOLDEN_FIXTURES) {
       const solution = solutionFor(fixture);
       const layout = computeTargetLayout(fixture.config, solution);
       const input = { config: fixture.config, solution, layout };
       const expected = [
+        ...emitBackgroundOps(input),
         ...emitHeaderOps(input),
         ...emitBannerOps(input),
         ...layout.cells.flatMap((cell) => emitCellOps(input, cell)),

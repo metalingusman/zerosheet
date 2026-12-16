@@ -30,6 +30,17 @@ Legacy text snapshot of pre-refactor stream output captured during the one-drawi
 ### Raster baseline
 A committed PNG image of a fixture PDF rasterized inside the pinned `linux/arm64` container and compared at zero pixel tolerance to catch rendered visual regressions. Serves as ZeroSheet's sole visual golden gate, refreshed only through a dedicated update-only workflow after intentional visual changes.
 
+## Print color schemes
+
+### Sheet scheme
+A named print palette a shooter selects for the sheet — B&W, High-Vis, Blackout, Heavy Line Art, or Mid-tone. The scheme owns sheet background, grid, and text colors; it never changes geometry. It reaches both surfaces through the one palette source feeding the **Draw-op stream**.
+
+### Optic declaration
+The shooter's declared dot color — none, red, green, or gold. It recolors only the **POA** aiming mark and **POI** mark; everything else follows the **Sheet scheme**.
+
+### Flavor (Contrast and Match)
+The **Flavor** of an **Optic declaration** decides how the aiming marks relate to a declared dot: **Contrast** (default) keeps the mark away from the dot color so the projected dot stands off it; **Match** prints the mark in the dot's own color. Red appears on a sheet only via a red Match selection.
+
 ## Target templates
 
 ### Target template
