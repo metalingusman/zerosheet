@@ -172,27 +172,36 @@ describe('optic changes touch only mark colors (AE4)', () => {
     const footerGreen = emitFooterOps(green.input);
     const footerGold = emitFooterOps(gold.input);
     expect(footerGreen.length).toBe(footerGold.length);
+    let footerDiffs = 0;
     for (let i = 0; i < footerGreen.length; i += 1) {
       const a = collectTriplets([footerGreen[i]]);
       const b = collectTriplets([footerGold[i]]);
       for (let j = 0; j < a.length; j += 1) {
         if (key(a[j]) === key(b[j])) continue;
+        footerDiffs += 1;
         expect(greenHues.has(key(a[j])), `green footer triplet ${key(a[j])}`).toBe(true);
         expect(goldHues.has(key(b[j])), `gold footer triplet ${key(b[j])}`).toBe(true);
       }
     }
+    // The footer carries no optic mark token in this config, so any footer
+    // difference must be an optic hue (there are none today); the cell-stream
+    // precondition below is what pins that the recolor is not a no-op.
+    expect(footerDiffs).toBe(0);
 
     // Cell streams: every differing triplet is an optic hue.
     expect(green.cells.length).toBe(gold.cells.length);
+    let cellDiffs = 0;
     for (let i = 0; i < green.cells.length; i += 1) {
       const a = collectTriplets([green.cells[i]]);
       const b = collectTriplets([gold.cells[i]]);
       for (let j = 0; j < a.length; j += 1) {
         if (key(a[j]) === key(b[j])) continue;
+        cellDiffs += 1;
         expect(greenHues.has(key(a[j])), `green cell triplet ${key(a[j])}`).toBe(true);
         expect(goldHues.has(key(b[j])), `gold cell triplet ${key(b[j])}`).toBe(true);
       }
     }
+    expect(cellDiffs).toBeGreaterThan(0);
   });
 });
 
