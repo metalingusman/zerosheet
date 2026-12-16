@@ -1,4 +1,10 @@
-import type { BallisticSolution, ColorMode, TargetConfig } from '../types/target';
+import type {
+  BallisticSolution,
+  OpticColor,
+  OpticFlavor,
+  SheetScheme,
+  TargetConfig,
+} from '../types/target';
 import { emitClickCalibratedGridOps } from './clickCalibratedGrid';
 import {
   computePoaDiamondGeometry,
@@ -121,24 +127,32 @@ export interface TextOp {
 
 export type DrawOp = LineOp | RectOp | CircleOp | PathOp | TextOp;
 
-export const SHEET_COLORS: Record<
-  ColorMode,
-  {
-    ink: RgbTriplet;
-    muted: RgbTriplet;
-    gridLine: RgbTriplet;
-    gridAxis: RgbTriplet;
-    gridBorder: RgbTriplet;
-    poaStroke: RgbTriplet;
-    poaFill: RgbTriplet;
-    poiStroke: RgbTriplet;
-    bannerBg: RgbTriplet;
-    bannerBorder: RgbTriplet;
-    tableHeaderBg: RgbTriplet;
-    tableZeroBg: RgbTriplet;
-    white: RgbTriplet;
-  }
-> = {
+/**
+ * One merged palette per sheet scheme. `sheetBg` is the paper color painted
+ * by `emitBackgroundOps`; knockouts and mask fills match it. `white` stays
+ * reserved for the hollow diamond center, the scale-box interior, and
+ * header-row text. `weightScale` multiplies grid and mark stroke widths
+ * (Heavy Line Art); scale-box geometry never sees it.
+ */
+export interface SheetPalette {
+  ink: RgbTriplet;
+  muted: RgbTriplet;
+  gridLine: RgbTriplet;
+  gridAxis: RgbTriplet;
+  gridBorder: RgbTriplet;
+  poaStroke: RgbTriplet;
+  poaFill: RgbTriplet;
+  poiStroke: RgbTriplet;
+  bannerBg: RgbTriplet;
+  bannerBorder: RgbTriplet;
+  tableHeaderBg: RgbTriplet;
+  tableZeroBg: RgbTriplet;
+  white: RgbTriplet;
+  sheetBg: RgbTriplet;
+  weightScale: number;
+}
+
+export const SHEET_COLORS: Record<SheetScheme, SheetPalette> = {
   bw: {
     ink: [0.05, 0.05, 0.05],
     muted: [0.35, 0.35, 0.35],
@@ -153,6 +167,8 @@ export const SHEET_COLORS: Record<
     tableHeaderBg: [0.12, 0.12, 0.12],
     tableZeroBg: [0.9, 0.9, 0.9],
     white: [1, 1, 1],
+    sheetBg: [1, 1, 1],
+    weightScale: 1,
   },
   color: {
     ink: [0.08, 0.1, 0.14],
@@ -168,8 +184,135 @@ export const SHEET_COLORS: Record<
     tableHeaderBg: [0.11, 0.15, 0.22],
     tableZeroBg: [0.89, 0.96, 0.98],
     white: [1, 1, 1],
+    sheetBg: [1, 1, 1],
+    weightScale: 1,
+  },
+  blackout: {
+    ink: [0.92, 0.93, 0.95],
+    muted: [0.7, 0.72, 0.76],
+    gridLine: [0.36, 0.38, 0.42],
+    gridAxis: [0.64, 0.67, 0.72],
+    gridBorder: [0.88, 0.9, 0.92],
+    poaStroke: [0.88, 0.9, 0.92],
+    poaFill: [0.92, 0.93, 0.95],
+    poiStroke: [0.88, 0.9, 0.92],
+    bannerBg: [0.18, 0.2, 0.23],
+    bannerBorder: [0.3, 0.33, 0.38],
+    tableHeaderBg: [0.06, 0.07, 0.09],
+    tableZeroBg: [0.22, 0.24, 0.28],
+    white: [1, 1, 1],
+    sheetBg: [0.13, 0.14, 0.16],
+    weightScale: 1,
+  },
+  heavy: {
+    ink: [0.05, 0.05, 0.05],
+    muted: [0.35, 0.35, 0.35],
+    gridLine: [0.5, 0.5, 0.5],
+    // KTD5 starts this darker still (0.22), but that leaves the near-black
+    // marks under R3's 0.20 separation; 0.30 keeps the heavier, darker axis
+    // intent while staying separated from the marks.
+    gridAxis: [0.3, 0.3, 0.3],
+    gridBorder: [0.12, 0.12, 0.12],
+    // Marks sit darker than inherited B&W (R3 separation against the darker grid).
+    poaStroke: [0.05, 0.05, 0.05],
+    poaFill: [0.06, 0.06, 0.06],
+    poiStroke: [0.08, 0.08, 0.08],
+    bannerBg: [0.95, 0.95, 0.95],
+    bannerBorder: [0.72, 0.72, 0.72],
+    tableHeaderBg: [0.12, 0.12, 0.12],
+    tableZeroBg: [0.9, 0.9, 0.9],
+    white: [1, 1, 1],
+    sheetBg: [1, 1, 1],
+    weightScale: 1.6,
+  },
+  midtone: {
+    ink: [0.03, 0.03, 0.04],
+    muted: [0.35, 0.35, 0.35],
+    gridLine: [0.6, 0.61, 0.65],
+    gridAxis: [0.28, 0.29, 0.33],
+    gridBorder: [0.12, 0.12, 0.12],
+    poaStroke: [0.06, 0.06, 0.06],
+    poaFill: [0.08, 0.08, 0.08],
+    // Sits darker than inherited B&W (0.18) for R3 separation vs the mid-gray axis rules.
+    poiStroke: [0.08, 0.08, 0.08],
+    bannerBg: [0.94, 0.95, 0.97],
+    bannerBorder: [0.72, 0.72, 0.72],
+    tableHeaderBg: [0.12, 0.12, 0.12],
+    tableZeroBg: [0.9, 0.9, 0.9],
+    white: [1, 1, 1],
+    sheetBg: [0.85, 0.86, 0.88],
+    weightScale: 1,
   },
 };
+
+/** Fixed dark stroke for the scale-check box on non-white sheets. */
+const SCALE_BOX_DARK_STROKE: RgbTriplet = [0.05, 0.05, 0.06];
+
+/** Relative-luminance threshold below which a sheet is "dark" for KTD4. */
+const DARK_SHEET_LUMINANCE = 0.5;
+
+export function isDarkSheet(palette: SheetPalette): boolean {
+  const [r, g, b] = palette.sheetBg;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < DARK_SHEET_LUMINANCE;
+}
+
+function isWhiteSheetBg(palette: SheetPalette): boolean {
+  const [r, g, b] = palette.sheetBg;
+  return r === 1 && g === 1 && b === 1;
+}
+
+/** KTD4 optic hue table: stroke/fill pair per optic × flavor × sheet class. */
+const OPTIC_HUES: Record<
+  Exclude<OpticColor, 'none'>,
+  Record<OpticFlavor, { light: { stroke: RgbTriplet; fill: RgbTriplet }; dark: { stroke: RgbTriplet; fill: RgbTriplet } }>
+> = {
+  red: {
+    match: {
+      light: { stroke: [0.83, 0.07, 0.1], fill: [0.83, 0.07, 0.1] },
+      dark: { stroke: [0.9, 0.2, 0.22], fill: [0.9, 0.2, 0.22] },
+    },
+    contrast: {
+      light: { stroke: [0.03, 0.48, 0.62], fill: [0.05, 0.58, 0.72] },
+      dark: { stroke: [0.4, 0.86, 1], fill: [0.4, 0.86, 1] },
+    },
+  },
+  green: {
+    match: {
+      light: { stroke: [0.08, 0.62, 0.22], fill: [0.08, 0.62, 0.22] },
+      dark: { stroke: [0.25, 0.82, 0.4], fill: [0.25, 0.82, 0.4] },
+    },
+    contrast: {
+      light: { stroke: [0.75, 0.16, 0.5], fill: [0.75, 0.16, 0.5] },
+      dark: { stroke: [0.97, 0.5, 0.82], fill: [0.97, 0.5, 0.82] },
+    },
+  },
+  gold: {
+    match: {
+      light: { stroke: [0.86, 0.62, 0.04], fill: [0.86, 0.62, 0.04] },
+      dark: { stroke: [0.95, 0.75, 0.25], fill: [0.95, 0.75, 0.25] },
+    },
+    contrast: {
+      light: { stroke: [0.1, 0.3, 0.72], fill: [0.1, 0.3, 0.72] },
+      dark: { stroke: [0.5, 0.68, 1], fill: [0.5, 0.68, 1] },
+    },
+  },
+};
+
+/**
+ * Single resolution point (KTD2): scheme base palette with optic-declaration
+ * overrides applied to the aiming/POI mark colors. Ops downstream still carry
+ * resolved triplets, so the SVG preview and PDF interpreters stay value-free.
+ */
+export function resolveSheetColors(config: TargetConfig): SheetPalette {
+  const scheme: SheetScheme | undefined =
+    config.sheetScheme ?? (config.colorMode === 'color' ? 'color' : config.colorMode === 'bw' ? 'bw' : undefined);
+  const base = (scheme !== undefined ? SHEET_COLORS[scheme] : undefined) ?? SHEET_COLORS.bw;
+  const optic = config.opticColor ?? 'none';
+  if (optic === 'none') return base;
+  const flavor: OpticFlavor = config.opticFlavor ?? 'contrast';
+  const hue = OPTIC_HUES[optic][flavor][isDarkSheet(base) ? 'dark' : 'light'];
+  return { ...base, poaStroke: hue.stroke, poaFill: hue.fill, poiStroke: hue.stroke };
+}
 
 export interface EmitInput {
   config: TargetConfig;
@@ -235,7 +378,7 @@ function emitEnlargedDirectAimingOps(opts: {
   cell: TargetCell;
   poaGeom: PoaDiamondGeometry;
   majorStepSquares: number;
-  colors: (typeof SHEET_COLORS)[ColorMode];
+  colors: SheetPalette;
 }): void {
   const { layers, cell, poaGeom, majorStepSquares, colors } = opts;
   const { outerRadiusIn, hollowRadiusIn, outerBracket } = poaGeom;
@@ -251,7 +394,7 @@ function emitEnlargedDirectAimingOps(opts: {
     const isAxis = idx === 0;
     const isMajor = isAxis || idx % majorStepSquares === 0;
     const stroke = isMajor ? colors.gridAxis : colors.gridLine;
-    const width = isAxis ? pt(0.75) : isMajor ? pt(0.55) : pt(0.35);
+    const width = (isAxis ? pt(0.75) : isMajor ? pt(0.55) : pt(0.35)) * colors.weightScale;
     if (axis === 'vertical') {
       const gx = cell.poaX + offset;
       // Bottom-to-top vertical direction preserves 150 DPI Poppler AA parity.
@@ -289,7 +432,7 @@ function emitEnlargedDirectAimingOps(opts: {
   const tickMargin = 0.04;
   const maxTickLen = 0.14;
   const minBandSpan = 0.12;
-  const tickWidth = pt(0.8);
+  const tickWidth = pt(0.8) * colors.weightScale;
 
   const pushBandTick = (
     axis: 'vertical' | 'horizontal',
@@ -309,7 +452,7 @@ function emitEnlargedDirectAimingOps(opts: {
             y1: mid + len / 2,
             x2: fixedCoord,
             y2: mid - len / 2,
-            stroke: colors.white,
+            stroke: colors.sheetBg,
             width: tickWidth,
           }
         : {
@@ -318,7 +461,7 @@ function emitEnlargedDirectAimingOps(opts: {
             y1: fixedCoord,
             x2: mid + len / 2,
             y2: fixedCoord,
-            stroke: colors.white,
+            stroke: colors.sheetBg,
             width: tickWidth,
           },
     );
@@ -394,7 +537,7 @@ function emitEnlargedDirectAimingOps(opts: {
 function poaDiamondOps(
   cell: TargetCell,
   poaGeom: PoaDiamondGeometry,
-  colors: (typeof SHEET_COLORS)[ColorMode],
+  colors: SheetPalette,
 ): [PathOp, PathOp] {
   return [
     {
@@ -403,7 +546,7 @@ function poaDiamondOps(
       origin: [cell.poaX, cell.poaY],
       fill: colors.poaFill,
       stroke: colors.poaStroke,
-      strokeWidth: pt(1.0),
+      strokeWidth: pt(1.0) * colors.weightScale,
     },
     {
       kind: 'path',
@@ -435,9 +578,13 @@ const NOTES_RIGHT_TEXT = '* = Zero Distance  |  1:1 Scale Vector PDF';
 export function emitHeaderOps(input: EmitInput): DrawOp[] {
   const { layout } = input;
   const hdr = layout.header;
-  const colors = SHEET_COLORS[input.config.colorMode];
+  const colors = resolveSheetColors(input.config);
   const layers = createSheetBandLayers();
   const sbLeftX = hdr.x + hdr.width - hdr.scaleBoxWidthIn;
+  // The verification box keeps its reserved-white interior, so on non-white
+  // sheets its border and ticks draw with a fixed dark stroke (KTD3) to stay
+  // dark-on-white for the 100%-print check.
+  const scaleInk = isWhiteSheetBg(colors) ? colors.ink : SCALE_BOX_DARK_STROKE;
 
   const badgeFontSize = pt(9.5);
   const badgeHeight = pt(16);
@@ -460,7 +607,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
       width: hdr.scaleBoxWidthIn,
       height: 0.32,
       fill: colors.white,
-      stroke: colors.ink,
+      stroke: scaleInk,
       strokeWidth: pt(1.2),
     },
   );
@@ -475,7 +622,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
       x2: tx,
       y1: scaleTickBottom,
       y2: scaleTickBottom - tickH,
-      stroke: colors.ink,
+      stroke: scaleInk,
       width: pt(0.75),
     });
   }
@@ -566,7 +713,7 @@ export function emitHeaderOps(input: EmitInput): DrawOp[] {
 /** The instruction banner: background box, primary bold line, secondary muted line. */
 export function emitBannerOps(input: EmitInput): DrawOp[] {
   const ban = input.layout.instructionBanner;
-  const colors = SHEET_COLORS[input.config.colorMode];
+  const colors = resolveSheetColors(input.config);
   const layers = createSheetBandLayers();
   const textX = ban.x + pt(8);
 
@@ -619,7 +766,7 @@ export function emitBannerOps(input: EmitInput): DrawOp[] {
 /** The bottom fill-in notes line and bottom-right label. */
 export function emitNotesOps(input: EmitInput): DrawOp[] {
   const nl = input.layout.notesLine;
-  const colors = SHEET_COLORS[input.config.colorMode];
+  const colors = resolveSheetColors(input.config);
   const layers = createSheetBandLayers();
 
   layers.labels.push(
@@ -651,7 +798,7 @@ export function emitNotesOps(input: EmitInput): DrawOp[] {
  */
 export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
   const { config, layout, solution } = input;
-  const colors = SHEET_COLORS[config.colorMode];
+  const colors = resolveSheetColors(config);
   const layers = createCellOpLayers();
   const s = cell.symbolScale;
   const top = cell.y;
@@ -713,7 +860,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
           x2: gx,
           y2: top,
           stroke: isAxis ? colors.gridAxis : colors.gridLine,
-          width: isAxis ? pt(0.9) : pt(0.45),
+          width: (isAxis ? pt(0.9) : pt(0.45)) * colors.weightScale,
         });
         if (i !== 0) {
           layers.gridLabels.push(
@@ -746,7 +893,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
           x2: right,
           y2: gy,
           stroke: isAxis ? colors.gridAxis : colors.gridLine,
-          width: isAxis ? pt(0.9) : pt(0.45),
+          width: (isAxis ? pt(0.9) : pt(0.45)) * colors.weightScale,
         });
         if (j !== 0) {
           layers.gridLabels.push(
@@ -765,7 +912,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     }
 
     const tickHalf = pt(3.5);
-    const halfTickWidth = pt(0.55);
+    const halfTickWidth = pt(0.55) * colors.weightScale;
     for (let j = -maxRowInt; j <= maxRowInt; j += 1) {
       const midY = cell.gridCenterY - (j + 0.5) * cell.gridStepIn;
       if (midY > cell.y + 0.05 && midY < cell.y + cell.height - 0.05) {
@@ -804,7 +951,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     width: cell.width,
     height: cell.height,
     stroke: colors.gridBorder,
-    strokeWidth: pt(1.1),
+    strokeWidth: pt(1.1) * colors.weightScale,
   });
 
   if (!isSeparated) {
@@ -817,7 +964,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
           cy: cell.poaY,
           r: 1.0,
           stroke: colors.gridAxis,
-          strokeWidth: pt(0.75),
+          strokeWidth: pt(0.75) * colors.weightScale,
         });
       }
       layers.aiming.push(
@@ -827,13 +974,13 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
           cy: cell.poaY,
           r: 0.5,
           stroke: colors.poaStroke,
-          strokeWidth: pt(1.0),
+          strokeWidth: pt(1.0) * colors.weightScale,
         },
         ...poaDiamondOps(cell, poaGeom, colors),
       );
       const micro = 0.06 * s;
-      const microWidth = pt(0.65);
-      const alignmentTickWidth = pt(1.6);
+      const microWidth = pt(0.65) * colors.weightScale;
+      const alignmentTickWidth = pt(1.6) * colors.weightScale;
       layers.aiming.push(
         {
           kind: 'line',
@@ -915,7 +1062,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         y: tagY - 0.06 * tagSizeFactor,
         width: tagW + 0.06,
         height: 0.12 * tagSizeFactor,
-        fill: colors.white,
+        fill: colors.sheetBg,
       });
       layers.calloutLabels.push(
         makeTextOp({
@@ -939,9 +1086,9 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
     const offsetScale = poaGeom.offsetScale;
     const poiRadius = 0.26 * offsetScale;
     const wingGap = pt(3);
-    const wingWidth = pt(1.5);
+    const wingWidth = pt(1.5) * colors.weightScale;
     const crossHalf = 0.85 * poiRadius;
-    const poiCrossWidth = pt(0.85);
+    const poiCrossWidth = pt(0.85) * colors.weightScale;
     const tagSizeFactor = Math.max(0.85, s);
     const tagSize = pt(7.2) * tagSizeFactor;
     const tagLeaderWidth = pt(0.6);
@@ -963,9 +1110,9 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         cx: cell.poiX,
         cy: cell.poiY,
         r: poiRadius,
-        fill: colors.white,
+        fill: colors.sheetBg,
         stroke: colors.poiStroke,
-        strokeWidth: pt(1.8),
+        strokeWidth: pt(1.8) * colors.weightScale,
       },
       {
         kind: 'circle',
@@ -973,7 +1120,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         cy: cell.poiY,
         r: 0.52 * poiRadius,
         stroke: colors.poiStroke,
-        strokeWidth: pt(0.9),
+        strokeWidth: pt(0.9) * colors.weightScale,
         dash: POI_INNER_DASH,
       },
       {
@@ -1132,7 +1279,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
         y: tagY - 0.06 * tagSizeFactor,
         width: w + 0.06,
         height: maskHeight,
-        fill: colors.white,
+        fill: colors.sheetBg,
       });
       layers.calloutMasks.push(
         makeMaskRect(poaAnchor, poaTagX, poaTagY, poaW),
@@ -1195,7 +1342,7 @@ export function emitCellOps(input: EmitInput, cell: TargetCell): DrawOp[] {
           y: cell.poiY - 0.06 * tagSizeFactor,
           width: poiLabelText.length * tagSize * 0.62 + 0.06,
           height: 0.12 * tagSizeFactor,
-          fill: colors.white,
+          fill: colors.sheetBg,
         });
       }
 
@@ -1233,7 +1380,7 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
   const { config } = input;
   const ft = input.layout.footerTable;
   if (!ft.visible || ft.columns.length === 0) return [];
-  const colors = SHEET_COLORS[config.colorMode];
+  const colors = resolveSheetColors(config);
   const layers = createSheetBandLayers();
 
   const topY = ft.y + 0.14;
@@ -1305,7 +1452,7 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
         y: rowTop,
         width: dataColW,
         height: rowH,
-        fill: r === 0 ? colors.tableHeaderBg : col.isZero ? colors.tableZeroBg : colors.white,
+        fill: r === 0 ? colors.tableHeaderBg : col.isZero ? colors.tableZeroBg : colors.sheetBg,
         stroke: colors.gridBorder,
         strokeWidth: cellStroke,
       });
@@ -1396,11 +1543,31 @@ export function emitFooterOps(input: EmitInput): DrawOp[] {
 }
 
 /**
+ * Full-page sheet background rect, first in painter order, so the preview and
+ * the PDF both paint the scheme's paper color (`sheetBg`). On B&W/High-Vis/
+ * Heavy this is plain white, matching today's unpainted page.
+ */
+export function emitBackgroundOps(input: EmitInput): DrawOp[] {
+  const colors = resolveSheetColors(input.config);
+  return [
+    {
+      kind: 'rect',
+      x: 0,
+      y: 0,
+      width: input.layout.pageWidthIn,
+      height: input.layout.pageHeightIn,
+      fill: colors.sheetBg,
+    },
+  ];
+}
+
+/**
  * Canonical whole-sheet op stream in exact painter order:
- * header -> banner -> cells -> footer -> notes.
+ * background -> header -> banner -> cells -> footer -> notes.
  */
 export function emitTargetOps(input: EmitInput): DrawOp[] {
   return [
+    ...emitBackgroundOps(input),
     ...emitHeaderOps(input),
     ...emitBannerOps(input),
     ...input.layout.cells.flatMap((cell) => emitCellOps(input, cell)),

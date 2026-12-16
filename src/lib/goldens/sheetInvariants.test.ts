@@ -12,6 +12,7 @@ import {
   emitHeaderOps,
   emitTargetOps,
   PT_PER_IN,
+  resolveSheetColors,
   tripletToPreviewHex,
   type DrawOp,
   type FontRole,
@@ -204,8 +205,8 @@ function extractTextContent(line: string): string {
   return line.slice(idx + 3, -1);
 }
 
-describe('36-fixture sheet invariants (Draw-Op v2)', () => {
-  it('verifies 72 pt/in scale, grid spacing, Z-pass ordering, WinAnsi safety, and TargetPreview SVG parity across all 36 fixtures', async () => {
+describe('42-fixture sheet invariants (Draw-Op v2)', () => {
+  it('verifies 72 pt/in scale, grid spacing, Z-pass ordering, WinAnsi safety, and TargetPreview SVG parity across all 42 fixtures', async () => {
     const refDoc = await PDFDocument.create();
     const boldFont = await refDoc.embedFont(StandardFonts.HelveticaBold);
 
@@ -281,10 +282,12 @@ describe('36-fixture sheet invariants (Draw-Op v2)', () => {
       expect(svgStart, fixture.id).toBe(0);
       const svgLines = allLines.slice(1);
 
+      // The first rendered element is the emitBackgroundOps sheet-bg rect;
+      // the preview interpreter owns no page fill of its own.
       expect(svgLines[0], fixture.id).toBe(
-        `rect fill=#ffffff height=${layout.pageHeightIn} width=${layout.pageWidthIn} x=0 y=0`,
+        `rect fill=${tripletToPreviewHex(resolveSheetColors(fixture.config).sheetBg)} height=${layout.pageHeightIn} width=${layout.pageWidthIn} x=0 y=0`,
       );
-      const renderedOpLines = svgLines.slice(1);
+      const renderedOpLines = svgLines;
       expect(renderedOpLines.length, `${fixture.id} SVG element count`).toBe(ops.length);
       expect(
         renderedOpLines.map((l) => l.split(' ')[0]),
@@ -307,9 +310,10 @@ describe('36-fixture sheet invariants (Draw-Op v2)', () => {
       expect(svgScaleBox, `${fixture.id} SVG scale box`).toBeDefined();
       expect(Number(extractAttr(svgScaleBox!, 'width'))).toBeCloseTo(expectedScaleBoxIn, 6);
 
-      const badgeRectOp = ops.find(
-        (op): op is RectOp => op.kind === 'rect' && op.stroke === undefined,
-      );
+      // The strokeless background rect is op 0; the badge pill is the next one.
+      const badgeRectOp = ops
+        .slice(1)
+        .find((op): op is RectOp => op.kind === 'rect' && op.stroke === undefined);
       expect(badgeRectOp, `${fixture.id} badge rect op`).toBeDefined();
       const expectedBadgePt =
         boldFont.widthOfTextAtSize(sanitizePdfText(layout.header.modeBadge), 9.5) + 14;
@@ -317,7 +321,7 @@ describe('36-fixture sheet invariants (Draw-Op v2)', () => {
         expectedBadgePt,
         6,
       );
-      const svgBadgeLine = renderedOpLines[0];
+      const svgBadgeLine = renderedOpLines[ops.indexOf(badgeRectOp!)];
       expect(Number(extractAttr(svgBadgeLine, 'width')) * PT_PER_IN).toBeCloseTo(
         expectedBadgePt,
         6,

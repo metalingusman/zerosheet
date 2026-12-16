@@ -1,5 +1,5 @@
-import type { ClickGridSpec, ColorMode } from '../types/target';
-import type { CellOpLayers, SHEET_COLORS } from './drawOps';
+import type { ClickGridSpec } from '../types/target';
+import type { CellOpLayers, SheetPalette } from './drawOps';
 import type { TargetCell } from './targetLayout';
 
 /**
@@ -10,7 +10,7 @@ export function emitClickCalibratedGridOps(opts: {
   layers: Pick<CellOpLayers, 'gridLines' | 'gridMasks' | 'gridLabels'>;
   cell: TargetCell;
   clickGrid: ClickGridSpec;
-  colors: (typeof SHEET_COLORS)[ColorMode];
+  colors: SheetPalette;
   originX: number;
   originY: number;
   labelZeroX: boolean;
@@ -24,8 +24,8 @@ export function emitClickCalibratedGridOps(opts: {
   const step = clickGrid.gridStepIn;
   const borderEps = 0.02;
   const labelSize = 0.075;
-  const minorWidth = 0.006;
-  const majorWidth = 0.012;
+  const minorWidth = 0.006 * colors.weightScale;
+  const majorWidth = 0.012 * colors.weightScale;
 
   const formatClickLabel = (clicks: number) =>
     clicks === 0 ? '0c' : `${clicks > 0 ? '+' : ''}${clicks}c`;
@@ -79,7 +79,7 @@ export function emitClickCalibratedGridOps(opts: {
       y: params.maskY,
       width: maskW,
       height: 0.085,
-      fill: colors.white,
+      fill: colors.sheetBg,
     });
     layers.gridLabels.push({
       kind: 'text',
