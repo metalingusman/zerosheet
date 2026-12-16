@@ -32,7 +32,7 @@ export const GOLDEN_FIXTURES: GoldenFixture[] = [
   {
     id: '02-direct-color',
     description: 'Direct zero with high-vis color mode',
-    config: { ...DEFAULT_CONFIG, colorMode: 'color' },
+    config: { ...DEFAULT_CONFIG, sheetScheme: 'color' },
   },
   {
     id: '03-direct-metric',
@@ -125,7 +125,7 @@ export const GOLDEN_FIXTURES: GoldenFixture[] = [
       zeroMode: 'offset',
       zeroDistanceYds: 25,
       targetDistanceYds: 10,
-      colorMode: 'color',
+      sheetScheme: 'color',
       layoutMode: 'four-up',
     },
   },
@@ -156,7 +156,7 @@ export const TEMPLATE_RASTER_FIXTURES: GoldenFixture[] = [
       units: 'imperial',
       paperSize: 'letter',
       layoutMode: 'single',
-      colorMode: 'bw',
+      sheetScheme: 'bw',
     },
   },
   {
@@ -171,7 +171,7 @@ export const TEMPLATE_RASTER_FIXTURES: GoldenFixture[] = [
       units: 'imperial',
       paperSize: 'letter',
       layoutMode: 'single',
-      colorMode: 'bw',
+      sheetScheme: 'bw',
     },
   },
   {
@@ -187,7 +187,7 @@ export const TEMPLATE_RASTER_FIXTURES: GoldenFixture[] = [
       units: 'imperial',
       paperSize: 'letter',
       layoutMode: 'single',
-      colorMode: 'bw',
+      sheetScheme: 'bw',
     },
   },
   {
@@ -202,7 +202,7 @@ export const TEMPLATE_RASTER_FIXTURES: GoldenFixture[] = [
       units: 'metric',
       paperSize: 'a4',
       layoutMode: 'single',
-      colorMode: 'bw',
+      sheetScheme: 'bw',
     },
   },
   {
@@ -217,7 +217,7 @@ export const TEMPLATE_RASTER_FIXTURES: GoldenFixture[] = [
       units: 'imperial',
       paperSize: 'letter',
       layoutMode: 'four-up',
-      colorMode: 'color',
+      sheetScheme: 'color',
     },
   },
 ];
@@ -253,7 +253,7 @@ export const AIMING_MARK_RASTER_FIXTURES: GoldenFixture[] = [
       zeroDistanceYds: 25,
       clickValueId: '1-moa',
       aimingMarkSize: 'xl',
-      colorMode: 'color',
+      sheetScheme: 'color',
     },
   },
   {
@@ -303,7 +303,7 @@ export const ALT_AMMO_RASTER_FIXTURES: GoldenFixture[] = [
       zeroDistanceYds: 25,
       altTargetDistanceYds: 15,
       clickValueId: '1-moa',
-      colorMode: 'color',
+      sheetScheme: 'color',
       altTestDistanceYds: 15,
       altMeasuredElevIn: -1.25,
       altMeasuredWindIn: 0.35,
@@ -393,7 +393,7 @@ export const ALT_AMMO_RASTER_FIXTURES: GoldenFixture[] = [
       altTargetDistanceYds: 15,
       clickValueId: '1-moa',
       aimingMarkSize: 'xl',
-      colorMode: 'color',
+      sheetScheme: 'color',
       altTestDistanceYds: 15,
       altMeasuredElevIn: -1.25,
       altMeasuredWindIn: 0.35,
@@ -445,11 +445,51 @@ export const ALT_AMMO_RASTER_FIXTURES: GoldenFixture[] = [
   },
 ];
 
+/** Six sheet-scheme × optic fixtures (36 → 42 baselines, KTD7). */
+export const SCHEME_RASTER_FIXTURES: GoldenFixture[] = [
+  {
+    id: '37-scheme-blackout',
+    description: 'Blackout scheme: dark sheetBg, light ink, dark footer cells',
+    config: { ...DEFAULT_CONFIG, sheetScheme: 'blackout' },
+  },
+  {
+    id: '38-scheme-heavy',
+    description: 'Heavy Line Art: B&W at 1.6× grid and mark stroke weights',
+    config: { ...DEFAULT_CONFIG, sheetScheme: 'heavy' },
+  },
+  {
+    id: '39-scheme-midtone',
+    description: 'Mid-Tone Gray: gray sheetBg with near-black marks',
+    config: { ...DEFAULT_CONFIG, sheetScheme: 'midtone' },
+  },
+  {
+    id: '40-scheme-green-contrast-blackout',
+    description: 'Green optic, Contrast flavor on Blackout (dark-sheet contrast hues)',
+    config: {
+      ...DEFAULT_CONFIG,
+      sheetScheme: 'blackout',
+      opticColor: 'green',
+      opticFlavor: 'contrast',
+    },
+  },
+  {
+    id: '41-scheme-red-match-bw',
+    description: 'Red optic, Match flavor on B&W (opt-in red mark)',
+    config: { ...DEFAULT_CONFIG, opticColor: 'red', opticFlavor: 'match' },
+  },
+  {
+    id: '42-scheme-gold-match-bw',
+    description: 'Gold optic, Match flavor on B&W',
+    config: { ...DEFAULT_CONFIG, opticColor: 'gold', opticFlavor: 'match' },
+  },
+];
+
 export const ALL_RASTER_FIXTURES: GoldenFixture[] = [
   ...GOLDEN_FIXTURES,
   ...TEMPLATE_RASTER_FIXTURES,
   ...AIMING_MARK_RASTER_FIXTURES,
   ...ALT_AMMO_RASTER_FIXTURES,
+  ...SCHEME_RASTER_FIXTURES,
 ];
 
 export function solutionFor(fixture: GoldenFixture): BallisticSolution {
