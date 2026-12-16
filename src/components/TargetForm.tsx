@@ -17,8 +17,10 @@ import { computeAltShiftBinding, isAltShiftBindingValid } from '../lib/storage';
 import type {
   AmmoPreset,
   BallisticSolution,
-  ColorMode,
+  OpticColor,
+  OpticFlavor,
   PaperSizeId,
+  SheetScheme,
   TargetConfig,
   TargetLayoutMode,
   TargetTemplateId,
@@ -1234,35 +1236,108 @@ export function TargetForm({
           )}
         </fieldset>
 
-        {/* Color Mode */}
+        {/* Sheet Scheme */}
         <fieldset className="mb-3.5">
           <legend className="mb-1.5 text-xs font-semibold text-slate-700">Print Color</legend>
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                { id: 'bw' as ColorMode, label: 'B&W (Printer-Friendly)' },
-                { id: 'color' as ColorMode, label: 'High-Vis Cyan/Amber' },
+                { id: 'bw' as SheetScheme, label: 'B&W (Printer-Friendly)' },
+                { id: 'color' as SheetScheme, label: 'High-Vis Cyan/Amber' },
+                { id: 'blackout' as SheetScheme, label: 'Blackout (Dark Sheet)' },
+                { id: 'heavy' as SheetScheme, label: 'Heavy Line Art' },
+                { id: 'midtone' as SheetScheme, label: 'Mid-Tone Gray' },
               ] as const
             ).map((opt) => (
               <label
                 key={opt.id}
                 className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-medium ${
-                  config.colorMode === opt.id
+                  config.sheetScheme === opt.id
                     ? 'border-cyan-600 bg-cyan-50/70 text-slate-950'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 <input
                   type="radio"
-                  name="colorMode"
+                  name="sheetScheme"
                   value={opt.id}
-                  checked={config.colorMode === opt.id}
-                  onChange={() => onChange({ colorMode: opt.id })}
+                  checked={config.sheetScheme === opt.id}
+                  onChange={() => onChange({ sheetScheme: opt.id })}
                 />
                 {opt.label}
               </label>
             ))}
           </div>
+          {config.sheetScheme === 'blackout' && (
+            <p className="mt-1.5 text-[11px] leading-snug text-slate-600">
+              Prints the whole sheet dark; uses significantly more toner
+            </p>
+          )}
+        </fieldset>
+
+        {/* Dot Optic declaration */}
+        <fieldset className="mb-3.5">
+          <legend className="mb-1.5 text-xs font-semibold text-slate-700">Dot Optic</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { id: 'none' as OpticColor, label: 'None' },
+                { id: 'red' as OpticColor, label: 'Red' },
+                { id: 'green' as OpticColor, label: 'Green' },
+                { id: 'gold' as OpticColor, label: 'Gold' },
+              ] as const
+            ).map((opt) => (
+              <label
+                key={opt.id}
+                className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-medium ${
+                  config.opticColor === opt.id
+                    ? 'border-cyan-600 bg-cyan-50/70 text-slate-950'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="opticColor"
+                  value={opt.id}
+                  checked={config.opticColor === opt.id}
+                  onChange={() => onChange({ opticColor: opt.id })}
+                />
+                {opt.label}
+              </label>
+            ))}
+          </div>
+          {config.opticColor !== 'none' && (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'contrast' as OpticFlavor, label: 'Contrast (off-dot hue)' },
+                  { id: 'match' as OpticFlavor, label: 'Match (dot color)' },
+                ] as const
+              ).map((opt) => (
+                <label
+                  key={opt.id}
+                  className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-medium ${
+                    config.opticFlavor === opt.id
+                      ? 'border-cyan-600 bg-cyan-50/70 text-slate-950'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="opticFlavor"
+                    value={opt.id}
+                    checked={config.opticFlavor === opt.id}
+                    onChange={() => onChange({ opticFlavor: opt.id })}
+                  />
+                  {opt.label}
+                </label>
+              ))}
+              <p className="col-span-2 text-[11px] leading-snug text-slate-600">
+                Contrast keeps the mark off your dot&apos;s color; Match prints the mark in your
+                dot&apos;s color
+              </p>
+            </div>
+          )}
         </fieldset>
 
         {/* Include Holdover Table checkbox */}
